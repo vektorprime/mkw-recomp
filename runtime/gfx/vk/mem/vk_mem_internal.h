@@ -182,6 +182,7 @@ typedef struct {
     uint8_t *mbase, *base;
     LazyBase *lazy;                      // mbase is its buffer (vk_mem_lazy.c)
     uint8_t merge, eother, btried;
+    uint8_t taken;                       // its write-back ran (bases taken) and has yet to remove it (vk_mem_wback.c)
     uint64_t tnote;
 } SRange;
 extern SRange *spend;                    // shadow_lock: GPU writes recorded and not copied back yet
