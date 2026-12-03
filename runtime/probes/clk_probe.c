@@ -43,6 +43,9 @@ static int sclk_mhz(void) {
         if (glob("/sys/class/drm/card*/device/pp_dpm_sclk", 0, NULL, &g) || !g.gl_pathc) { path[0] = 1; return -1; }
         snprintf(path, sizeof path, "%s", g.gl_pathv[0]);
         globfree(&g);
+        char dev[256];   // the card's device folder: pp_dpm_sclk is not read where the SMU is asked nothing
+        snprintf(dev, sizeof dev, "%.*s", (int)(strrchr(path, '/') - path), path);
+        if (plat_drm_dev_no_smu(dev)) { path[0] = 1; return -1; }
     }
     if (path[0] == 1) return -1;
     FILE *f = fopen(path, "r");

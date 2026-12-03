@@ -500,8 +500,29 @@ static void find_cpu_temp(char *out, size_t cap) {
     closedir(d);
 }
 
+int plat_gpu_no_smu(uint32_t vendor, uint32_t device) {
+    return vendor == 0x1002 && (device == 0x13fe || device == 0x143f);
+}
+
+// The PCI ids of a /sys/class/drm/<card>/device folder (PCI config space, no SMU message); unreadable counts as no
+// SMU, so nothing is asked of a card that cannot be told apart.
+int plat_drm_dev_no_smu(const char *dev) {
+    char path[320];
+    unsigned ids[2] = {0, 0};
+    const char *name[2] = {"vendor", "device"};
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof path, "%s/%s", dev, name[i]);
+        FILE *f = fopen(path, "r");
+        if (!f) return 1;
+        int ok = fscanf(f, "%x", &ids[i]) == 1;
+        fclose(f);
+        if (!ok) return 1;
+    }
+    return plat_gpu_no_smu(ids[0], ids[1]);
+}
+
 // The DRM card with gpu_busy_percent (amdgpu); with several, the one with the most VRAM in use, as the game's device
-// is not known by LUID on Linux.
+// is not known by LUID on Linux. A card whose SMU is asked nothing (plat_gpu_no_smu) is left out: no GPU load shown.
 static void find_gpu(char *out, size_t cap) {
     out[0] = 0;
     uint64_t best = 0;
@@ -511,6 +532,7 @@ static void find_gpu(char *out, size_t cap) {
         if (strncmp(e->d_name, "card", 4) || strchr(e->d_name, '-')) continue;
         char dev[256], path[300];
         snprintf(dev, sizeof dev, "/sys/class/drm/%s/device", e->d_name);
+        if (plat_drm_dev_no_smu(dev)) continue;
         snprintf(path, sizeof path, "%s/gpu_busy_percent", dev);
         uint64_t v, used = 0;
         if (!read_u64_file(path, &v)) continue;
