@@ -1,10 +1,7 @@
-name: Release
+name: Release (BC-250 Linux x86_64)
 
-# A tag v* drafts the release: the Linux AppImages (x86_64 and AArch64) and the Windows zip of the start screen and its setup tools,
-# nothing of the game (tools/build/release.py) nor NVIDIA's SM86 spec (the setup builds it: sm86/spec/spec.py).
-# A draft, not a release: it is published (gh release edit vX --draft=false) once the whole setup ran from these very
-# packages on Linux and Windows; v0.1.0 and v0.1.1 went out with a setup nobody had run (#1).
-# workflow_dispatch builds both and keeps them as run artifacts only.
+# Builds and publishes the AMD BC-250 Linux x86_64 AppImage and standalone runtime binary
+# (runtime, bundled libraries, and setup tools only — never any game code or ROM data).
 on:
   push:
     tags: ["v*"]
@@ -18,26 +15,27 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # vk_mem_alloc.h 3.4.0 and its sha256 (tools/build/README.md)
   VMA_URL: https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.4.0/include/vk_mem_alloc.h
   VMA_SHA256: 8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a
 
 jobs:
-  linux:
+  linux-bc250:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
       - name: Tools
         run: pacman -Syu --noconfirm --needed git ccache clang lld llvm ninja make cmake pkgconf expat binutils uv python
       - uses: actions/checkout@v7
-      - name: ccache in the checkout, kept between runs (build.py compiles through it when installed)
+        with:
+          fetch-depth: 0
+      - name: ccache
         run: echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
       - uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
-      - name: Git trusts the checkout (build.py's version comes from git describe)
+          key: ccache-bc250-${{ github.sha }}
+          restore-keys: ccache-bc250-
+      - name: Git safe directory
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: VMA header
         run: |
@@ -50,160 +48,76 @@ jobs:
           key: sysroot-${{ hashFiles('tools/build/sysroot.py') }}
       - name: Steam Runtime sysroot (glibc 2.31)
         run: uv run tools/build/sysroot.py
-      - name: Runtime and launcher
+      - name: BC-250 runtime (-march=znver2)
         run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot
-      - name: mkw for CPUs without AVX2 (x86-64-v2, #82)
-        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --cpu noavx2
-      - name: The -noavx2 mkw holds no AVX2, BMI or FMA instruction
+      - name: Verify BC-250 SMU guard and defaults
         run: |
-          set -o pipefail   # a failing objdump must fail the gate, not pass it with no output
-          # libvpx and the sysroot's zstd (its HUF_/FSE_/ZSTD_ *_bmi2 and fast loops: ZSTD_cpuid) pick their code by CPU
-          objdump -d --no-show-raw-insn build/dist/linux-noavx2/mkw \
-            | awk '/^[0-9a-f]+ <.*>:/ {f=$2} f !~ /^<_?(vpx|vp8|vp9|HUF_|FSE_|ZSTD_)/ && $2 ~ /^(v[a-z0-9]+|andn|bextr|blsi|blsr|blsmsk|bzhi|mulx|pdep|pext|rorx|sarx|shlx|shrx)$/ {print f, $0; n++} END {if (n) {print n " forbidden instructions"; exit 1}}'
+          SMU=$(strings build/dist/linux/mkw | grep -c 'power firmware is asked nothing')
+          SPILL=$(strings build/dist/linux/mkw | grep -c "BC-250 build's default")
+          echo "SMU=$SMU SPILL=$SPILL mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
+          test "$SMU" -eq 1
+          test "$SPILL" -eq 1
       - uses: actions/cache@v6
         with:
           path: build/dist/dl/llvm-*
-          key: llvm-clang-${{ github.job }}-${{ hashFiles('tools/build/llvm_clang.py') }}
+          key: llvm-clang-bc250-${{ hashFiles('tools/build/llvm_clang.py') }}
       - name: Setup tools
         run: uv run tools/build/dist.py --target linux
-      - name: AppImages
+      - name: AppImage and standalone runtime
         run: |
-          uv run tools/build/release.py --target linux --version "${GITHUB_REF_NAME#v}"
-          uv run tools/build/release.py --target linux --cpu noavx2 --version "${GITHUB_REF_NAME#v}"
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VER="$(git describe --tags --always | sed 's/^v//')"
+          fi
+          uv run tools/build/release.py --target linux --version "$VER"
+          cp build/dist/linux/mkw "build/release/mkw-${VER}-bc250-linux-x86_64"
+          cp build/dist/linux/mkwgame.id "build/release/mkwgame-${VER}.id"
+          (cd build/release && sha256sum * > SHA256SUMS.txt)
+          ls -lh build/release/
       - uses: actions/upload-artifact@v7
         with:
-          name: linux
-          path: build/release/*.AppImage
-          retention-days: 7
-
-  linux-aarch64:
-    runs-on: ubuntu-latest
-    container: archlinux:latest
-    steps:
-      - name: Tools
-        run: pacman -Syu --noconfirm --needed git ccache clang lld llvm ninja make cmake pkgconf expat binutils uv python
-      - uses: actions/checkout@v7
-      - name: ccache in the checkout, kept between runs (build.py compiles through it when installed)
-        run: echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
-      - name: Git trusts the checkout (build.py's version comes from git describe)
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: VMA header
-        run: |
-          mkdir -p scratchpad/vma
-          curl -sSfL -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
-          echo "$VMA_SHA256  scratchpad/vma/vk_mem_alloc.h" | sha256sum -c -
-      - uses: actions/cache@v6
-        with:
-          path: build/sysroot-aarch64
-          key: sysroot-aarch64-${{ hashFiles('tools/build/sysroot.py') }}
-      - name: Debian 11 arm64 sysroot (glibc 2.31)
-        run: uv run tools/build/sysroot.py --arch aarch64
-      - name: Runtime and launcher
-        run: uv run tools/build/build.py --dist --runtime-only --arch aarch64 --sysroot build/sysroot-aarch64
-      - name: Setup tools
-        run: uv run tools/build/dist.py --target linux-aarch64
-      - name: AppImage
-        run: uv run tools/build/release.py --target linux-aarch64 --version "${GITHUB_REF_NAME#v}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux-aarch64
-          path: build/release/*.AppImage
-          retention-days: 7
-
-  windows:
-    runs-on: ubuntu-latest
-    container: archlinux:latest
-    steps:
-      - name: Tools
-        run: pacman -Syu --noconfirm --needed git ccache ninja cmake binutils uv python 7zip
-      - uses: actions/checkout@v7
-      - name: ccache in the checkout, kept between runs (build.py compiles through it when installed)
-        run: echo "CCACHE_DIR=$PWD/.ccache" >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
-      - name: Git trusts the checkout (build.py's version comes from git describe)
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/cache@v6
-        with:
-          path: build/win
-          key: windeps-${{ hashFiles('tools/build/windeps.py') }}
-      - uses: actions/cache@v6   # the setup's downloads (checked by sha256) and zig's build of the Windows C runtime
-        with:
-          path: build/dist/dl
-          key: dist-dl-windows-${{ hashFiles('tools/build/dist.py') }}
-          restore-keys: dist-dl-windows-   # a stale cache still has the downloads: each is checked by sha256 before use
-      - name: llvm-mingw and the Windows libraries
-        run: uv run tools/build/windeps.py
-      - name: mkw.exe
-        run: uv run tools/build/build.py --target windows --dist --runtime-only
-      - name: mkw.exe for CPUs without AVX2 (x86-64-v2, #82)
-        run: uv run tools/build/build.py --target windows --dist --runtime-only --cpu noavx2
-      - name: The -noavx2 mkw.exe holds no AVX2, BMI or FMA instruction
-        run: |
-          set -o pipefail   # a failing objdump must fail the gate, not pass it with no output
-          llvm=build/win/llvm-mingw/bin   # tools/build/windeps.py's; build/dist/dl never held it, so before #916 nothing was checked
-          test -x "$llvm/llvm-objdump" || llvm=
-          test -n "$llvm" || { echo "llvm-mingw not found: nothing was checked"; exit 1; }
-          "$llvm/llvm-objdump" -d --no-show-raw-insn build/dist/windows-noavx2/mkw.exe \
-            | awk '/^[0-9a-f]+ <.*>:/ {f=$2} f !~ /^<_?(vpx|vp8|vp9)/ && $2 ~ /^(v[a-z0-9]+|andn|bextr|blsi|blsr|blsmsk|bzhi|mulx|pdep|pext|rorx|sarx|shlx|shrx)$/ {print f, $0; n++} END {if (n) {print n " forbidden instructions (libvpx picks its AVX2 code by CPU, so it is skipped)"; exit 1}}'
-      - uses: actions/cache@v6
-        with:
-          path: build/dist/dl/llvm-*
-          key: llvm-clang-${{ github.job }}-${{ hashFiles('tools/build/llvm_clang.py') }}
-      - name: Setup tools
-        run: uv run tools/build/dist.py --target windows
-      - name: Zip
-        run: |
-          # the two zips are independent and deflate-bound: one process each (in series the step took 2x)
-          uv run tools/build/release.py --target windows --version "${GITHUB_REF_NAME#v}" & a=$!
-          uv run tools/build/release.py --target windows --cpu noavx2 --version "${GITHUB_REF_NAME#v}" & b=$!
-          ra=0; rb=0
-          wait $a || ra=$?
-          wait $b || rb=$?
-          exit $((ra | rb))
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows
-          path: build/release/*.zip
+          name: linux-bc250
+          path: build/release/*
           retention-days: 7
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, linux-aarch64, windows]
+    needs: [linux-bc250]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write  # the provenance below
-      attestations: write
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
-      - name: Notes (docs/project/release-template.md with the version's section of CHANGELOG.md)
-        run: uv run tools/build/notes.py --version "${GITHUB_REF_NAME#v}" --out notes.md
       - uses: actions/download-artifact@v8
         with:
+          name: linux-bc250
           path: release
-          merge-multiple: true
-      # an antivirus that flags mkw.exe by its behaviour (#541: one engine of 70) cannot tell our build from another:
-      # with this, `gh attestation verify mkw.exe --repo adriadam10/mkw-recomp` says it came from this workflow
-      - name: mkw.exe out of the zip, attested on its own
-        run: unzip -j release/*-windows-x64.zip mkw-recomp/mkw.exe -d exe
-      - uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: |
-            release/*
-            exe/mkw.exe
-      - name: GitHub release
+      - name: Write release notes
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          GID="$(cat release/mkwgame-*.id)"
+          sed 's/^          //' > notes.md <<EOF
+          ## AMD BC-250 Linux x86_64 Build (\`${GITHUB_REF_NAME}\`)
+
+          Prebuilt **AMD BC-250** runtime and AppImage (Linux x86_64 only, built against Steam Runtime glibc 2.31). Contains **no game files or copyrighted assets** — supply your own Mario Kart World **1.8.0** dump.
+
+          ### Included BC-250 Changes
+          - **SMU Guard (mandatory on BC-250):** skips all \`amdgpu\` SMU-backed reads (\`hwmon\` power caps, \`pp_dpm_*\`, \`gpu_busy_percent\`, pstate control) on PCI IDs \`1002:13fe\` / \`1002:143f\`.
+          - **2-Player Parallel Write-Back Fix (\`MKW_WB_PAR\`):** prevents trapped pages when parallel write-backs race on duplicate pending ranges.
+          - **\`MKW_MEM_SPILL\` off by default:** avoids mid-frame disk reads under 16 GB shared-RAM pressure.
+          - **Zen 2 target (\`-march=znver2\`):** runtime and setup-compiled \`mkwgame.so\` target Zen 2 directly (\`mkwgame.id\`: \`${GID}\`).
+
+          ### Assets
+          - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (runtime + bundled libs + setup tools).
+          - **\`mkw-${VER}-bc250-linux-x86_64\`** — Standalone portable runtime binary (expects matching \`mkwgame.id\` \`${GID}\`).
+          - **\`SHA256SUMS.txt\`** — Checksums for all files.
+
+          See the [README](https://github.com/vektorprime/mkw-recomp/blob/bc250/README.md) for recommended BC-250 launch environment variables, OS memory tweaks, and optional PGO \`-O2\` build instructions.
+          EOF
+          cat notes.md
+      - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md --draft
+            --title "BC-250 Linux x86_64 (${GITHUB_REF_NAME})" --notes-file notes.md
