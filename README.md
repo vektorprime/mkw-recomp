@@ -1,54 +1,26 @@
-<p align="center"><img src="docs/images/logo.svg" width="128" alt="mkw-recomp logo"></p>
+# Mario Kart World Recomp on AMD BC-250
 
-<h1 align="center">mkw-recomp</h1>
+This branch (`bc250`) adapts **mkw-recomp** (`v0.1.20+`, game version `1.8.0`) for the **AMD BC-250** (Cyan Skillfish, Zen 2 + RDNA 2 `gfx1013`, 16 GB unified GDDR6).
 
-<p align="center">
-  <b>Mario Kart World (Nintendo Switch 2) recompiled to run natively on Linux and Windows.</b>
-</p>
+> **WARNING — Read before running anything on a BC-250:**
+> Never run an unpatched official `mkw-recomp` binary `>= v0.1.18` (or `mkw --prewarm`). Since `0.1.18`, upstream reads `amdgpu` hwmon power caps (`power1_cap` / `power2_cap`) at startup and every 300 frames regardless of `MKW_GPU_CLOCKS`. On the BC-250, SMU-backed sysfs reads (`hwmon`, `pp_dpm_*`, `gpu_busy_percent`, `gpu_metrics`) can hard-freeze the board. Always build from this branch and verify the SMU guard string before launching.
 
-<p align="center">
-  <a href="https://github.com/adriadam10/mkw-recomp/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87_Download-latest_for_Windows-0078d6?style=for-the-badge&labelColor=1b2740" alt="Download the latest release for Windows"></a>
-  <a href="https://github.com/adriadam10/mkw-recomp/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87_Download-latest_for_Linux_(AppImage)-e95420?style=for-the-badge&labelColor=1b2740" alt="Download the latest release for Linux (AppImage)"></a>
-  <a href="https://github.com/adriadam10/mkw-recomp/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87_Download-latest_for_Linux_ARM-8957e5?style=for-the-badge&labelColor=1b2740" alt="Download the latest release for Linux on ARM (AppImage)"></a>
-</p>
+---
 
-<p align="center">
-  <b><a href="https://github.com/adriadam10/mkw-recomp/releases">Releases</a></b> ·
-  <b><a href="https://github.com/adriadam10/mkw-recomp/wiki">Help wiki</a></b> ·
-  <b><a href="https://discord.gg/8uYBkjQkEg">Discord</a></b> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/project/research.md#sources">Sources</a> ·
-  <a href="docs/project/roadmap.md">Roadmap</a> ·
-  <a href="docs/project/performance.md">Performance</a> ·
-  <a href="https://github.com/adriadam10/mkw-recomp/issues">Issues</a> ·
-  <a href="https://github.com/adriadam10/mkw-recomp/discussions">Discussions</a> ·
-  <a href="https://archive.org/search?query=subject%3A%22mkw-recomp%22">Archive</a>
-</p>
+## What This Branch Changes Over Upstream
 
-<!-- i18n-bar:start -->
-<p align="center">
-  <b>English</b> ·
-  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
-  <a href="docs/i18n/README.es.md">Español</a> ·
-  <a href="docs/i18n/README.ar.md">العربية</a> ·
-  <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
-  <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> ·
-  <a href="docs/i18n/README.pt-PT.md">Português (Portugal)</a> ·
-  <a href="docs/i18n/README.de.md">Deutsch</a> ·
-  <a href="docs/i18n/README.vi.md">Tiếng Việt</a>
-</p>
-<!-- i18n-bar:end -->
+1. **BC-250 SMU Guard (`runtime/platform/linux_sys.c`, `vk_pstate.c`, `clk_probe.c`):** Detects PCI IDs `1002:13fe` and `1002:143f` via PCI config space and skips all SMU-backed reads (power caps, pstate/clock control, `gpu_busy_percent`, `pp_dpm_sclk`). Logs `power firmware is asked nothing`.
+2. **2-Player Parallel Write-Back Fix (`vk_mem_wback.c`):** Ensures parallel fence write-backs (`MKW_WB_PAR`) remove the exact pending entry they took rather than a twin entry, preventing trapped pages in 2-player races.
+3. **Texture Disk Spill Off by Default (`memory_spill.c`):** Sets `MKW_MEM_SPILL` default to `0` (`MKW_MEM_SPILL=1` re-enables). On 16 GB shared RAM in 2-player, spilled texture pages fall out of the page cache and cause mid-frame disk reads under a lock.
+4. **Zen 2 Target (`tools/build/build.py`):** Compiles both the runtime and `mkwgame.so` with `-march=znver2` instead of generic `-march=x86-64-v3`.
 
 *Mario Kart World* (Switch 2, versions 1.0.0, 1.8.0 and 1.9.0) turned into a native program for Linux and Windows. You need
 your own copy of the game, dumped from your own console: nothing of the game is in this repository or its releases.
+---
 
-**It is a recompilation, not an emulator.** The game's AArch64 code is translated to C ahead of time and compiled for
-your CPU (x86-64, or AArch64 on Linux); there is no CPU interpreter or JIT. The GPU is not emulated either: NVN2, the
-Switch 2 graphics API, runs on top of Vulkan, and the game's shaders are translated to SPIR-V ahead of time.
+## Prerequisites (Arch / CachyOS)
 
-## Status
+Install the build toolchain and libraries:
 
 Early, and moving fast (12/11/2026):
 
@@ -179,12 +151,14 @@ uv run python recomp/gen.py --exefs game/exefs --jobs 8  # --out/--patches defau
 uv run tools/shaders/extract.py && uv run tools/shaders/translate.py
 uv run tools/build/build.py              # build/mkw; --target windows builds mkw.exe with llvm-mingw (windeps.py)
 build/mkw
+```bash
+sudo pacman -S clang lld llvm compiler-rt ninja uv sdl3 vulkan-icd-loader vulkan-headers opus libvpx zstd
 ```
 
-Shortcuts: `make build`, `make appimage` (`make help` lists them all). On Windows itself, from a packed dump, or on
-AArch64: see [tools/build/README.md](tools/build/README.md). Translating the shaders needs the SM86 encoding
-specification, generated from NVIDIA's `nvdisasm` (not shipped): [tools/shaders/README.md](tools/shaders/README.md).
-Everything generated goes to `build/`, never to git.
+You also need:
+- `vk_mem_alloc.h` placed in `scratchpad/vma/vk_mem_alloc.h` (see `tools/build/README.md`).
+- Your legally dumped Mario Kart World **1.8.0** `exefs/` and `romfs/` (plus the `spirv/` folder generated by setup).
+- Read/write permission on `/dev/udmabuf` (for `MKW_UDMABUF=1` zero-copy pools; kernel needs `CONFIG_UDMABUF=y`).
 
 | Folder | Contents |
 |---|---|
@@ -197,64 +171,141 @@ Everything generated goes to `build/`, never to git.
 | [docs/](docs/README.md) | Research, sources, performance |
 | [third_party/](third_party/README.md) | Sources built into the Linux runtime: the FidelityFX SDK's FSR 3 upscaler |
 | `.github/` | CI, issue and pull request templates |
+---
 
-At the root: `pyproject.toml` and `uv.lock` (the tools' Python environment), `.gitignore`, `.gitattributes`
-(merge=union for the lists every PR appends to), `LICENSE`, `CONTRIBUTING.md`, `ARCHITECTURE.md` (the whole process in one diagram), `CHANGELOG.md`, `AGENTS.md` (guide for
-coding agents) and `Makefile`.
+## Building
 
-## Design decisions (30/10/2026)
+### Option A: Full Performance Build — PGO `-O2` + `-march=znver2` (Recommended)
 
-| Topic | Decision | Why |
+Stock `mkwgame.so` compiles ~268k lifted functions at `-O1`. Profile-Guided Optimization compiles it at `-O2` while concentrating the hottest ~1% of blocks into Zen 2's 32 KiB L1i and 4 MiB L3 per CCX.
+
+```bash
+git clone https://github.com/vektorprime/mkw-recomp.git
+cd mkw-recomp
+
+# 1. Lift the 1.8.0 ExeFS to C (~50 seconds)
+uv run recomp/gen.py --exefs /path/to/exefs --jobs 8
+
+# 2. Build the instrumented training binary (~4–6 minutes)
+uv run tools/build/build.py --pgo gen \
+  --exefs /path/to/exefs --romfs /path/to/romfs --jobs 8
+
+# 3. MANDATORY safety check before running (must print 1)
+strings build/mkw | grep -c 'power firmware is asked nothing'
+```
+
+**4. Record a training profile:**
+Copy `build/mkw` into your game data directory (e.g. `~/.local/share/mkw-recomp/mkw`, backing up any existing binary first) and run it with the environment variables below. Play **1–2 races** (FPS will be lower during this run because profiling counters are active), then **exit cleanly** (close the window or `pkill -TERM -x mkw` — do **not** `kill -9`). On exit it writes `build/pgo/raw/mkw-<pid>.profraw`.
+
+```bash
+# 5. Merge and check the profile
+uv run tools/build/pgo.py merge --exefs /path/to/exefs
+uv run tools/build/pgo.py check build/pgo/mkw-180.profdata
+
+# 6. Build the final PGO -O2 + -march=znver2 runtime and mkwgame.so (~8–12 minutes)
+#    Use --jobs 6 on 16 GB RAM so clang -O2 stays out of swap.
+uv run tools/build/build.py --dist --pgo build/pgo/mkw-180.profdata \
+  --exefs /path/to/exefs --romfs /path/to/romfs --jobs 6
+
+# 7. MANDATORY safety check on the final runtime (must print 1)
+strings build/dist/linux/mkw | grep -c 'power firmware is asked nothing'
+```
+
+**8. Install all three files together** into your game folder (e.g. `~/.local/share/mkw-recomp/`):
+- `build/dist/linux/mkw`
+- `build/dist/linux/mkwgame.so`
+- `build/dist/linux/mkwgame.id`
+
+> **Note:** PGO `-O2` + `-march=znver2` changes `mkwgame.id`, so `mkw`, `mkwgame.so`, and `mkwgame.id` from the same build must be kept together.
+
+### Option B: Fast Runtime-Only Build (~20 seconds, keeps stock `-O1` `mkwgame.so`)
+
+If you already have a stock `v0.1.20` `mkwgame.so` built for `-march=x86-64-v3`, revert line 52 of `tools/build/build.py` back to `-march=x86-64-v3` (so `mkwgame.id` stays compatible) and run:
+
+```bash
+uv run tools/build/build.py --dist --runtime-only
+strings build/dist/linux/mkw | grep -c 'power firmware is asked nothing'  # must print 1
+```
+
+Then copy `build/dist/linux/mkw` over the official `mkw` binary **before** launching anything.
+
+---
+
+## Recommended Launch Environment Variables
+
+Export these before starting `mkw` (for example in a `test.env` sourced by your launch script):
+
+```bash
+# Parallel command recording tuned for Zen 2 (8C/16T)
+MKW_REPLAY_PAR_DRAWS=128
+MKW_REPLAY_PAR_HEAD=0
+MKW_REPLAY_PAR_THREADS=5
+
+# Parallel fence write-backs (2P boost)
+MKW_WB_PAR=3
+
+# Unpin replay thread from Core 7 so all 16 threads are available (+2.4 fps, -1 ms replay lag)
+MKW_REPLAY_CORE=0
+
+# Disable per-pass GPU breadcrumbs to cut cross-CCX atomic contention (+1.1 fps, +3.2 1% low)
+# Comment this out temporarily if you ever need breadcrumb diagnostics for a GPU hang.
+MKW_GPU_CRUMBS=0
+
+# 16 GB unified memory tuning (prevents 2P staging OOM and long-session swap freezes)
+MKW_GPU_MEM_LIMIT_HEAP0=3072
+MKW_GPU_MEM_LIMIT_HEAP1=5120
+MKW_TEX_RELEASED_MIB=512
+MKW_UDMABUF=1               # Zero-copy pools via /dev/udmabuf (huge FPS & hitch win)
+MKW_TEX_RACE_PURGE=1        # Purge recreatable textures 6 s after races to return GPU RAM
+```
+
+In `mkw.ini`, set `temporal = off` under `[display]` so the runtime doesn't probe for NVIDIA DLSS on AMD.
+
+### Launching From an Extracted `0.1.20+` AppImage
+
+Since `0.1.20`, an extracted AppImage's `AppRun` treats the extracted `squashfs-root/` directory as the game folder and exits immediately if your game data lives in `~/.local/share/mkw-recomp/`. Instead, run `mkw` directly from `~/.local/share/mkw-recomp/` with `LD_LIBRARY_PATH=/path/to/squashfs-root/lib` (and pass `--play` when launching from Steam Game Mode to skip the mouse-only launcher window).
+
+### First-Launch Verification
+
+Check `~/.local/share/mkw-recomp/logs/mkw.log` after your first launch:
+- `power firmware is asked nothing` (and **no** `power1_cap` anywhere)
+- `MKW_MEM_SPILL off, the BC-250 build's default`
+- `zero-copy pools on (MKW_UDMABUF)`
+- `texture purge out of races on (MKW_TEX_RACE_PURGE...)`
+- `heap 0 limited to 3072 MiB` / `heap 1 limited to 5120 MiB`
+
+---
+
+## Tested & Dropped Settings (Leave Off on BC-250)
+
+Measured one-by-one on BC-250 (1P, RADV Mesa 26.2.5) and confirmed slower or unhelpful:
+
+| Setting | Result | Why |
 |---|---|---|
-| CPU | AArch64→C lifter based on [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp)'s (MIT), extended to ARMv8.1-8.3 (LSE atomics, CAS, LDAPR; PAC as identity, MTE tags as 0) | Same engine family, already scales to a large executable |
-| System | The SDK's `nn::*` functions replaced by name, signatures from the mangled names of `main`'s 1 289 imports | No console services to emulate |
-| Graphics | NVN2 over Vulkan: 529 of its 699 functions share their name with NVN1; 170 are new | Recompilation, not GPU emulation |
-| Shaders | Our own SM86→SPIR-V translator, offline, with a decoder generated from the DocumentSASS / nvsass-disassembler specification | Covers mesh/task and what Maxwell lacks |
-| Switch 2 extras | HDR automatic when the display is HDR (Settings > Screen > HDR); DLSS, ray tracing and touch off by default, their NVN2 functions exist but do nothing | Console hardware extras, not needed to play |
-| Defaults | The console's look and resolution; lower settings are options | The player chooses |
+| `MKW_PASS_HAZARDS=1` | −0.9 fps | 1P is replay-CPU-bound (`fence/present wait` 0.2 ms), not GPU-bound |
+| `MKW_DRAW_CACHE=1` | −1.1 fps, 2.4× more >25 ms frames | RADV push descriptors are faster and lock-free |
+| `MKW_REUSE=1` (`MKW_REPLAY_PAR=0`) | 20–25 fps | Requires serial replay; cannot keep up on 3.2 GHz Zen 2 |
+| `MKW_TEXPRE=1` | 600–1700 ms upload stalls | Reading raw BC7 from SATA SSD is much slower than RDNA 2 GPU ASTC transcoding |
+| `MKW_GUEST_PRIO=1` | −1.9 fps | Preempts `vk replay` / `vk chunks` |
+| `MKW_VRAM_HEADROOM=0` | Saves ~426 MiB GTT, −1.9 fps | Moves 256 MiB `vkAllocateMemory` stalls onto replay threads |
+| `MKW_SPEC=1` | Overhead only | Stock SPIR-V pack has no specialization constants (0 variants built) |
 
-## How it was made
+---
 
-Written with [Claude](https://claude.com/claude-code) (Anthropic's coding agent) doing most of the typing, under my
-direction, in about ten days of full-time work (489 commits from 30/10/2026), each reviewed, measured or tested before
-it went in.
+## Recommended Linux / OS Memory Tweaks (16 GB Unified RAM)
 
-- **Method more than prompts.** Performance changes are measured with an A/B inside the same run (two runs of the same
-  build differ by up to 12 ms per frame); rendering fixes are checked against the console's own image; the shader
-  translator is tested off the GPU on all 11 561 programs; frame captures replay the back end in seconds. Rules that
-  came out of mistakes are written down and enforced by scripts.
-- **Earlier work.** [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) and its Linux port, my earlier
-  recomps (SavageWindRecomp, smo-recomp), and maintaining [AnyPS5](https://github.com/boykopovar/AnyPS5) (faithful
-  shader translation, mesh shaders as compute).
-- **Community research.** [eden-nx2](https://git.eden-emu.dev/Takoroka/eden-nx2)'s Switch 2 notes, NVIDIA's SASS
-  encoding as documented by DocumentSASS and nvsass-disassembler, Ryujinx and Mesa NAK for shader semantics, and the
-  other Switch 2 ports in the sources.
+GPU GTT allocations (~6–7.5 GB) are unswappable on UMA. These settings prevent the kernel from over-reclaiming and swapping the game out while gigabytes of RAM are still free:
 
-## Licenses and credits
-
-[MIT License](LICENSE). Code taken from other projects keeps its own license next to it (`LICENSE.*` files in
-[recomp/](recomp/), [runtime/](runtime/), [sm86/decode/](sm86/decode/) and
-[runtime/third_party/](runtime/third_party/README.md)): totk-pc-recomp, nvsass-disassembler, Dear ImGui, bc7enc,
-stb_image, AMD FidelityFX FSR 1, Roboto, Noto Sans Arabic and Noto Sans Devanagari. Every source, with its license and
-what was taken (code from MIT projects only; from GPL projects, ideas only):
-[docs/project/research.md](docs/project/research.md#sources).
-
-This product uses **NVIDIA DLSS** (Super Resolution and Frame Generation, NVIDIA DLSS SDK, © NVIDIA Corporation),
-**AMD FidelityFX Super Resolution 3.1** (© Advanced Micro Devices, MIT) and **RenHDrum** (MIT) for HD vibration. They
-are not in the package: the settings download each one from its maker's release when you pick it. NVIDIA, NVIDIA RTX
-and DLSS are trademarks of NVIDIA Corporation; this project is not sponsored or endorsed by NVIDIA or AMD. Their
-notices and licenses are in the package's `licenses/` folder
-([tools/build/THIRD_PARTY_NOTICES.txt](tools/build/THIRD_PARTY_NOTICES.txt)).
-
-Mario Kart World is © Nintendo. This project is not affiliated with or endorsed by Nintendo, contains no game code or
-assets, and does not help to obtain them.
-
-Mods belong to their authors and their own licenses. This project is not affiliated with GameBanana or any mod's
-author, does not host, review or distribute mods, and is not responsible for what a mod does: the start screen only
-shows GameBanana's public listing and downloads a mod from there when you ask.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Bugs and performance reports go to
-[Issues](https://github.com/adriadam10/mkw-recomp/issues), questions to
-[Discussions](https://github.com/adriadam10/mkw-recomp/discussions).
+1. **Kernel command line** (with a swapfile or swap partition behind zswap):
+   ```
+   zswap.enabled=1 zswap.max_pool_percent=25 zswap.compressor=zstd ttm.pages_limit=3670016
+   ```
+2. **`/etc/tmpfiles.d/thp.conf`** (overrides CachyOS's `defer+madvise` default):
+   ```
+   w! /sys/kernel/mm/transparent_hugepage/defrag - - - - madvise
+   ```
+3. **`/etc/sysctl.d/99-compaction.conf`**:
+   ```
+   vm.compaction_proactiveness = 20
+   ```
+4. **GPU clock governor:** If using a BC-250 fan/clock governor, setting minimum GPU clock to `1500 MHz` avoids clock-dip stutters in lighter sections.
