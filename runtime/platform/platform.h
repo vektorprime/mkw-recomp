@@ -508,6 +508,11 @@ void plat_gpu_load(PlatLoad *l, float *load_pct, float *vram_used_mb);
 // its RAM), for the adapter with Vulkan's vendor and device ids (Linux: amdgpu's mem_info_vram_total) or deviceLUID
 // (Windows: DXGI's DedicatedVideoMemory). 0 when unknown.
 uint64_t plat_gpu_vram_mib(uint32_t vendor, uint32_t device, const uint8_t *luid);
+// An AMD GPU whose power-management firmware (SMU) is asked nothing: the AMD BC-250 (Cyan Skillfish, 1002:13fe and
+// 1002:143f). Reading amdgpu's sensors there (hwmon power caps and inputs, gpu_busy_percent, pp_dpm_*) sends the SMU
+// messages, and that has frozen the board. Linux: plat_drm_dev_no_smu takes a /sys/class/drm/<card>/device folder.
+int plat_gpu_no_smu(uint32_t vendor, uint32_t device);
+int plat_drm_dev_no_smu(const char *dev);
 // Dedicated video memory this process uses as the OS counts it, in MiB (Windows: DXGI QueryVideoMemoryInfo, local
 // segment, for the adapter plat_gpu_vram_mib saw); 0 when unknown (Linux).
 uint64_t plat_gpu_process_vram_mib(void);
