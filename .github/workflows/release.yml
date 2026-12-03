@@ -54,15 +54,21 @@ jobs:
         run: |
           SMU=$(strings build/dist/linux/mkw | grep -c 'power firmware is asked nothing')
           SPILL=$(strings build/dist/linux/mkw | grep -c "BC-250 build's default")
-          echo "SMU=$SMU SPILL=$SPILL mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
+          VMA_BLK=$(strings build/dist/linux/mkw | grep -c "VMA large-heap block size")
+          UMA_TEX=$(strings build/dist/linux/mkw | grep -c "UMA recreatable texture pool")
+          echo "SMU=$SMU SPILL=$SPILL VMA_BLK=$VMA_BLK UMA_TEX=$UMA_TEX mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
           test "$SMU" -eq 1
           test "$SPILL" -eq 1
+          test "$VMA_BLK" -eq 1
+          test "$UMA_TEX" -ge 1
       - uses: actions/cache@v6
         with:
           path: build/dist/dl/llvm-*
           key: llvm-clang-bc250-${{ hashFiles('tools/build/llvm_clang.py') }}
       - name: Setup tools
-        run: uv run tools/build/dist.py --target linux
+        run: |
+          uv run tools/build/dist.py --target linux
+          test -s build/dist/linux/setup/pgo/mkw-180.profdata
       - name: AppImage and standalone runtime
         run: |
           VER="${GITHUB_REF_NAME#v}"
@@ -105,14 +111,16 @@ jobs:
           - **SMU Guard (mandatory on BC-250):** skips all \`amdgpu\` SMU-backed reads (\`hwmon\` power caps, \`pp_dpm_*\`, \`gpu_busy_percent\`, pstate control) on PCI IDs \`1002:13fe\` / \`1002:143f\`.
           - **2-Player Parallel Write-Back Fix (\`MKW_WB_PAR\`):** prevents trapped pages when parallel write-backs race on duplicate pending ranges.
           - **\`MKW_MEM_SPILL\` off by default:** avoids mid-frame disk reads under 16 GB shared-RAM pressure.
-          - **Zen 2 target (\`-march=znver2\`):** runtime and setup-compiled \`mkwgame.so\` target Zen 2 directly (\`mkwgame.id\`: \`${GID}\`).
+          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool (\`MKW_VMA_BLOCK_MIB\`, \`MKW_UMA_TEX_POOL_MIB\`):** lets \`MKW_TEX_RACE_PURGE\` empty and return freed texture blocks to Linux RAM instead of pinning 1.5–2 GiB inside fragmented 256 MiB blocks.
+          - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\`, zero game code) so AppImage setup automatically compiles your own 1.8.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
+          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=5120\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_REPLAY_CORE=0\`, \`MKW_GPU_CRUMBS=0\`, and \`MKW_SETUP_NO_WARM=1\` (all overridable via environment variables).
 
           ### Assets
-          - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (runtime + bundled libs + setup tools).
+          - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (SMU-guarded runtime + bundled libs + PGO \`-O2\` setup tools + tuned \`AppRun\` defaults).
           - **\`mkw-${VER}-bc250-linux-x86_64\`** — Standalone portable runtime binary (expects matching \`mkwgame.id\` \`${GID}\`).
           - **\`SHA256SUMS.txt\`** — Checksums for all files.
 
-          See the [README](https://github.com/vektorprime/mkw-recomp/blob/bc250/README.md) for recommended BC-250 launch environment variables, OS memory tweaks, and optional PGO \`-O2\` build instructions.
+          See the [README](https://github.com/vektorprime/mkw-recomp/blob/bc250/README.md) for OS memory tweaks (\`zswap\`, THP, \`/dev/udmabuf\`) and building from source.
           EOF
           cat notes.md
       - name: GitHub Release

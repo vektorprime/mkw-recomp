@@ -40,6 +40,10 @@ def warm(game: Path, work: Path, runtime: Path | None = None, out: Path | None =
     game builds its pipelines as it draws, as before. out: an update's setup-next/ (--next), whose SPIR-V it reads
     and where its caches go; the game folder's mkw.ini still picks the GPU."""
     exe = (runtime or game) / ("mkw.exe" if os.name == "nt" else "mkw")
+    if os.environ.get("MKW_SETUP_NO_WARM") == "1":
+        print("warm: skipped (MKW_SETUP_NO_WARM=1); pipelines compile on first use", file=sys.stderr)
+        emit("progress", 1, 1)
+        return
     env = dict(os.environ, MKW_LOG_NAME="warm", MKW_GAME_DIR=str(game))
     if out:  # its own spirv/ when the update translated (nextsetup.seed)
         spirv = out / "spirv" if (out / "spirv").is_dir() else game / "spirv"
