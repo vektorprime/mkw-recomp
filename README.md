@@ -23,7 +23,7 @@ Pick whichever path fits you best (both require your own legally dumped Mario Ka
 3. **Texture Disk Spill Off by Default (`memory_spill.c`):** Sets `MKW_MEM_SPILL` default to `0` (`MKW_MEM_SPILL=1` re-enables). On 16 GB shared RAM in 2-player, spilled texture pages fall out of the page cache and cause mid-frame disk reads under a lock.
 4. **64 MiB UMA VMA Blocks + Isolated 32 MiB Recreatable-Texture Pool (`vk_device.c`, `vk_headroom.c`, `vk_tex_image.c`):** Lowers VMA's large-heap block size from 256 MiB to 64 MiB on integrated GPUs (`MKW_VMA_BLOCK_MIB`) and isolates CPU-backed recreatable textures into a dedicated 32 MiB `minBlockCount = 0` pool (`MKW_UMA_TEX_POOL_MIB`) so `MKW_TEX_RACE_PURGE=1` actually empties blocks and returns RAM to Linux between races.
 5. **Zen 2 Target + Automatic PGO `-O2` Setup (`tools/build/build.py`, `tools/prepare/gamecode.py`, `tools/build/pgo/mkw-180-bc250.proftext.zst`):** Compiles both the runtime and `mkwgame.so` with `-march=znver2` and automatically builds `mkwgame.so` at PGO `-O2` during AppImage setup (`MKW_SETUP_PGO=0` disables).
-6. **BC-250 Defaults Preconfigured in `AppRun` (`tools/build/release.py`):** Sets all tested BC-250 env defaults (`MKW_REPLAY_PAR_DRAWS=128`, `MKW_REPLAY_PAR_HEAD=0`, `MKW_REPLAY_PAR_THREADS=5`, `MKW_WB_PAR=3`, `MKW_GPU_MEM_LIMIT_HEAP0=3072`, `MKW_GPU_MEM_LIMIT_HEAP1=5120`, `MKW_TEX_RELEASED_MIB=512`, `MKW_UDMABUF=1`, `MKW_TEX_RACE_PURGE=1`, `MKW_REPLAY_CORE=0`, `MKW_GPU_CRUMBS=0`, `MKW_SETUP_NO_WARM=1`); any variable set in your environment overrides the default.
+6. **BC-250 Defaults Preconfigured in `AppRun` (`tools/build/release.py`):** Sets all tested BC-250 env defaults (`MKW_REPLAY_PAR_DRAWS=128`, `MKW_REPLAY_PAR_HEAD=0`, `MKW_REPLAY_PAR_THREADS=5`, `MKW_WB_PAR=3`, `MKW_GPU_MEM_LIMIT_HEAP0=3072`, `MKW_GPU_MEM_LIMIT_HEAP1=5120`, `MKW_TEX_RELEASED_MIB=512`, `MKW_UDMABUF=1`, `MKW_TEX_RACE_PURGE=1`, `MKW_REPLAY_CORE=0`, `MKW_GPU_CRUMBS=0`); any variable set in your environment overrides the default.
 
 *Mario Kart World* (Switch 2, versions 1.0.0, 1.8.0 and 1.9.0) turned into a native program for Linux and Windows. You need
 your own copy of the game, dumped from your own console: nothing of the game is in this repository or its releases.
@@ -38,7 +38,7 @@ Prebuilt **AMD BC-250 Linux x86_64** binaries (runtime, bundled libraries, PGO s
 
 To get started with the prebuilt AppImage:
 1. Download the `.AppImage` from [Releases](https://github.com/vektorprime/mkw-recomp/releases) and `chmod +x` it (or extract with `--appimage-extract` if `libfuse2` is not installed).
-2. Run setup with your own Mario Kart World **1.8.0** dump — setup automatically builds a **PGO `-O2` + `-march=znver2`** `mkwgame.so` (at 6 parallel jobs on 16 GB RAM) and `spirv/`, skipping the unsafe GPU warm-up step (`MKW_SETUP_NO_WARM=1`).
+2. Run setup with your own Mario Kart World **1.8.0** dump — setup automatically builds a **PGO `-O2` + `-march=znver2`** `mkwgame.so` (at 6 parallel jobs on 16 GB RAM), `spirv/`, and pre-warms shader libraries.
 3. Apply the [Linux / OS Memory Tweaks](#recommended-linux--os-memory-tweaks-16-gb-unified-ram) (`zswap` zstd, THP `madvise`, `vm.compaction_proactiveness=20`, `/dev/udmabuf` permissions) and play — all recommended `MKW_*` env vars are already preconfigured by `AppRun`.
 
 ---
