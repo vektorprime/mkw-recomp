@@ -287,6 +287,31 @@ def main() -> None:
         (setup / "clang").mkdir(exist_ok=True)
         cl = llvm_clang.clang(args.target)
         shutil.copy2(cl, setup / "clang" / cl.name)
+    bc250_proftext = ROOT / "tools/build/pgo/mkw-180-bc250.proftext.zst"
+    if args.target == "linux" and bc250_proftext.is_file():
+        # Convert the compact text PGO profile into LLVM 22's indexed binary format so setup compiles mkwgame.so at
+        # PGO -O2 -march=znver2 automatically using setup/clang (tools/prepare/gamecode.py).
+        from compression import zstd
+
+        pgo_dir = setup / "pgo"
+        pgo_dir.mkdir(exist_ok=True)
+        prof_out = pgo_dir / "mkw-180.profdata"
+        prof_tool = llvm_clang.llvm_profdata("linux")
+        with tempfile.TemporaryDirectory() as tmp:
+            txt = Path(tmp) / "mkw-180-bc250.proftext"
+            with bc250_proftext.open("rb") as raw, zstd.open(raw) as zf, txt.open("wb") as out_f:
+                shutil.copyfileobj(zf, out_f)
+            subprocess.run([str(prof_tool), "merge", "--sparse", "-o", str(prof_out), str(txt)], check=True)
+            # Proof that setup/clang accepts the indexed profile format before packing the release
+            probe_c, probe_o = Path(tmp) / "probe.c", Path(tmp) / "probe.o"
+            probe_c.write_text("int f_7000000020(int x) { return x ? x + 1 : 0; }\n", encoding="utf-8")
+            subprocess.run(
+                [str(setup / "clang/clang"), "-O2", "-march=znver2", f"-fprofile-instr-use={prof_out}",
+                 "-Wno-profile-instr-unprofiled", "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin",
+                 "-c", str(probe_c), "-o", str(probe_o)],
+                check=True,
+            )
+        print(f"pgo: {prof_out} ({prof_out.stat().st_size / 2**20:.1f} MiB, verified with setup/clang)", flush=True)
     glslc = setup / "glslc"
     shutil.rmtree(glslc, ignore_errors=True)
     for name in ("shaderc", "glslang", "spirv-tools", "spirv-cross", "libstdcxx", "libgcc", "vc14_runtime"):

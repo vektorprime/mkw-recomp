@@ -68,6 +68,23 @@ APPRUN = """#!/bin/sh
 set -eu
 here=$(dirname "$(readlink -f "$0")")
 export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# AMD BC-250 tuned defaults (any variable set in the caller's environment takes precedence)
+: "${MKW_REPLAY_PAR_DRAWS:=128}"
+: "${MKW_REPLAY_PAR_HEAD:=0}"
+: "${MKW_REPLAY_PAR_THREADS:=5}"
+: "${MKW_WB_PAR:=3}"
+: "${MKW_GPU_MEM_LIMIT_HEAP0:=3072}"
+: "${MKW_GPU_MEM_LIMIT_HEAP1:=5120}"
+: "${MKW_TEX_RELEASED_MIB:=512}"
+: "${MKW_UDMABUF:=1}"
+: "${MKW_TEX_RACE_PURGE:=1}"
+: "${MKW_REPLAY_CORE:=0}"
+: "${MKW_GPU_CRUMBS:=0}"
+: "${MKW_SETUP_NO_WARM:=1}"
+export MKW_REPLAY_PAR_DRAWS MKW_REPLAY_PAR_HEAD MKW_REPLAY_PAR_THREADS \
+       MKW_WB_PAR MKW_GPU_MEM_LIMIT_HEAP0 MKW_GPU_MEM_LIMIT_HEAP1 \
+       MKW_TEX_RELEASED_MIB MKW_UDMABUF MKW_TEX_RACE_PURGE \
+       MKW_REPLAY_CORE MKW_GPU_CRUMBS MKW_SETUP_NO_WARM
 if [ "${RECOMPLAUNCHER:-}" = 1 ] && [ "${1:-}" = --recomplauncher ]; then
     # RecompLauncher's setup step (Easy Setup): this package's tools, in this folder
     exec "$here/setup/python/bin/python3" -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" "$@"
