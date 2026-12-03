@@ -66,7 +66,15 @@ static int grow_ok_locked(void) {
 int mem_spill_on(void) {
     if (on >= 0) return on;
     on = 0;
-    if (!rt_knob("MEM_SPILL", "1")) return 0;
+    // BC-250 build: off by default (MKW_MEM_SPILL=1 turns it on). With 16 GB shared by CPU and GPU and the game near
+    // the RAM's end in 2 players, the file's pages left the page cache and each fill became a disk read under frz_lock
+    // in the middle of a frame: 2-player session of 26/11/2026, minutes with a 1% low under 10 fps filled back 85 MiB
+    // a minute against 4 in the minutes at 30 fps or more, with 31 frames over 100 ms a minute against 0.9 (2.3 GB
+    // spilled in 59 min, 1.7 GB of it filled back). 0.1.13, which had no spill, had none of those minutes.
+    if (!rt_knob("MEM_SPILL", "0")) {
+        rt_log("mem: pools only the runtime reads stay in RAM (MKW_MEM_SPILL off, the BC-250 build's default)");
+        return 0;
+    }
     const char *cap = cfg_get("MKW_CAPTURE");
     if (cap && *cap && strcmp(cap, "0")) {
         rt_log("mem: MKW_MEM_SPILL is off while capturing (MKW_CAPTURE)");
