@@ -674,6 +674,17 @@ static int create_device(void) {
     VkDeviceSize limits[VK_MAX_MEMORY_HEAPS];
     VkPhysicalDeviceProperties dp;
     vkGetPhysicalDeviceProperties(g_vk.phys, &dp);
+    // On UMA (e.g. BC-250 16 GB shared RAM), VMA's default 256 MiB blocks keep gigabytes of unswappable GTT pinned
+    // whenever a few small allocations survive a purge, and each new 256 MiB block triggers heavy kernel compaction.
+    // MKW_VMA_BLOCK_MIB=<MiB> overrides (0 = VMA default 256 MiB); default 64 MiB on integrated GPUs, 0 on discrete.
+    uint64_t block_mib = dp.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 64 : 0;
+    const char *blk = cfg_get("MKW_VMA_BLOCK_MIB");
+    if (blk && *blk) mib_setting("MKW_VMA_BLOCK_MIB", blk, &block_mib);
+    if (block_mib > 0) {
+        ai.preferredLargeHeapBlockSize = (VkDeviceSize)block_mib << 20;
+        g_vk.vma_block_size = ai.preferredLargeHeapBlockSize;
+        rt_log("vk: VMA large-heap block size %llu MiB (MKW_VMA_BLOCK_MIB)", (unsigned long long)block_mib);
+    }
     const char *lim = cfg_get("MKW_GPU_MEM_LIMIT");
     if (lim && !mib_setting("MKW_GPU_MEM_LIMIT", lim, NULL)) lim = NULL;   // as unset: the default cap
     char lim_ram[24];

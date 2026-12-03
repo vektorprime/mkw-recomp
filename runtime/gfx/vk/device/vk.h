@@ -57,6 +57,7 @@ typedef struct VkCtx {
     int has_oflow;
     int xfer_shared;                        // 1: no separate queue; serialise with gfx_queue
     VmaAllocator vma;
+    VkDeviceSize vma_block_size;            // preferredLargeHeapBlockSize passed to VMA (0: VMA default 256 MiB)
     VkSemaphore timeline;                   // one timeline semaphore; values are issued by vk_sync.c
     VkDebugUtilsMessengerEXT messenger;
     volatile int32_t validation_errors;        // errors seen by the messenger (MKW_VK_VALIDATION=1)
