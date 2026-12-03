@@ -3,7 +3,16 @@
 This branch (`bc250`) adapts **mkw-recomp** (`v0.1.20+`, game version `1.8.0`) for the **AMD BC-250** (Cyan Skillfish, Zen 2 + RDNA 2 `gfx1013`, 16 GB unified GDDR6).
 
 > **WARNING — Read before running anything on a BC-250:**
-> Never run an unpatched official `mkw-recomp` binary `>= v0.1.18` (or `mkw --prewarm`). Since `0.1.18`, upstream reads `amdgpu` hwmon power caps (`power1_cap` / `power2_cap`) at startup and every 300 frames regardless of `MKW_GPU_CLOCKS`. On the BC-250, SMU-backed sysfs reads (`hwmon`, `pp_dpm_*`, `gpu_busy_percent`, `gpu_metrics`) can hard-freeze the board. Always build from this branch and verify the SMU guard string before launching.
+> Never run an unpatched official `mkw-recomp` binary `>= v0.1.18` (or `mkw --prewarm`). Since `0.1.18`, upstream reads `amdgpu` hwmon power caps (`power1_cap` / `power2_cap`) at startup and every 300 frames regardless of `MKW_GPU_CLOCKS`. On the BC-250, SMU-backed sysfs reads (`hwmon`, `pp_dpm_*`, `gpu_busy_percent`, `gpu_metrics`) can hard-freeze the board. Always use the BC-250 AppImage from Releases or build from this branch and verify the SMU guard string before launching.
+
+---
+
+## Two Ways to Get Started
+
+Pick whichever path fits you best (both require your own legally dumped Mario Kart World **1.8.0** files — **no game files are included**):
+
+1. **[Path 1: Use the Precompiled BC-250 AppImage (Easiest)](#quick-start-download-prebuilt-bc-250-binaries-linux-x86_64-only)** — Download the ready-to-run Linux x86_64 AppImage from [Releases](https://github.com/vektorprime/mkw-recomp/releases) (includes our SMU-guarded `-march=znver2` runtime, Steam Runtime `glibc 2.31` libs, and setup tools), point setup at your 1.8.0 dump, and apply the [recommended env vars](#recommended-launch-environment-variables) and [OS memory tweaks](#recommended-linux--os-memory-tweaks-16-gb-unified-ram).
+2. **[Path 2: Build & Run From Source (Best Performance — PGO `-O2` + `-march=znver2`)](#prerequisites-building-from-source-on-arch--cachyos)** — Clone this repo, compile the runtime and a Profile-Guided Optimized (`-O2`) `mkwgame.so` tuned directly for Zen 2's small 4 MiB L3 per CCX, and launch with the recommended env vars and OS memory tweaks.
 
 ---
 
