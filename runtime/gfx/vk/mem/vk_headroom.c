@@ -56,9 +56,13 @@ const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void) {
     return H.on ? &cb : NULL;
 }
 
+static VkDeviceSize large_block_size(const VkCtx *c) {
+    return c->vma_block_size ? c->vma_block_size : (256ull << 20);   // VMA's default preferredLargeHeapBlockSize
+}
+
 static VkDeviceSize block_size(const VkCtx *c, uint32_t type) {
     VkDeviceSize heap = c->mem_props.memoryHeaps[c->mem_props.memoryTypes[type].heapIndex].size;
-    return heap <= HR_SMALL_HEAP ? heap / 8 : 256ull << 20;   // VMA's default preferredLargeHeapBlockSize
+    return heap <= HR_SMALL_HEAP ? heap / 8 : large_block_size(c);
 }
 
 // VRAM near its budget: what VMA cannot place there spills into system memory, a host-visible type on AMD and Intel,
@@ -71,7 +75,7 @@ static int vram_tight(const VkCtx *c) {
         if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
             (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[h].size > c->mem_props.memoryHeaps[v].size))
             v = h;
-    return v < VK_MAX_MEMORY_HEAPS && b[v].budget && b[v].usage + 2 * (256ull << 20) > b[v].budget / 100 * 85;
+    return v < VK_MAX_MEMORY_HEAPS && b[v].budget && b[v].usage + 2 * large_block_size(c) > b[v].budget / 100 * 85;
 }
 
 // On a discrete GPU a host-visible type (system RAM, or VRAM behind the BAR) that does not grow in bursts is checked
