@@ -39,15 +39,28 @@ static volatile int32_t sdone_n;                  // nsdone, read without the lo
 static PlatMutex sdone_lock = PLAT_MUTEX_INIT;    // after shadow_lock
 
 // The oldest pending write of [lo, hi): fences complete in order, so it is the one a write-back reports. -1: none.
-static int spend_oldest(uint64_t lo, uint64_t hi) {   // shadow_lock held
+// taken 0: among those no write-back has taken yet; 1: among those one took and has yet to remove.
+// Two entries of one range and fence (a copy and a draw of one submission, or chunks with MKW_REPLAY_PAR_WSHARE=0)
+// are told apart by nothing else: "the oldest" was whichever came first in spend, which a removal in between reorders
+// (spend[i] = spend[--nspend]). With a fence's write-backs on several threads (MKW_WB_PAR) one removes while another
+// is between its take and its own removal, which then removed the twin that still had its base: that twin's
+// write-back found none and trapped the range's pages instead of merging (read traps 2,569 -> 4,570 pages, lazy bases
+// copying 5.3 MiB a frame from the shadow against 0.4: BC-250, 2 players, 0.1.13 with its own write-back threads,
+// 21/11/2026).
+static int spend_oldest(uint64_t lo, uint64_t hi, int taken) {   // shadow_lock held
     int k = -1;
     for (int i = 0; i < nspend; i++)
-        if (spend[i].lo == lo && spend[i].hi == hi && (k < 0 || spend[i].fence < spend[k].fence)) k = i;
+        if (spend[i].lo == lo && spend[i].hi == hi && spend[i].taken == taken &&
+            (k < 0 || spend[i].fence < spend[k].fence))
+            k = i;
     return k;
 }
 
+// The entry a write-back of [lo, hi) is done with: the one it took, or with none taken (no entry had a base when it
+// looked) the oldest.
 static void spend_remove(uint64_t lo, uint64_t hi) {   // shadow_lock held
-    int i = spend_oldest(lo, hi);
+    int i = spend_oldest(lo, hi, 1);
+    if (i < 0) i = spend_oldest(lo, hi, 0);
     if (i < 0) return;
     if (spend[i].mbase) n_mbase--;
     free(spend[i].base);
@@ -226,10 +239,12 @@ void vk_gpu_written(uint64_t addr, uint64_t size) {
             uint64_t wf = 0;   // the fence written back
             if (lost_on > 1 || __atomic_load_n(&n_mbase, __ATOMIC_ACQUIRE)) {
                 plat_mutex_lock(&shadow_lock);
-                spend_take();
-                int i = spend_oldest(addr, addr + size);
+                // The ranges written back whose removal was deferred (below) leave spend first, so the syncs' looks
+                // for another part's pending write over a range find them gone as soon as the next write-back runs.
+                sdone_drain();
+                int i = spend_oldest(addr, addr + size, 0);
                 if (i >= 0) base = spend[i].base, mbase = spend[i].mbase, lazy = spend[i].lazy, wf = spend[i].fence,
-                            spend[i].base = spend[i].mbase = NULL, spend[i].lazy = NULL;
+                            spend[i].base = spend[i].mbase = NULL, spend[i].lazy = NULL, spend[i].taken = 1;
                 if (mbase) n_mbase--;
                 plat_mutex_unlock(&shadow_lock);
             }
