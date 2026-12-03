@@ -36,6 +36,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "platform/platform.h"
 #include "vk.h"
 
 #if defined(__linux__)
@@ -207,6 +208,11 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     VkPhysicalDeviceProperties p;
     vkGetPhysicalDeviceProperties(phys, &p);
     if (p.vendorID != 0x1002) return;
+    // Before the render node, the power caps and the context: each of those asks the SMU (plat_gpu_no_smu).
+    if (plat_gpu_no_smu(p.vendorID, p.deviceID)) {
+        rt_log("vk: GPU clocks and power caps left alone: %s's power firmware is asked nothing", p.deviceName);
+        return;
+    }
     const char *e = cfg_get("MKW_GPU_CLOCKS");
     int discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     int deck = strstr(p.deviceName, "VANGOGH") != NULL;   // the Steam Deck's APU, as RADV names it
