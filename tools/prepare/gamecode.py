@@ -20,7 +20,7 @@ import build  # (GEN_FLAGS, gen_modules, module_glue, game_id: the same game cod
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fastcc
-from machine import Failed, crt_link, emit, package_dir
+from machine import Failed, crt_link, emit, mem_gb, package_dir
 
 # The compiler's messages as text: zig writes UTF-8 (paths with "Área de Trabalho" in it), which the locale's code page
 # could not decode, and the reader thread's error left stdout None (#527: setup failed at compile on a Portuguese Windows)
@@ -91,6 +91,17 @@ def compile_game(
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]
+    pgo_prof = package_dir(game) / "pgo/mkw-180.profdata"
+    use_pgo = (
+        (not windows)
+        and pgo_prof.is_file()
+        and os.environ.get("MKW_SETUP_PGO", "1") != "0"
+        and build.detect_version(exefs).number == 180
+    )
+    if use_pgo:
+        flags = ["-O2" if f == "-O1" else f for f in flags]
+        jobs = min(jobs, max(2, int(mem_gb() / 2.4)))
+        print(f"compile: BC-250 PGO -O2 enabled ({pgo_prof}, {jobs} jobs; MKW_SETUP_PGO=0 disables)", file=sys.stderr)
     if Path(cc[0]).stem == "zig":
         # zig cc turns -O1 into -O2 with both vectorizers, keeps frame pointers, adds debug info and UBSan, and spells
         # the CPU its own way: 182 126 instructions on a chunk clang -O1 makes in 150 969. With these, 150 745 (the
@@ -102,8 +113,18 @@ def compile_game(
                  .replace("-march=armv8.2-a+fp16+rcpc+dotprod+crc",
                           "-mcpu=generic+v8_2a+fullfp16+rcpc+dotprod+crc+reserve_x18")
                  for f in flags if f != "-ffixed-x18"]  # fmt: skip
-        flags += ["-Xclang", "-O1", "-fno-vectorize", "-fno-slp-vectorize", "-fomit-frame-pointer", "-g0",
-                  "-fno-sanitize=all"]  # fmt: skip
+        if use_pgo:
+            # zig cc drops -fprofile-instr-use= from -cc1, so pass the clang frontend PGO flags via -Xclang
+            flags += ["-Xclang", "-O2", "-Xclang", "-fprofile-instrument-use=clang",
+                      "-Xclang", f"-fprofile-instrument-use-path={pgo_prof}",
+                      "-Wno-profile-instr-unprofiled", "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin",
+                      "-fomit-frame-pointer", "-g0", "-fno-sanitize=all"]  # fmt: skip
+        else:
+            flags += ["-Xclang", "-O1", "-fno-vectorize", "-fno-slp-vectorize", "-fomit-frame-pointer", "-g0",
+                      "-fno-sanitize=all"]  # fmt: skip
+    elif use_pgo:
+        flags += [f"-fprofile-instr-use={pgo_prof}", "-Wno-profile-instr-unprofiled",
+                  "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin"]  # fmt: skip
     srcs = sorted(p for mod in build.gen_modules(gen) for p in (gen / mod).glob("*.c"))
     obj.mkdir(parents=True, exist_ok=True)
     (obj / "modules.c").write_text(build.module_glue(gen, exefs, True))
