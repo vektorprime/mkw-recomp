@@ -54,7 +54,7 @@ WIN = ROOT / "build/win"  # tools/build/windeps.py
 # Cortex-A76-class core or newer (Snapdragon 8cx/8 Gen 1+, Raspberry Pi 5, Apple M): LSE atomics, FP16, RCpc, dot
 # product, CRC32. The lifted code also leaves x18 alone there: kern_ap_stub (runtime/core/kernel/kernel_preempt.c)
 # returns through it.
-ARCH_FLAGS = {"x86_64": ["-march=x86-64-v3"], "aarch64": ["-march=armv8.2-a+fp16+rcpc+dotprod+crc"]}
+ARCH_FLAGS = {"x86_64": ["-march=znver2"], "aarch64": ["-march=armv8.2-a+fp16+rcpc+dotprod+crc"]}
 GEN_ARCH_FLAGS = {"x86_64": [], "aarch64": ["-ffixed-x18"]}
 # --cpu noavx2 (x86-64 only): SSE4.2 without AVX2, FMA or BMI2, for an AMD FX or an Intel Core before Haswell (#82). Its own
 # object and dist folders (build/dist/<target>-noavx2); runtime/cpu/fma.c then supplies the correctly rounded fma.
