@@ -96,7 +96,8 @@ def compile_game(
         # rest is LLVM 22 against 23), as SavageWindRecomp's GAMELIB_ZIGFLAGS (runtime/gamebuild.c, MIT).
         # AArch64: zig ignores -ffixed-x18 without a word (mkwgame.so used x18 73 079 times and crashed at the first
         # preemption, Odin 2, 10/11/2026); its CPU feature reserve_x18 keeps the register out.
-        flags = [f.replace("-march=x86-64-v3", "-mcpu=x86_64_v3").replace("-march=x86-64-v2", "-mcpu=x86_64_v2")
+        flags = [f.replace("-march=znver2", "-mcpu=znver2").replace("-march=x86-64-v3", "-mcpu=x86_64_v3")
+                 .replace("-march=x86-64-v2", "-mcpu=x86_64_v2")
                  .replace("-march=armv8.2-a+fp16+rcpc+dotprod+crc",
                           "-mcpu=generic+v8_2a+fullfp16+rcpc+dotprod+crc+reserve_x18")
                  for f in flags if f != "-ffixed-x18"]  # fmt: skip

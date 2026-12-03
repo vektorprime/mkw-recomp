@@ -16,7 +16,23 @@ This branch (`bc250`) adapts **mkw-recomp** (`v0.1.20+`, game version `1.8.0`) f
 
 ---
 
-## Prerequisites (Arch / CachyOS)
+## Quick Start: Download Prebuilt BC-250 Binaries (Linux x86_64 Only)
+
+Prebuilt **AMD BC-250 Linux x86_64** binaries (runtime, bundled libraries, and setup tools — **no game files**) are published on the [Releases](https://github.com/vektorprime/mkw-recomp/releases) page:
+
+- **`mkw-recomp-*-x86_64.AppImage`** — Ready-to-use portable BC-250 AppImage (includes the SMU-guarded `-march=znver2` runtime, Steam Runtime `glibc 2.31` libraries, and setup tools to compile your own 1.8.0 dump into `mkwgame.so`).
+- **`mkw-*-bc250-linux-x86_64`** — Standalone portable runtime binary (for replacing `mkw` inside an extracted package with a matching `mkwgame.id`).
+
+To get started with the prebuilt AppImage:
+1. Download the `.AppImage` from [Releases](https://github.com/vektorprime/mkw-recomp/releases) and `chmod +x` it (or extract with `--appimage-extract` if `libfuse2` is not installed).
+2. Run setup with your own Mario Kart World **1.8.0** dump to generate `mkwgame.so` and `spirv/`.
+3. Launch with the [Recommended Launch Environment Variables](#recommended-launch-environment-variables) and [Linux / OS Memory Tweaks](#recommended-linux--os-memory-tweaks-16-gb-unified-ram) below.
+
+*(Want maximum CPU performance via Profile-Guided Optimization at `-O2`? Follow [Option A](#option-a-full-performance-build--pgo--o2---marchznver2-recommended) below to build a PGO `mkwgame.so` locally.)*
+
+---
+
+## Prerequisites (Building From Source on Arch / CachyOS)
 
 Install the build toolchain and libraries:
 
