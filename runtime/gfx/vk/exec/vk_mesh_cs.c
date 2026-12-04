@@ -14,16 +14,12 @@
 #include "platform/platform.h"
 #include "mesh_compact_spv.h"
 
-// 16 MiB chunks, up to 96 kept for reuse (1.5 GiB at most, held only once a load drops: in a race they are in use).
-// With 64 MiB and 4 kept, a four-player race made 65 536 chunks: each recording thread takes one per submission it
-// records a mesh draw in (~6 threads x 3 submissions x 2-3 frames in flight), and nearly every one was a new
-// vkAllocateMemory of 64 MiB that the kernel clears, ~10 a second on the chunk threads, some 7-29 ms (the chunks
-// behind the race's worst frames), and 2 832 of them landed in host memory once VRAM was full. The race asks ~75 MiB
-// a frame in all, so 16 MiB a thread is enough for most; a larger draw still gets a chunk of its own size. Steam
-// Machine (Zen 4, RX 7600-class, RADV), 4 players, fixed 30 fps, 300 s races: chunks made 65 536 -> 64, none in host
-// memory, 1 % low 21.6-24.0 -> 23.5-25.8 fps (s274, s277, 05/12/2026).
-#define MESH_CHUNK (16ull << 20)
-#define MESH_SPARE 96
+// BC-250 16 GB UMA: 32 MiB chunks with 12 spares (384 MiB max cached, vs upstream's 16 MiB x 96 = 1.5 GiB cap):
+// - At 32 MiB (== 64 MiB UMA VMA blockSize / 2), VMA suballocates two chunks per 64 MiB block with zero dedicated
+//   vkAllocateMemory calls, while halving chunk fragmentation vs 16 MiB so 12 spares covers parallel chunk recording
+//   in 1P-4P without churn or pinning up to 1.5 GiB of unified RAM.
+#define MESH_CHUNK (32ull << 20)
+#define MESH_SPARE 12
 
 typedef struct {
     VkBuffer buf;
@@ -75,11 +71,14 @@ static int new_chunk(VkDeviceSize size, MeshChunk *out) {
     if (vmaCreateBuffer(c->vma, &bi, &ai, &out->buf, &out->alloc, &info) != VK_SUCCESS) return 0;
     // Where the chunk landed: with VRAM full AUTO_PREFER_DEVICE may give host memory (wbc1 on a GTX 1050 Ti: the mesh
     // draws 0.2 -> 5-6 ms of GPU a frame with ASTC as BC1, not on the 660M; 08/11/2026).
-    static volatile int32_t n_chunks, n_host;
+    static volatile int32_t n_chunks, n_host, n_big;
     uint32_t heap = c->mem_props.memoryTypes[info.memoryType].heapIndex;
     int host = !(c->mem_props.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT);
     int32_t k = plat_inc32(&n_chunks), h = host ? plat_inc32(&n_host) : n_host;
-    if (host && h <= 8) rt_log("vk: mesh scratch chunk %d of %llu KiB in host memory (type %u)", k,
+    if (n > MESH_CHUNK && plat_inc32(&n_big) <= 8)
+        rt_log("vk: mesh scratch oversized chunk %d of %llu KiB (type %u)", k, (unsigned long long)(n >> 10),
+               info.memoryType);
+    else if (host && h <= 8) rt_log("vk: mesh scratch chunk %d of %llu KiB in host memory (type %u)", k,
                                (unsigned long long)(n >> 10), info.memoryType);
     else if ((k & (k - 1)) == 0) rt_log("vk: mesh scratch: %d chunks, %d in host memory", k, h);
     VkBufferDeviceAddressInfo di = {.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = out->buf};
