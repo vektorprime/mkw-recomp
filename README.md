@@ -23,7 +23,7 @@ Pick whichever path fits you best (both require your own legally dumped Mario Ka
 3. **Texture Disk Spill Off by Default (`memory_spill.c`):** Sets `MKW_MEM_SPILL` default to `0` (`MKW_MEM_SPILL=1` re-enables). On 16 GB shared RAM in 2-player, spilled texture pages fall out of the page cache and cause mid-frame disk reads under a lock.
 4. **64 MiB UMA VMA Blocks + Isolated 32 MiB Recreatable-Texture Pool (`vk_device.c`, `vk_headroom.c`, `vk_tex_image.c`):** Lowers VMA's large-heap block size from 256 MiB to 64 MiB on integrated GPUs (`MKW_VMA_BLOCK_MIB`) and isolates CPU-backed recreatable textures into a dedicated 32 MiB `minBlockCount = 0` pool (`MKW_UMA_TEX_POOL_MIB`) so `MKW_TEX_RACE_PURGE=1` actually empties blocks and returns RAM to Linux between races.
 5. **Zen 2 Target + Automatic PGO `-O2` Setup (`tools/build/build.py`, `tools/prepare/gamecode.py`, `tools/build/pgo/mkw-180-bc250.proftext.zst`):** Compiles both the runtime and `mkwgame.so` with `-march=znver2` and automatically builds `mkwgame.so` at PGO `-O2` during AppImage setup (`MKW_SETUP_PGO=0` disables).
-6. **BC-250 Defaults Preconfigured in `AppRun` (`tools/build/release.py`):** Sets all tested BC-250 env defaults (`MKW_REPLAY_PAR_DRAWS=128`, `MKW_REPLAY_PAR_HEAD=0`, `MKW_REPLAY_PAR_THREADS=5`, `MKW_WB_PAR=3`, `MKW_GPU_MEM_LIMIT_HEAP0=3072`, `MKW_GPU_MEM_LIMIT_HEAP1=5120`, `MKW_TEX_RELEASED_MIB=512`, `MKW_UDMABUF=1`, `MKW_TEX_RACE_PURGE=1`, `MKW_REPLAY_CORE=0`, `MKW_GPU_CRUMBS=0`); any variable set in your environment overrides the default.
+6. **BC-250 Defaults Preconfigured in `AppRun` (`tools/build/release.py`):** Sets all tested BC-250 env defaults (`MKW_REPLAY_PAR_DRAWS=128`, `MKW_REPLAY_PAR_HEAD=0`, `MKW_REPLAY_PAR_THREADS=5`, `MKW_WB_PAR=3`, `MKW_GPU_MEM_LIMIT_HEAP0=3072`, `MKW_GPU_MEM_LIMIT_HEAP1=4608`, `MKW_TEX_RELEASED_MIB=512`, `MKW_UDMABUF=1`, `MKW_TEX_RACE_PURGE=1`, `MKW_TEX_PRESSURE=1`, `MKW_GPU_CRUMBS=0`); any variable set in your environment overrides the default.
 
 *Mario Kart World* (Switch 2, versions 1.0.0, 1.8.0 and 1.9.0) turned into a native program for Linux and Windows. You need
 your own copy of the game, dumped from your own console: nothing of the game is in this repository or its releases.
@@ -266,19 +266,20 @@ MKW_REPLAY_PAR_THREADS=5
 # Parallel fence write-backs (2P boost)
 MKW_WB_PAR=3
 
-# Unpin replay thread from Core 7 so all 16 threads are available (+2.4 fps, -1 ms replay lag)
-MKW_REPLAY_CORE=0
+# Leave MKW_REPLAY_CORE at its default (1) so MKW_REPLAY_L3=1 auto-enables on 8-core Zen 2
+# (replay + chunk threads on L3 #1 cores 4-7, game + submit + present on L3 #0 cores 0-3).
 
 # Disable per-pass GPU breadcrumbs to cut cross-CCX atomic contention (+1.1 fps, +3.2 1% low)
 # Comment this out temporarily if you ever need breadcrumb diagnostics for a GPU hang.
 MKW_GPU_CRUMBS=0
 
-# 16 GB unified memory tuning (prevents 2P staging OOM and long-session swap freezes)
+# 16 GB unified memory tuning (prevents 2P staging OOM and Knockout Tour swap freezes)
 MKW_GPU_MEM_LIMIT_HEAP0=3072
-MKW_GPU_MEM_LIMIT_HEAP1=5120
+MKW_GPU_MEM_LIMIT_HEAP1=4608
 MKW_TEX_RELEASED_MIB=512
 MKW_UDMABUF=1               # Zero-copy pools via /dev/udmabuf (huge FPS & hitch win)
 MKW_TEX_RACE_PURGE=1        # Purge recreatable textures 6 s after races to return GPU RAM
+MKW_TEX_PRESSURE=1          # Evict oldest idle biome textures mid-race (Knockout Tour) at 90% -> 80%
 ```
 
 In `mkw.ini`, set `temporal = off` under `[display]` so the runtime doesn't probe for NVIDIA DLSS on AMD.
@@ -294,7 +295,8 @@ Check `~/.local/share/mkw-recomp/logs/mkw.log` after your first launch:
 - `MKW_MEM_SPILL off, the BC-250 build's default`
 - `zero-copy pools on (MKW_UDMABUF)`
 - `texture purge out of races on (MKW_TEX_RACE_PURGE...)`
-- `heap 0 limited to 3072 MiB` / `heap 1 limited to 5120 MiB`
+- `VRAM pressure eviction on (MKW_TEX_PRESSURE...)`
+- `heap 0 limited to 3072 MiB` / `heap 1 limited to 4608 MiB`
 
 ---
 
