@@ -14,8 +14,13 @@
 #include "platform/platform.h"
 #include "mesh_compact_spv.h"
 
-#define MESH_CHUNK (64ull << 20)
-#define MESH_SPARE 4
+// 32 MiB chunks with 12 spares (384 MiB max cached):
+// - At 64 MiB with 64 MiB UMA VMA blocks (preferredLargeHeapBlockSize = 64 MiB), VMA's dedicated-allocation threshold
+//   (size > blockSize / 2 = 32 MiB) turned every chunk past MESH_SPARE into a kernel vkAllocateMemory/vkFreeMemory.
+// - At 32 MiB (== blockSize / 2), VMA suballocates two chunks per 64 MiB block with zero dedicated allocations, while
+//   halving chunk fragmentation vs 16 MiB so 12 spares covers parallel chunk recording in 1P-4P without churn.
+#define MESH_CHUNK (32ull << 20)
+#define MESH_SPARE 12
 
 typedef struct {
     VkBuffer buf;
@@ -67,11 +72,14 @@ static int new_chunk(VkDeviceSize size, MeshChunk *out) {
     if (vmaCreateBuffer(c->vma, &bi, &ai, &out->buf, &out->alloc, &info) != VK_SUCCESS) return 0;
     // Where the chunk landed: with VRAM full AUTO_PREFER_DEVICE may give host memory (wbc1 on a GTX 1050 Ti: the mesh
     // draws 0.2 -> 5-6 ms of GPU a frame with ASTC as BC1, not on the 660M; 08/11/2026).
-    static volatile int32_t n_chunks, n_host;
+    static volatile int32_t n_chunks, n_host, n_big;
     uint32_t heap = c->mem_props.memoryTypes[info.memoryType].heapIndex;
     int host = !(c->mem_props.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT);
     int32_t k = plat_inc32(&n_chunks), h = host ? plat_inc32(&n_host) : n_host;
-    if (host && h <= 8) rt_log("vk: mesh scratch chunk %d of %llu KiB in host memory (type %u)", k,
+    if (n > MESH_CHUNK && plat_inc32(&n_big) <= 8)
+        rt_log("vk: mesh scratch oversized chunk %d of %llu KiB (type %u)", k, (unsigned long long)(n >> 10),
+               info.memoryType);
+    else if (host && h <= 8) rt_log("vk: mesh scratch chunk %d of %llu KiB in host memory (type %u)", k,
                                (unsigned long long)(n >> 10), info.memoryType);
     else if ((k & (k - 1)) == 0) rt_log("vk: mesh scratch: %d chunks, %d in host memory", k, h);
     VkBufferDeviceAddressInfo di = {.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = out->buf};
