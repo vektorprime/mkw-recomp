@@ -69,6 +69,7 @@ jobs:
         run: |
           uv run tools/build/dist.py --target linux
           test -s build/dist/linux/setup/pgo/mkw-180.profdata
+          test -s build/dist/linux/setup/pgo/mkw-190.profdata
       - name: AppImage and standalone runtime
         run: |
           VER="${GITHUB_REF_NAME#v}"
@@ -105,15 +106,15 @@ jobs:
           sed 's/^          //' > notes.md <<EOF
           ## AMD BC-250 Linux x86_64 Build (\`${GITHUB_REF_NAME}\`)
 
-          Prebuilt **AMD BC-250** runtime and AppImage (Linux x86_64 only, built against Steam Runtime glibc 2.31). Contains **no game files or copyrighted assets** — supply your own Mario Kart World **1.8.0** dump.
+          Prebuilt **AMD BC-250** runtime and AppImage (Linux x86_64 only, built against Steam Runtime glibc 2.31). Contains **no game files or copyrighted assets** — supply your own Mario Kart World **1.8.0** or **1.9.0** dump.
 
           ### Included BC-250 Changes
           - **SMU Guard (mandatory on BC-250):** skips all \`amdgpu\` SMU-backed reads (\`hwmon\` power caps, \`pp_dpm_*\`, \`gpu_busy_percent\`, pstate control) on PCI IDs \`1002:13fe\` / \`1002:143f\`.
           - **2-Player Parallel Write-Back Fix (\`MKW_WB_PAR\`):** prevents trapped pages when parallel write-backs race on duplicate pending ranges.
           - **\`MKW_MEM_SPILL\` off by default:** avoids mid-frame disk reads under 16 GB shared-RAM pressure.
-          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool (\`MKW_VMA_BLOCK_MIB\`, \`MKW_UMA_TEX_POOL_MIB\`):** lets \`MKW_TEX_RACE_PURGE\` empty and return freed texture blocks to Linux RAM instead of pinning 1.5–2 GiB inside fragmented 256 MiB blocks.
-          - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\`, zero game code) so AppImage setup automatically compiles your own 1.8.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
-          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=5120\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_REPLAY_CORE=0\`, and \`MKW_GPU_CRUMBS=0\` (all overridable via environment variables).
+          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool (\`MKW_VMA_BLOCK_MIB\`, \`MKW_UMA_TEX_POOL_MIB\`) + 32 MiB × 12 mesh scratch chunks:** lets \`MKW_TEX_RACE_PURGE\` and \`MKW_TEX_PRESSURE\` empty and return freed texture blocks to Linux RAM instead of pinning 1.5–2 GiB inside fragmented 256 MiB blocks, and prevents 2P mesh-scratch \`vkAllocateMemory\` churn.
+          - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\` and \`mkw-190.profdata\`, one per game version, zero game code) so AppImage setup automatically compiles your own 1.8.0 or 1.9.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
+          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=4608\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_TEX_PRESSURE=1\`, and \`MKW_GPU_CRUMBS=0\` (with \`MKW_REPLAY_L3=1\` auto-enabled on 8-core Zen 2; all overridable via environment variables).
 
           ### Assets
           - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (SMU-guarded runtime + bundled libs + PGO \`-O2\` setup tools + tuned \`AppRun\` defaults).

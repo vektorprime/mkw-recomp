@@ -91,13 +91,9 @@ def compile_game(
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]
-    pgo_prof = package_dir(game) / "pgo/mkw-180.profdata"
-    use_pgo = (
-        (not windows)
-        and pgo_prof.is_file()
-        and os.environ.get("MKW_SETUP_PGO", "1") != "0"
-        and build.detect_version(exefs).number == 180
-    )
+    # BC-250 PGO: a bundled profile per game version (setup/pgo/mkw-<number>.profdata: 180 = 1.8.0, 190 = 1.9.0)
+    pgo_prof = package_dir(game) / f"pgo/mkw-{build.detect_version(exefs).number}.profdata"
+    use_pgo = (not windows) and pgo_prof.is_file() and os.environ.get("MKW_SETUP_PGO", "1") != "0"
     if use_pgo:
         flags = ["-O2" if f == "-O1" else f for f in flags]
         jobs = min(jobs, max(2, int(mem_gb() / 2.4)))
