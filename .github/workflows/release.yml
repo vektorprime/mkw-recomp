@@ -56,11 +56,13 @@ jobs:
           SPILL=$(strings build/dist/linux/mkw | grep -c "BC-250 build's default")
           VMA_BLK=$(strings build/dist/linux/mkw | grep -c "VMA large-heap block size")
           UMA_TEX=$(strings build/dist/linux/mkw | grep -c "UMA recreatable texture pool")
-          echo "SMU=$SMU SPILL=$SPILL VMA_BLK=$VMA_BLK UMA_TEX=$UMA_TEX mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
+          UMA_HR=$(strings build/dist/linux/mkw | grep -c "UMA texture pool block")
+          echo "SMU=$SMU SPILL=$SPILL VMA_BLK=$VMA_BLK UMA_TEX=$UMA_TEX UMA_HR=$UMA_HR mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
           test "$SMU" -eq 1
           test "$SPILL" -eq 1
           test "$VMA_BLK" -eq 1
           test "$UMA_TEX" -ge 1
+          test "$UMA_HR" -eq 1
       - uses: actions/cache@v6
         with:
           path: build/dist/dl/llvm-*
@@ -108,13 +110,14 @@ jobs:
 
           Prebuilt **AMD BC-250** runtime and AppImage (Linux x86_64 only, built against Steam Runtime glibc 2.31). Contains **no game files or copyrighted assets** — supply your own Mario Kart World **1.8.0** or **1.9.0** dump.
 
-          ### Included BC-250 Changes
+          ### Included BC-250 & Upstream \`v0.1.23+\` Changes
+          - **Rebased onto upstream \`v0.1.23+\` (\`67e85335\`):** faster lifted FP without per-op rounding checks, direct-to-image ASTC compute uploads (0 scratch allocations), incremental pipeline cache saves (KB instead of rewriting 200 MB), 1.9.0 host zstd decoding, \`MKW_DEPTH_LAYOUT\` (RADV HTILE), and \`tex_quality=half\` level-0 drop at image creation.
           - **SMU Guard (mandatory on BC-250):** skips all \`amdgpu\` SMU-backed reads (\`hwmon\` power caps, \`pp_dpm_*\`, \`gpu_busy_percent\`, pstate control) on PCI IDs \`1002:13fe\` / \`1002:143f\`.
           - **2-Player Parallel Write-Back Fix (\`MKW_WB_PAR\`):** prevents trapped pages when parallel write-backs race on duplicate pending ranges.
           - **\`MKW_MEM_SPILL\` off by default:** avoids mid-frame disk reads under 16 GB shared-RAM pressure.
-          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool (\`MKW_VMA_BLOCK_MIB\`, \`MKW_UMA_TEX_POOL_MIB\`) + 32 MiB × 12 mesh scratch chunks:** lets \`MKW_TEX_RACE_PURGE\` and \`MKW_TEX_PRESSURE\` empty and return freed texture blocks to Linux RAM instead of pinning 1.5–2 GiB inside fragmented 256 MiB blocks, and prevents 2P mesh-scratch \`vkAllocateMemory\` churn.
-          - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\` and \`mkw-190.profdata\`, one per game version, zero game code) so AppImage setup automatically compiles your own 1.8.0 or 1.9.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
-          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=4608\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_TEX_PRESSURE=1\`, and \`MKW_GPU_CRUMBS=0\` (with \`MKW_REPLAY_L3=1\` auto-enabled on 8-core Zen 2; all overridable via environment variables).
+          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool with background headroom + 32 MiB × 12 mesh scratch chunks + pure \`DEVICE_LOCAL\` sparse free-space fix:** keeps \`vkAllocateMemory\` off \`vk replay\`, stops sparse tile blocks from consuming \`HOST_VISIBLE\` \`type 3\` headroom (−384 MiB), lets \`MKW_TEX_RACE_PURGE\` and \`MKW_TEX_PRESSURE\` return freed texture blocks to Linux RAM, and prevents 2P mesh-scratch churn.
+          - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\` and refreshed \`v0.1.23+\` \`mkw-190.profdata\`, zero game code) so AppImage setup automatically compiles your own 1.8.0 or 1.9.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
+          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=4608\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_TEX_PRESSURE=1\`, \`MKW_PASS_HAZARDS=0\`, and \`MKW_GPU_CRUMBS=0\` (with \`MKW_REPLAY_L3=1\` auto-enabled on 8-core Zen 2; all overridable via environment variables).
 
           ### Assets
           - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (SMU-guarded runtime + bundled libs + PGO \`-O2\` setup tools + tuned \`AppRun\` defaults).
