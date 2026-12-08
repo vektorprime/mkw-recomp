@@ -1,6 +1,6 @@
 # Mario Kart World Recomp on AMD BC-250
 
-This branch (`bc250`) adapts **mkw-recomp** (`v0.1.20+`, game version `1.8.0`) for the **AMD BC-250** (Cyan Skillfish, Zen 2 + RDNA 2 `gfx1013`, 16 GB unified GDDR6).
+This branch (`bc250`) adapts **mkw-recomp** (`v0.1.22+`, game versions `1.8.0` and `1.9.0`) for the **AMD BC-250** (Cyan Skillfish, Zen 2 + RDNA 2 `gfx1013`, 16 GB unified GDDR6).
 
 > **WARNING — Read before running anything on a BC-250:**
 > Never run an unpatched official `mkw-recomp` binary `>= v0.1.18` (or `mkw --prewarm`). Since `0.1.18`, upstream reads `amdgpu` hwmon power caps (`power1_cap` / `power2_cap`) at startup and every 300 frames regardless of `MKW_GPU_CLOCKS`. On the BC-250, SMU-backed sysfs reads (`hwmon`, `pp_dpm_*`, `gpu_busy_percent`, `gpu_metrics`) can hard-freeze the board. Always use the BC-250 AppImage from Releases or build from this branch and verify the SMU guard string before launching.
@@ -11,7 +11,7 @@ This branch (`bc250`) adapts **mkw-recomp** (`v0.1.20+`, game version `1.8.0`) f
 
 Pick whichever path fits you best (both require your own legally dumped Mario Kart World **1.8.0 or 1.9.0** files — **no game files are included**):
 
-1. **[Path 1: Use the Precompiled BC-250 AppImage (Easiest — Includes PGO `-O2` & All BC-250 Speed Boosts)](#quick-start-download-prebuilt-bc-250-binaries-linux-x86_64-only)** — Download the ready-to-run Linux x86_64 AppImage from [Releases](https://github.com/vektorprime/mkw-recomp/releases). It includes our SMU-guarded `-march=znver2` runtime, 64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool, automatic LLVM-22 PGO `-O2` setup (using a bundled numeric-only sparse profile, zero game code), and all winning BC-250 env defaults preconfigured in `AppRun`. Just point setup at your 1.8.0 dump and apply the [OS memory tweaks](#recommended-linux--os-memory-tweaks-16-gb-unified-ram).
+1. **[Path 1: Use the Precompiled BC-250 AppImage (Easiest — Includes PGO `-O2` & All BC-250 Speed Boosts)](#quick-start-download-prebuilt-bc-250-binaries-linux-x86_64-only)** — Download the ready-to-run Linux x86_64 AppImage from [Releases](https://github.com/vektorprime/mkw-recomp/releases). It includes our SMU-guarded `-march=znver2` runtime, 64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool + 32 MiB × 12 mesh scratch chunks, automatic LLVM-22 PGO `-O2` setup (using bundled numeric-only sparse profiles for 1.8.0 and 1.9.0, zero game code), and all winning BC-250 env defaults preconfigured in `AppRun`. Just point setup at your 1.8.0 or 1.9.0 dump and apply the [OS memory tweaks](#recommended-linux--os-memory-tweaks-16-gb-unified-ram).
 2. **[Path 2: Build & Run From Source (Custom PGO / Development)](#prerequisites-building-from-source-on-arch--cachyos)** — Clone this repo, compile the runtime and a custom-trained PGO `-O2` + `-march=znver2` `mkwgame.so`, and launch with the recommended env vars and OS memory tweaks.
 
 ---
@@ -21,7 +21,7 @@ Pick whichever path fits you best (both require your own legally dumped Mario Ka
 1. **BC-250 SMU Guard (`runtime/platform/linux_sys.c`, `vk_pstate.c`, `clk_probe.c`):** Detects PCI IDs `1002:13fe` and `1002:143f` via PCI config space and skips all SMU-backed reads (power caps, pstate/clock control, `gpu_busy_percent`, `pp_dpm_sclk`). Logs `power firmware is asked nothing`.
 2. **2-Player Parallel Write-Back Fix (`vk_mem_wback.c`):** Ensures parallel fence write-backs (`MKW_WB_PAR`) remove the exact pending entry they took rather than a twin entry, preventing trapped pages in 2-player races.
 3. **Texture Disk Spill Off by Default (`memory_spill.c`):** Sets `MKW_MEM_SPILL` default to `0` (`MKW_MEM_SPILL=1` re-enables). On 16 GB shared RAM in 2-player, spilled texture pages fall out of the page cache and cause mid-frame disk reads under a lock.
-4. **64 MiB UMA VMA Blocks + Isolated 32 MiB Recreatable-Texture Pool (`vk_device.c`, `vk_headroom.c`, `vk_tex_image.c`):** Lowers VMA's large-heap block size from 256 MiB to 64 MiB on integrated GPUs (`MKW_VMA_BLOCK_MIB`) and isolates CPU-backed recreatable textures into a dedicated 32 MiB `minBlockCount = 0` pool (`MKW_UMA_TEX_POOL_MIB`) so `MKW_TEX_RACE_PURGE=1` actually empties blocks and returns RAM to Linux between races.
+4. **64 MiB UMA VMA Blocks + Isolated 32 MiB Recreatable-Texture Pool + 32 MiB × 12 Mesh Scratch (`vk_device.c`, `vk_headroom.c`, `vk_tex_image.c`, `vk_mesh_cs.c`):** Lowers VMA's large-heap block size from 256 MiB to 64 MiB on integrated GPUs (`MKW_VMA_BLOCK_MIB`), isolates CPU-backed recreatable textures into a dedicated 32 MiB `minBlockCount = 0` pool (`MKW_UMA_TEX_POOL_MIB`) so `MKW_TEX_RACE_PURGE=1` and `MKW_TEX_PRESSURE=1` empty blocks and return RAM to Linux, and sizes mesh scratch chunks at `32 MiB × 12` (`== blockSize / 2`) so 2P–4P parallel chunk recording never triggers dedicated `vkAllocateMemory` churn.
 5. **Zen 2 Target + Automatic PGO `-O2` Setup (`tools/build/build.py`, `tools/prepare/gamecode.py`, `tools/build/pgo/mkw-180-bc250.proftext.zst` + `mkw-190-bc250.proftext.zst`):** Compiles both the runtime and `mkwgame.so` with `-march=znver2` and automatically builds `mkwgame.so` at PGO `-O2` during AppImage setup (`MKW_SETUP_PGO=0` disables).
 6. **BC-250 Defaults Preconfigured in `AppRun` (`tools/build/release.py`):** Sets all tested BC-250 env defaults (`MKW_REPLAY_PAR_DRAWS=128`, `MKW_REPLAY_PAR_HEAD=0`, `MKW_REPLAY_PAR_THREADS=5`, `MKW_WB_PAR=3`, `MKW_GPU_MEM_LIMIT_HEAP0=3072`, `MKW_GPU_MEM_LIMIT_HEAP1=4608`, `MKW_TEX_RELEASED_MIB=512`, `MKW_UDMABUF=1`, `MKW_TEX_RACE_PURGE=1`, `MKW_TEX_PRESSURE=1`, `MKW_GPU_CRUMBS=0`); any variable set in your environment overrides the default.
 
@@ -169,17 +169,21 @@ Linux, with `uv`, `clang`, `lld`, `ninja`, SDL3, Opus, libvpx, zstd, xxHash, the
 `MKW_GAME=<dir>`, then from the repo root:
 
 ```sh
-uv run python recomp/gen.py --exefs game/exefs --jobs 8  # --out/--patches default to the dump's version (1.8.0: build/generated-180)
+uv run python recomp/gen.py --exefs game/exefs --jobs 8  # --out/--patches default to the dump's version (1.8.0: build/generated-180, 1.9.0: build/generated-190)
 uv run tools/shaders/extract.py && uv run tools/shaders/translate.py
 uv run tools/build/build.py              # build/mkw; --target windows builds mkw.exe with llvm-mingw (windeps.py)
 build/mkw
+```
+
+On Arch / CachyOS, install the build toolchain and libraries:
+
 ```bash
 sudo pacman -S clang lld llvm compiler-rt ninja uv sdl3 vulkan-icd-loader vulkan-headers opus libvpx zstd
 ```
 
 You also need:
 - `vk_mem_alloc.h` placed in `scratchpad/vma/vk_mem_alloc.h` (see `tools/build/README.md`).
-- Your legally dumped Mario Kart World **1.8.0** `exefs/` and `romfs/` (plus the `spirv/` folder generated by setup).
+- Your legally dumped Mario Kart World **1.8.0** or **1.9.0** `exefs/` and `romfs/` (or `.nup` package), plus the `spirv/` folder generated by setup.
 - Read/write permission on `/dev/udmabuf` (for `MKW_UDMABUF=1` zero-copy pools; kernel needs `CONFIG_UDMABUF=y`).
 
 | Folder | Contents |
@@ -205,29 +209,29 @@ Stock `mkwgame.so` compiles ~268k lifted functions at `-O1`. Profile-Guided Opti
 git clone https://github.com/vektorprime/mkw-recomp.git
 cd mkw-recomp
 
-# 1. Lift the 1.8.0 ExeFS to C (~50 seconds)
+# 1. Lift the ExeFS to C (~50 seconds; auto-detects 1.8.0 or 1.9.0)
 uv run recomp/gen.py --exefs /path/to/exefs --jobs 8
 
 # 2. Build the instrumented training binary (~4–6 minutes)
 uv run tools/build/build.py --pgo gen \
-  --exefs /path/to/exefs --romfs /path/to/romfs --jobs 8
+  --exefs /path/to/exefs --romfs /path/to/romfs_or_nup --jobs 8
 
 # 3. MANDATORY safety check before running (must print 1)
 strings build/mkw | grep -c 'power firmware is asked nothing'
 ```
 
 **4. Record a training profile:**
-Copy `build/mkw` into your game data directory (e.g. `~/.local/share/mkw-recomp/mkw`, backing up any existing binary first) and run it with the environment variables below. Play **1–2 races** (FPS will be lower during this run because profiling counters are active), then **exit cleanly** (close the window or `pkill -TERM -x mkw` — do **not** `kill -9`). On exit it writes `build/pgo/raw/mkw-<pid>.profraw`.
+Copy `build/mkw` into your game data directory (e.g. `~/.local/share/mkw-recomp/mkw`, backing up any existing binary first) and run it with the environment variables below. Play **1–2 races** (and optionally a 2-player race; FPS will be lower during this run because profiling counters are active), then **exit cleanly** (close the window or `pkill -TERM -x mkw` — do **not** `kill -9`). On exit it writes `build/pgo/raw/mkw-<pid>.profraw`.
 
 ```bash
-# 5. Merge and check the profile
+# 5. Merge and check the profile (outputs mkw-180.profdata or mkw-190.profdata)
 uv run tools/build/pgo.py merge --exefs /path/to/exefs
-uv run tools/build/pgo.py check build/pgo/mkw-180.profdata
+uv run tools/build/pgo.py check build/pgo/mkw-190.profdata
 
 # 6. Build the final PGO -O2 + -march=znver2 runtime and mkwgame.so (~8–12 minutes)
 #    Use --jobs 6 on 16 GB RAM so clang -O2 stays out of swap.
-uv run tools/build/build.py --dist --pgo build/pgo/mkw-180.profdata \
-  --exefs /path/to/exefs --romfs /path/to/romfs --jobs 6
+uv run tools/build/build.py --dist --pgo build/pgo/mkw-190.profdata \
+  --exefs /path/to/exefs --romfs /path/to/romfs_or_nup --jobs 6
 
 # 7. MANDATORY safety check on the final runtime (must print 1)
 strings build/dist/linux/mkw | grep -c 'power firmware is asked nothing'
@@ -253,9 +257,21 @@ Then copy `build/dist/linux/mkw` over the official `mkw` binary **before** launc
 
 ---
 
-## Recommended Launch Environment Variables
+## Recommended Launch Parameters & Environment Variables
 
-Export these before starting `mkw` (for example in a `test.env` sourced by your launch script):
+> **Using the prebuilt BC-250 AppImage?** All environment variables below are **already preconfigured by `AppRun`** (any variable you set in your environment overrides the default). You only need to pass `--play` if launching directly into the game in SteamOS Game Mode.
+
+### Steam Launch Options (Standalone Binary / Source Build)
+
+Paste this into Steam **Properties → Launch Options** if you are running a standalone `mkw` binary instead of the BC-250 AppImage's `AppRun`:
+
+```bash
+MKW_REPLAY_PAR_DRAWS=128 MKW_REPLAY_PAR_HEAD=0 MKW_REPLAY_PAR_THREADS=5 MKW_WB_PAR=3 MKW_GPU_MEM_LIMIT_HEAP0=3072 MKW_GPU_MEM_LIMIT_HEAP1=4608 MKW_TEX_RELEASED_MIB=512 MKW_UDMABUF=1 MKW_TEX_RACE_PURGE=1 MKW_TEX_PRESSURE=1 MKW_GPU_CRUMBS=0 %command% --play
+```
+
+### Shell / `test.env` Format
+
+Or export them from an environment file sourced by your launch script:
 
 ```bash
 # Parallel command recording tuned for Zen 2 (8C/16T)
@@ -282,17 +298,24 @@ MKW_TEX_RACE_PURGE=1        # Purge recreatable textures 6 s after races to retu
 MKW_TEX_PRESSURE=1          # Evict oldest idle biome textures mid-race (Knockout Tour) at 90% -> 80%
 ```
 
-In `mkw.ini`, set `temporal = off` under `[display]` so the runtime doesn't probe for NVIDIA DLSS on AMD.
+### Recommended `mkw.ini` Settings
 
-### Launching From an Extracted `0.1.20+` AppImage
+Under `[display]` in `~/.local/share/mkw-recomp/mkw.ini`:
+- `temporal = off` — prevents NVIDIA DLSS probing on AMD
+- `vk_present = mailbox`, `vrr = 1`, `fps = auto` — smooth pacing in both 1P (58–60 fps) and 2P (50–51 fps)
 
-Since `0.1.20`, an extracted AppImage's `AppRun` treats the extracted `squashfs-root/` directory as the game folder and exits immediately if your game data lives in `~/.local/share/mkw-recomp/`. Instead, run `mkw` directly from `~/.local/share/mkw-recomp/` with `LD_LIBRARY_PATH=/path/to/squashfs-root/lib` (and pass `--play` when launching from Steam Game Mode to skip the mouse-only launcher window).
+### Launching From an Extracted `0.1.20+` AppImage (and SteamOS Game Mode)
+
+Since `0.1.20`, an extracted AppImage's `AppRun` treats the extracted `squashfs-root/` directory as the game folder and exits immediately if your game data lives in `~/.local/share/mkw-recomp/`. Instead, run `mkw` directly from `~/.local/share/mkw-recomp/` with `LD_LIBRARY_PATH=/path/to/squashfs-root/lib` and pass `--play` to skip the mouse-only launcher window. In SteamOS Game Mode (gamescope), if launching via a wrapper script with `--play`, tag the window with `xprop -id <win> -f STEAM_GAME 32c -set STEAM_GAME "$SteamAppId"` so gamescope keeps the game window in front of Steam.
 
 ### First-Launch Verification
 
 Check `~/.local/share/mkw-recomp/logs/mkw.log` after your first launch:
 - `power firmware is asked nothing` (and **no** `power1_cap` anywhere)
 - `MKW_MEM_SPILL off, the BC-250 build's default`
+- `VMA large-heap block size 64 MiB (MKW_VMA_BLOCK_MIB)`
+- `UMA recreatable texture pool made (32 MiB blocks...)`
+- `the recording on the 4 cores of the replay thread's L3 (0xff00)... (MKW_REPLAY_L3)`
 - `zero-copy pools on (MKW_UDMABUF)`
 - `texture purge out of races on (MKW_TEX_RACE_PURGE...)`
 - `VRAM pressure eviction on (MKW_TEX_PRESSURE...)`
