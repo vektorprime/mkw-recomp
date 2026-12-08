@@ -704,6 +704,18 @@ static VmaPool uma_tex_pool(VkCtx *c, uint32_t type) {
     return p;
 }
 
+VmaPool vk_uma_tex_pool_handle(uint32_t *type, VkDeviceSize *block_size) {
+    for (uint32_t i = 0; i < VK_MAX_MEMORY_TYPES; i++) {
+        VmaPool p = __atomic_load_n(&uma_tex_pools[i], __ATOMIC_ACQUIRE);
+        if (p) {
+            if (type) *type = i;
+            if (block_size) *block_size = (VkDeviceSize)__atomic_load_n(&uma_tex_block, __ATOMIC_RELAXED);
+            return p;
+        }
+    }
+    return NULL;
+}
+
 static void uma_tex_pool_stats(VkCtx *c, uint64_t *block_bytes, uint64_t *alloc_bytes) {
     uint64_t bb = 0, ab = 0;
     if (c && c->vma) {

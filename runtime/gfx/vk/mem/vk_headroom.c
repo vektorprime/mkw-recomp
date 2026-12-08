@@ -36,6 +36,7 @@ static struct {
     volatile int64_t made;     // blocks this thread brought in
     volatile int64_t other;    // device memory of 32 MiB or more other threads allocated (VMA blocks, large dedicated)
     VmaAllocation anchor[64]; // per memory type: the allocation that keeps the newest spare block from being deleted
+    VmaAllocation uma_anchor; // UMA recreatable texture pool spare-block anchor (vk_tex_image.c)
 } H;
 
 static void VKAPI_PTR on_allocate(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *user) {
@@ -106,6 +107,44 @@ static void drop_anchor(const VkCtx *c, uint32_t type) {
     H.anchor[type] = NULL;
 }
 
+static void drop_uma_anchor(const VkCtx *c) {
+    if (H.uma_anchor) vmaFreeMemory(c->vma, H.uma_anchor);
+    H.uma_anchor = NULL;
+}
+
+// Keep one spare 32 MiB block ready for the UMA recreatable texture pool (vk_tex_image.c uma_tex_pool) on the
+// background headroom thread so growing course textures during a race never stall vk replay on vkAllocateMemory.
+// Stops one block short of the heap budget so it never forces a spill into host memory, and drops its anchor on
+// vk_headroom_drop (MKW_TEX_RACE_PURGE) so empty blocks still return promptly to Linux RAM.
+static void top_up_uma(const VkCtx *c) {
+    uint32_t type = 0;
+    VkDeviceSize block = 0;
+    VmaPool up = vk_uma_tex_pool_handle(&type, &block);
+    if (!up || !block || type >= c->mem_props.memoryTypeCount) return;
+    VmaBudget b[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(c->vma, b);
+    const VmaBudget *h = &b[c->mem_props.memoryTypes[type].heapIndex];
+    if (!h->budget || h->usage + block > h->budget) {
+        drop_uma_anchor(c);
+        return;
+    }
+    VkMemoryRequirements req = {.size = block / 2, .alignment = 256, .memoryTypeBits = 1u << type};
+    VmaAllocationCreateInfo ai = {.pool = up};
+    VmaAllocation a;
+    int64_t before = H.made;
+    if (vmaAllocateMemory(c->vma, &req, &ai, &a, NULL) != VK_SUCCESS) return;
+    if (H.made == before) {
+        vmaFreeMemory(c->vma, a);
+        return;
+    }
+    drop_uma_anchor(c);
+    H.uma_anchor = a;
+    static volatile int32_t uma_logged;
+    if (plat_inc32(&uma_logged) <= 16)
+        rt_log("vk: headroom: a %.0f MiB UMA texture pool block of memory type %u allocated ahead (anchor %.0f MiB; %lld "
+               "so far)", (double)block / 1048576.0, type, (double)req.size / 1048576.0, (long long)H.made);
+}
+
 static void top_up(const VkCtx *c, uint32_t type) {
     VkDeviceSize block = block_size(c, type);
     if (!room(c, type, block)) {
@@ -147,11 +186,16 @@ static void headroom_main(void *arg) {
         const VkCtx *c = H.stop ? NULL : vk_ctx();
         for (uint32_t t = 0; c && t < c->mem_props.memoryTypeCount && t < 64; t++)
             if (watch >> t & 1) top_up(c, t);
-        if (plat_xchg32(&H.drop, 0) && c)   // after the top-ups: a block they made goes too
+        if (c) top_up_uma(c);
+        if (plat_xchg32(&H.drop, 0) && c) {   // after the top-ups: a block they made goes too
             for (uint32_t t = 0; t < 64; t++) drop_anchor(c, t);
+            drop_uma_anchor(c);
+        }
         int stop = H.stop;
-        if (stop && (c = vk_ctx()))
+        if (stop && (c = vk_ctx())) {
             for (uint32_t t = 0; t < 64; t++) drop_anchor(c, t);
+            drop_uma_anchor(c);
+        }
         plat_mutex_unlock(&H.lock);
         if (stop) return;
     }
@@ -172,6 +216,7 @@ void vk_headroom_stop(void) {
     H.stop = 1;
     const VkCtx *c = vk_ctx();
     for (uint32_t t = 0; c && t < 64; t++) drop_anchor(c, t);
+    if (c) drop_uma_anchor(c);
     plat_mutex_unlock(&H.lock);
     plat_event_set(&H.ev);
 }

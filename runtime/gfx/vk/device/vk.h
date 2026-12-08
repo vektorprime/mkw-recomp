@@ -406,6 +406,7 @@ const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void);
 void vk_headroom_start(void);
 void vk_tex_pool_stats(uint64_t *block_bytes, uint64_t *alloc_bytes);   // the pool's blocks and allocations (vk_tex_image.c)
 VmaPool vk_tex_pool_handle(uint32_t *type);   // the texture pool (NULL until made) and its memory type
+VmaPool vk_uma_tex_pool_handle(uint32_t *type, VkDeviceSize *block_size);   // UMA recreatable texture pool (NULL if off/discrete)
 // Images that could not be made, since start: all, and the render targets of GPU-only pools among them (vk_tex_image.c).
 void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets);
 void vk_tex_dup_log(void);   // vk_tex_dup.c (MKW_TEX_DUP): textures with the same texels as an earlier one

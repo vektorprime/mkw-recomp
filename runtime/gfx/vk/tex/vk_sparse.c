@@ -297,9 +297,21 @@ static VkResult alloc_in_free_space(VkCtx *c, const VkMemoryRequirements *req, V
                                     VmaAllocationInfo *info, VkDeviceMemory *held) {
     *held = VK_NULL_HANDLE;
     if (!sparse_free_on() || !req->memoryTypeBits) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    // Prefer pure DEVICE_LOCAL (non-HOST_VISIBLE) types when available: with NEVER_ALLOCATE_BIT and usage=UNKNOWN,
+    // VMA falls back to DEVICE_LOCAL|HOST_VISIBLE (type 3 on RADV/UMA) whenever type 0 has no free hole, consuming
+    // type 3's headroom block and ping-ponging vk_headroom into allocating hundreds of MiB in HOST_VISIBLE memory.
+    VkMemoryRequirements r = *req;
+    uint32_t pure_dev = 0;
+    for (uint32_t t = 0; t < c->mem_props.memoryTypeCount && t < 32; t++) {
+        VkMemoryPropertyFlags f = c->mem_props.memoryTypes[t].propertyFlags;
+        if ((r.memoryTypeBits >> t & 1) && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
+            !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+            pure_dev |= 1u << t;
+    }
+    if (pure_dev) r.memoryTypeBits = pure_dev;
     VmaAllocationCreateInfo aci = {.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT,
                                    .requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
-    if (vmaAllocateMemory(c->vma, req, &aci, a, info) == VK_SUCCESS) return n_free_vma++, VK_SUCCESS;
+    if (vmaAllocateMemory(c->vma, &r, &aci, a, info) == VK_SUCCESS) return n_free_vma++, VK_SUCCESS;
     uint32_t type = 0;
     VmaPool tp = vk_tex_pool_handle(&type);
     if (!tp || !(req->memoryTypeBits >> type & 1)) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
