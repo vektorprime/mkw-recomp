@@ -57,12 +57,14 @@ jobs:
           VMA_BLK=$(strings build/dist/linux/mkw | grep -c "VMA large-heap block size")
           UMA_TEX=$(strings build/dist/linux/mkw | grep -c "UMA recreatable texture pool")
           UMA_HR=$(strings build/dist/linux/mkw | grep -c "UMA texture pool block")
-          echo "SMU=$SMU SPILL=$SPILL VMA_BLK=$VMA_BLK UMA_TEX=$UMA_TEX UMA_HR=$UMA_HR mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
+          ZC_HR=$(strings build/dist/linux/mkw | grep -c "zero-copy headroom:")
+          echo "SMU=$SMU SPILL=$SPILL VMA_BLK=$VMA_BLK UMA_TEX=$UMA_TEX UMA_HR=$UMA_HR ZC_HR=$ZC_HR mkwgame.id=$(cat build/dist/linux/mkwgame.id)"
           test "$SMU" -eq 1
           test "$SPILL" -eq 1
           test "$VMA_BLK" -eq 1
           test "$UMA_TEX" -ge 1
           test "$UMA_HR" -eq 1
+          test "$ZC_HR" -eq 1
       - uses: actions/cache@v6
         with:
           path: build/dist/dl/llvm-*
@@ -115,9 +117,10 @@ jobs:
           - **SMU Guard (mandatory on BC-250):** skips all \`amdgpu\` SMU-backed reads (\`hwmon\` power caps, \`pp_dpm_*\`, \`gpu_busy_percent\`, pstate control) on PCI IDs \`1002:13fe\` / \`1002:143f\`.
           - **2-Player Parallel Write-Back Fix (\`MKW_WB_PAR\`):** prevents trapped pages when parallel write-backs race on duplicate pending ranges.
           - **\`MKW_MEM_SPILL\` off by default:** avoids mid-frame disk reads under 16 GB shared-RAM pressure.
-          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool with background headroom + 32 MiB × 12 mesh scratch chunks + pure \`DEVICE_LOCAL\` sparse free-space fix:** keeps \`vkAllocateMemory\` off \`vk replay\`, stops sparse tile blocks from consuming \`HOST_VISIBLE\` \`type 3\` headroom (−384 MiB), lets \`MKW_TEX_RACE_PURGE\` and \`MKW_TEX_PRESSURE\` return freed texture blocks to Linux RAM, and prevents 2P mesh-scratch churn.
+          - **64 MiB UMA VMA blocks + isolated 32 MiB recreatable-texture pool with background headroom + background 64 MiB \`udmabuf\` zero-copy arena headroom + 32 MiB × 12 mesh scratch chunks + pure \`DEVICE_LOCAL\` sparse free-space fix:** keeps \`vkAllocateMemory\` and \`UDMABUF_CREATE\` off \`vk replay\` (eliminating \`>100 ms\` replay spikes in 1080p 2-player split-screen), stops sparse tile blocks from consuming \`HOST_VISIBLE\` \`type 3\` headroom (−384 MiB), lets \`MKW_TEX_RACE_PURGE\` and \`MKW_TEX_PRESSURE\` return freed texture blocks to Linux RAM, and prevents 2P mesh-scratch churn.
+          - **Pooled \`.nup\` zstd decompression (\`nup.c\`):** reuses a 4-slot pool of \`ZSTD_DCtx\` + \`256 KiB\` buffers and sizes larger reads to \`min(stored, 8 MiB)\`, eliminating per-open \`8 MiB\` \`mmap\`/\`munmap\` and cross-core TLB shootdowns on tiny \`.bwav\` audio / \`.ainb\` opens.
           - **Automatic PGO \`-O2\` + \`-march=znver2\`:** bundles a numeric-only sparse LLVM-22 PGO profile (\`setup/pgo/mkw-180.profdata\` and refreshed \`v0.1.23+\` \`mkw-190.profdata\`, zero game code) so AppImage setup automatically compiles your own 1.8.0 or 1.9.0 dump into a Zen 2 PGO \`-O2\` \`mkwgame.so\` (\`mkwgame.id\`: \`${GID}\`).
-          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=4608\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_TEX_PRESSURE=1\`, \`MKW_PASS_HAZARDS=0\`, and \`MKW_GPU_CRUMBS=0\` (with \`MKW_REPLAY_L3=1\` auto-enabled on 8-core Zen 2; all overridable via environment variables).
+          - **BC-250 tuned defaults preconfigured in \`AppRun\`:** \`MKW_REPLAY_PAR_DRAWS=128\`, \`MKW_REPLAY_PAR_HEAD=0\`, \`MKW_REPLAY_PAR_THREADS=5\`, \`MKW_WB_PAR=3\`, \`MKW_GPU_MEM_LIMIT_HEAP0=3072\`, \`MKW_GPU_MEM_LIMIT_HEAP1=4608\`, \`MKW_TEX_RELEASED_MIB=512\`, \`MKW_UDMABUF=1\`, \`MKW_TEX_RACE_PURGE=1\`, \`MKW_TEX_PRESSURE=1\`, \`MKW_PASS_HAZARDS=0\`, and \`MKW_GPU_CRUMBS=0\` (with \`MKW_REPLAY_L3=1\` auto-enabled on 8-core Zen 2; all overridable via environment variables). For smooth 2-player VRR frame pacing at 1080p Console Quality + Full Textures, setting \`resolution = 1080\`, \`fps = 60\`, and \`low_latency = 0\` in \`mkw.ini\` is recommended.
 
           ### Assets
           - **\`mkw-recomp-${VER}-x86_64.AppImage\`** — Full portable BC-250 AppImage (SMU-guarded runtime + bundled libs + PGO \`-O2\` setup tools + tuned \`AppRun\` defaults).
