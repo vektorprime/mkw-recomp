@@ -43,6 +43,15 @@ static int dead;                        // an arena could not be made: no furthe
 static int64_t live_n, live_bytes, swapped_n, reused_n, refused_n;
 static PFN_vkGetMemoryFdPropertiesKHR p_fd_props;
 
+// Background headroom: keeps one 64 MiB udmabuf arena ready off vk replay so lazy pool backing never stalls the
+// render thread on memfd/UDMABUF_CREATE + vkAllocateMemory during a race. Disabled when MKW_VRAM_HEADROOM=0.
+static Arena zc_spare;
+static int zc_has_spare, zc_hr_started, zc_hr_stop, zc_hr_type = -1;
+static PlatThread *zc_hr_thread;
+static PlatEvent zc_hr_ev;
+static VkCtx *zc_hr_ctx;
+static int64_t zc_hr_hits;
+
 static int free_page(const Arena *a, uint32_t i) {
     if (a->refs[i]) return 0;
     return !a->guest[i] || plat_mem_shared_at(a->guest[i]) != a->s.map + i * PG;
@@ -57,30 +66,38 @@ static VkBuffer zc_buffer(VkCtx *c, uint64_t n) {
     return vkCreateBuffer(c->device, &bi, NULL, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
 }
 
-// z_lock held. A new arena of at least n bytes, or NULL (said once).
-static Arena *arena_new(VkCtx *c, uint64_t n) {
-    const char *why = "too many arenas";
-    if (dead || narenas == ARENAS) return NULL;
-    Arena *a = &arenas[narenas];
+static void arena_destroy(VkCtx *c, Arena *a) {
+    if (a->mem) vkFreeMemory(c->device, a->mem, NULL);
+    plat_shared_close(&a->s);
+    free(a->guest), free(a->refs);
     *a = (Arena){0};
-    uint64_t size = n > ARENA_BYTES ? n : ARENA_BYTES;
+}
+
+// Build a new arena of size bytes without holding z_lock (runs on vk replay or the background headroom thread).
+static int arena_build(VkCtx *c, uint64_t size, Arena *a, int *type_out, const char **why_out) {
+    const char *why = "open failed";
+    *a = (Arena){0};
     VkBuffer probe = VK_NULL_HANDLE;
     if (!plat_shared_open(size, &a->s, &why)) goto fail;
     a->npages = (uint32_t)(size / PG);
     a->guest = calloc(a->npages, sizeof *a->guest);
     a->refs = calloc(a->npages, sizeof *a->refs);
     if (!a->guest || !a->refs) rt_fatal("vk: out of memory for a shared arena");
-    if (!p_fd_props)
-        p_fd_props = (PFN_vkGetMemoryFdPropertiesKHR)vkGetDeviceProcAddr(c->device, "vkGetMemoryFdPropertiesKHR");
+    PFN_vkGetMemoryFdPropertiesKHR fd_props = __atomic_load_n(&p_fd_props, __ATOMIC_ACQUIRE);
+    if (!fd_props) {
+        fd_props = (PFN_vkGetMemoryFdPropertiesKHR)vkGetDeviceProcAddr(c->device, "vkGetMemoryFdPropertiesKHR");
+        __atomic_store_n(&p_fd_props, fd_props, __ATOMIC_RELEASE);
+    }
     VkMemoryFdPropertiesKHR fp = {.sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
     VkMemoryRequirements req;
     why = "the driver does not know the dma-buf";
-    if (!p_fd_props || p_fd_props(c->device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, a->s.dmabuf, &fp) != VK_SUCCESS)
+    if (!fd_props || fd_props(c->device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, a->s.dmabuf, &fp) != VK_SUCCESS)
         goto fail;
     why = "no buffer over it";
     if (!(probe = zc_buffer(c, size))) goto fail;
     vkGetBufferMemoryRequirements(c->device, probe, &req);
     vkDestroyBuffer(c->device, probe, NULL);
+    probe = VK_NULL_HANDLE;
     // Cached on the CPU (the game reads what the GPU writes) and in the GPU's caches: RADV also offers its
     // device-coherent type, uncached on the GPU.
     int type = -1;
@@ -101,22 +118,111 @@ static Arena *arena_new(VkCtx *c, uint64_t n) {
     why = "the driver refused the import";
     if (vkAllocateMemory(c->device, &ai, NULL, &a->mem) != VK_SUCCESS) goto fail;
     a->s.dmabuf = -1;   // the driver's now
-    narenas++;
-    if (narenas <= 2 || !(narenas & (narenas - 1)))
-        rt_log("mem: zero-copy pools: %d arenas (newest %.0f MiB, memory type %d)", narenas, size / 1048576.0, type);
-    return a;
+    if (type_out) *type_out = type;
+    if (why_out) *why_out = NULL;
+    return 1;
 fail:
-    plat_shared_close(&a->s);
-    free(a->guest), free(a->refs);
-    *a = (Arena){0};
-    if (n > ARENA_BYTES) {   // udmabuf's size limit (64 MiB by default) or a refusal of this one: the rest go on
-        static int said;
-        if (said++ < 4) rt_log("mem: zero-copy: no arena of %.0f MiB (%s): a shadow copy of that pool", size / 1048576.0, why);
+    if (probe) vkDestroyBuffer(c->device, probe, NULL);
+    arena_destroy(c, a);
+    if (why_out) *why_out = why;
+    return 0;
+}
+
+static int zc_hr_room(VkCtx *c, int type) {
+    if (!c || !c->vma || type < 0 || (uint32_t)type >= c->mem_props.memoryTypeCount) return 1;
+    VmaBudget b[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(c->vma, b);
+    const VmaBudget *h = &b[c->mem_props.memoryTypes[type].heapIndex];
+    return !h->budget || h->usage + ARENA_BYTES <= h->budget / 100 * 85;
+}
+
+static void zc_hr_main(void *arg) {
+    (void)arg;
+    plat_thread_background();
+    plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
+    for (;;) {
+        plat_event_wait(&zc_hr_ev);
+        plat_mutex_lock(&z_lock);
+        int need = !zc_hr_stop && !dead && !zc_has_spare && narenas > 0 && narenas < ARENAS - 1;
+        VkCtx *c = zc_hr_ctx;
+        int type = zc_hr_type;
+        plat_mutex_unlock(&z_lock);
+        if (!c || __atomic_load_n(&zc_hr_stop, __ATOMIC_ACQUIRE)) return;
+        if (!need || !zc_hr_room(c, type)) continue;
+        Arena a;
+        int built_type = -1;
+        const char *why = NULL;
+        uint64_t t0 = plat_now_ns();
+        if (!arena_build(c, ARENA_BYTES, &a, &built_type, &why)) continue;
+        double ms = (double)(plat_now_ns() - t0) / 1e6;
+        plat_mutex_lock(&z_lock);
+        if (!zc_hr_stop && !dead && !zc_has_spare) {
+            zc_spare = a;
+            zc_has_spare = 1;
+            if (zc_hr_type < 0) zc_hr_type = built_type;
+            plat_mutex_unlock(&z_lock);
+            static int32_t logged;
+            if (++logged <= 8)
+                rt_log("mem: zero-copy headroom: spare %.0f MiB arena ready in %.1f ms (type %d)",
+                       ARENA_BYTES / 1048576.0, ms, built_type);
+        } else {
+            plat_mutex_unlock(&z_lock);
+            arena_destroy(c, &a);
+        }
+    }
+}
+
+// z_lock held: lazily start the background spare-arena thread and wake it.
+static void zc_hr_wake(VkCtx *c) {
+    if (cfg_get("MKW_VRAM_HEADROOM") && !cfg_bool("MKW_VRAM_HEADROOM")) return;
+    if (!zc_hr_started) {
+        zc_hr_ctx = c;
+        plat_event_init(&zc_hr_ev, 0, 0);
+        zc_hr_thread = plat_thread_new(zc_hr_main, NULL, "zc headroom");
+        zc_hr_started = zc_hr_thread ? 1 : -1;
+    }
+    if (zc_hr_started == 1) plat_event_set(&zc_hr_ev);
+}
+
+// z_lock held. A new arena of at least n bytes, or NULL (said once).
+static Arena *arena_new(VkCtx *c, uint64_t n) {
+    if (dead || narenas == ARENAS) return NULL;
+    uint64_t size = n > ARENA_BYTES ? n : ARENA_BYTES;
+    if (size == ARENA_BYTES && zc_has_spare) {
+        Arena *a = &arenas[narenas++];
+        *a = zc_spare;
+        zc_spare = (Arena){0};
+        zc_has_spare = 0;
+        zc_hr_hits++;
+        if (narenas <= 2 || !(narenas & (narenas - 1)))
+            rt_log("mem: zero-copy pools: %d arenas (newest %.0f MiB from headroom, memory type %d)",
+                   narenas, size / 1048576.0, zc_hr_type);
+        zc_hr_wake(c);
+        return a;
+    }
+    Arena built;
+    int type = -1;
+    const char *why = NULL;
+    uint64_t t0 = plat_now_ns();
+    if (!arena_build(c, size, &built, &type, &why)) {
+        if (n > ARENA_BYTES) {   // udmabuf's size limit (64 MiB by default) or a refusal of this one: the rest go on
+            static int said;
+            if (said++ < 4) rt_log("mem: zero-copy: no arena of %.0f MiB (%s): a shadow copy of that pool", size / 1048576.0, why);
+            return NULL;
+        }
+        rt_log("mem: zero-copy pools stop here (%s): shadow copies from now on (%d arenas)", why, narenas);
+        dead = 1;
         return NULL;
     }
-    rt_log("mem: zero-copy pools stop here (%s): shadow copies from now on (%d arenas)", why, narenas);
-    dead = 1;
-    return NULL;
+    double ms = (double)(plat_now_ns() - t0) / 1e6;
+    if (zc_hr_type < 0) zc_hr_type = type;
+    Arena *a = &arenas[narenas++];
+    *a = built;
+    if (narenas <= 2 || !(narenas & (narenas - 1)) || ms >= 10.0)
+        rt_log("mem: zero-copy pools: %d arenas (newest %.0f MiB, memory type %d, %.1f ms sync)",
+               narenas, size / 1048576.0, type, ms);
+    zc_hr_wake(c);
+    return a;
 }
 
 // z_lock held: n contiguous free pages of an arena, from where its last allocation ended.
@@ -237,14 +343,28 @@ void zc_log(uint64_t frame) {
     plat_mutex_lock(&z_lock);
     uint64_t bytes = 0;
     for (int i = 0; i < narenas; i++) bytes += arenas[i].s.size;
-    rt_log("mem: zero-copy at frame %llu: %lld pools %.1f MiB in %d arenas of %.0f MiB; pools swapped in %lld, on pages of an "
+    rt_log("mem: zero-copy at frame %llu: %lld pools %.1f MiB in %d arenas of %.0f MiB (%lld from headroom); pools swapped in %lld, on pages of an "
            "earlier one %lld, refused %lld", (unsigned long long)frame, (long long)live_n, live_bytes / 1048576.0, narenas,
-           bytes / 1048576.0, (long long)swapped_n, (long long)reused_n, (long long)refused_n);
+           bytes / 1048576.0, (long long)zc_hr_hits, (long long)swapped_n, (long long)reused_n, (long long)refused_n);
     plat_mutex_unlock(&z_lock);
 }
 
 void zc_shutdown(VkCtx *c) {   // the device goes: every pool's buffer is gone
+    plat_mutex_lock(&z_lock);
+    __atomic_store_n(&zc_hr_stop, 1, __ATOMIC_RELEASE);
+    PlatThread *t = zc_hr_thread;
+    zc_hr_thread = NULL;
+    int started = zc_hr_started;
+    zc_hr_started = 0;
+    plat_mutex_unlock(&z_lock);
+    if (started == 1) {
+        plat_event_set(&zc_hr_ev);
+        if (t) plat_thread_join(t);
+    }
+    plat_mutex_lock(&z_lock);
+    if (zc_has_spare) arena_destroy(c, &zc_spare), zc_has_spare = 0;
     for (int i = 0; i < narenas; i++)
         if (arenas[i].mem) vkFreeMemory(c->device, arenas[i].mem, NULL), arenas[i].mem = VK_NULL_HANDLE;
     narenas = 0, dead = 1;   // the guest keeps the pages; a device made again gets shadow copies
+    plat_mutex_unlock(&z_lock);
 }
