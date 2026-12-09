@@ -22,6 +22,42 @@
 
 #define TOC_MAX (256u << 20)   // the table of contents read whole; MKW's is 24 MiB
 #define CHUNK (8u << 20)
+#define CACHE_SLOTS 4
+#define CACHE_BUF (256u << 10)   // reusable input buffer for small zstd files (.bwav/.ainb/.bphsc)
+#define CACHE_DCTX_MAX (512u << 10)
+
+typedef struct {
+    ZSTD_DCtx *z;
+    uint8_t *buf;
+} ZCache;
+
+static PlatMutex zcache_lock = PLAT_MUTEX_INIT;
+static ZCache zcache[CACHE_SLOTS];
+static int zcache_n;
+
+static ZCache zcache_take(void) {
+    ZCache c = {0};
+    plat_mutex_lock(&zcache_lock);
+    if (zcache_n > 0) c = zcache[--zcache_n];
+    plat_mutex_unlock(&zcache_lock);
+    return c;
+}
+
+static void zcache_put(ZCache c) {
+    if (!c.z && !c.buf) return;
+    if (c.z && ZSTD_sizeof_DCtx(c.z) > CACHE_DCTX_MAX) {
+        ZSTD_freeDCtx(c.z);
+        c.z = NULL;
+    }
+    plat_mutex_lock(&zcache_lock);
+    if (zcache_n < CACHE_SLOTS && (c.z || c.buf)) {
+        zcache[zcache_n++] = c;
+        c = (ZCache){0};
+    }
+    plat_mutex_unlock(&zcache_lock);
+    if (c.z) ZSTD_freeDCtx(c.z);
+    free(c.buf);
+}
 
 struct Nup {
     char *path;
@@ -278,15 +314,29 @@ uint8_t *nup_read(Nup *n, const PackEntry *e) {
         return NULL;
     }
     // Streamed through a small buffer: the frames are written with zstd --long (windows past the 128 MiB default
-    // limit), so the window limit is raised to the format's 2 GiB.
-    ZSTD_DCtx *z = ZSTD_createDCtx();
-    uint8_t *src = malloc(CHUNK);
-    int ok = z && src && !ZSTD_isError(ZSTD_DCtx_setParameter(z, ZSTD_d_windowLogMax, 31));
+    // limit), so the window limit is raised to the format's 2 GiB. Reuse a small pool of ZSTD_DCtx + 256 KiB buffers
+    // and cap larger reads to min(e->stored, CHUNK) so tiny .bwav/.ainb opens never mmap/munmap 8 MiB (avoiding
+    // mmap_lock contention and cross-core TLB shootdowns across all runtime threads).
+    ZCache zc = zcache_take();
+    ZSTD_DCtx *z = zc.z ? zc.z : ZSTD_createDCtx();
+    zc.z = NULL;
+    size_t want_cap = e->stored ? (e->stored < CHUNK ? (size_t)e->stored : CHUNK) : 1;
+    uint8_t *src = NULL;
+    int src_cached = 0;
+    if (want_cap <= CACHE_BUF) {
+        if (!zc.buf) zc.buf = malloc(CACHE_BUF);
+        src = zc.buf;
+        src_cached = 1;
+    } else {
+        src = malloc(want_cap);
+    }
+    int ok = z && src && !ZSTD_isError(ZSTD_DCtx_reset(z, ZSTD_reset_session_only)) &&
+             !ZSTD_isError(ZSTD_DCtx_setParameter(z, ZSTD_d_windowLogMax, 31));
     read_why = ok ? "damaged data" : "out of memory";
     ZSTD_outBuffer o = {dst, e->size, 0};
     size_t r = 1;
     for (uint64_t done = 0; ok && done < e->stored;) {
-        uint32_t want = e->stored - done > CHUNK ? CHUNK : (uint32_t)(e->stored - done);
+        uint32_t want = e->stored - done > want_cap ? (uint32_t)want_cap : (uint32_t)(e->stored - done);
         ok = read_all(n->f, src, want, e->offset + done);
         if (!ok) read_why = "read error";
         ZSTD_inBuffer in = {src, want, 0};
@@ -300,8 +350,10 @@ uint8_t *nup_read(Nup *n, const PackEntry *e) {
     }
     ok = ok && r == 0 && o.pos == e->size;
     if (!ok) rt_log("NUP %s: cannot decompress %s (%s)", n->path, e->name, read_why);
-    ZSTD_freeDCtx(z);
-    free(src);
+    if (!src_cached) free(src);
+    if (ok) zc.z = z;
+    else if (z) ZSTD_freeDCtx(z);
+    zcache_put(zc);
     if (ok) return dst;
     free(dst);
     return NULL;

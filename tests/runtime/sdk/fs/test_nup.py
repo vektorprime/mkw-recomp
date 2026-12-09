@@ -32,8 +32,11 @@ typedef struct ZSTD_DCtx_s ZSTD_DCtx;
 typedef struct { const void *src; size_t size, pos; } ZSTD_inBuffer;
 typedef struct { void *dst; size_t size, pos; } ZSTD_outBuffer;
 enum { ZSTD_d_windowLogMax = 100 };
+typedef enum { ZSTD_reset_session_only = 1 } ZSTD_ResetDirective;
 static inline ZSTD_DCtx *ZSTD_createDCtx(void) { return getenv("STUB_DCTX") ? (ZSTD_DCtx *)malloc(1) : NULL; }
 static inline size_t ZSTD_freeDCtx(ZSTD_DCtx *z) { free(z); return 0; }
+static inline size_t ZSTD_DCtx_reset(ZSTD_DCtx *z, ZSTD_ResetDirective d) { (void)z; (void)d; return 0; }
+static inline size_t ZSTD_sizeof_DCtx(const ZSTD_DCtx *z) { (void)z; return 1; }
 static inline size_t ZSTD_DCtx_setParameter(ZSTD_DCtx *z, int p, int v) { (void)z; (void)p; (void)v; return 0; }
 static inline unsigned ZSTD_isError(size_t r) { return r == (size_t)-1; }
 static inline size_t ZSTD_decompressStream(ZSTD_DCtx *z, ZSTD_outBuffer *o, ZSTD_inBuffer *i) {
