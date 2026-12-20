@@ -71,6 +71,7 @@ uint64_t perf_fence_total(void) { return (uint64_t)__atomic_load_n(&fence_total_
 
 void perf_end(int kind, uint64_t t0) {
     if (!t0) return;
+    if (spike_live) spike_add(SPK_PERF0 + kind, kern_now_ns() - t0);   // MKW_REPLAY_SPIKE_MS: any thread
     uint32_t tid = plat_thread_id();
     if (tid != prof_render_tid && tid != prof_replay_tid) return;
     uint64_t d = kern_now_ns() - t0;
@@ -284,6 +285,7 @@ void perf_present(uint64_t frame) {
     seqwatch_frame(frame);
     if (!seqwatch_window()) hostfn_time_report(frame);
     uint64_t now = kern_now_ns(), d = last ? now - last : 0;
+    spike_present(frame, d, prof_main_tid);   // MKW_REPLAY_SPIKE_MS
     prof_sampler_frame(frame, now, last ? d : 0);
     uint64_t rep = ft_frame(frame, now, d);   // d is 0 on the first present: it only starts the period
     frames_row(frame, d, frame_ns, rep);

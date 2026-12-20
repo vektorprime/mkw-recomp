@@ -685,15 +685,22 @@ static void replay_main(void *arg) {
     perf_replay_thread();
     const char *de = cfg_get("MKW_REPLAY_DELAY_US");
     uint64_t delay_ns = de ? strtoull(de, NULL, 10) * 1000 : 0;
-    const char *se = cfg_get("MKW_REPLAY_SPIKE_MS");
-    uint64_t spike_ns = se && *se ? strtoull(se, NULL, 10) * 1000000ull : 0;
-    g_spike_ns = spike_ns;
+    uint64_t spike_lim = spike_limit_ns();   // MKW_REPLAY_SPIKE_MS (spike.c)
+    g_spike_ns = spike_lim;
+    // MKW_REPLAY_SPIKE_MS: the replay's time between presents, by item kind (count, ns) and its waits for work, for a
+    // frame line when the frame took the limit or more; the slowest item of the frame.
+    SpikeSnap fr0, it0, it1;
+    uint64_t fr_n[5] = {0}, fr_t[5] = {0}, fr_idle = 0, fr_max = 0;
+    int fr_max_kind = 0;
+    if (spike_lim) spike_snap(&fr0);
     if (delay_ns) rt_log("vk: the replay waits %llu us before each submission (MKW_REPLAY_DELAY_US)", (unsigned long long)(delay_ns / 1000));
     plat_mutex_lock(&rl);
     for (;;) {
         int64_t w0 = vk_tl_on() > 0 ? (int64_t)plat_now_ns() : 0;
         uint64_t i0 = cpuctr_on() && !rq_n ? kern_now_ns() : 0;
+        uint64_t id0 = spike_lim && !rq_n ? plat_now_ns() : 0;
         while (!rq_n) plat_cond_wait(&rcv, &rl);
+        if (id0) fr_idle += plat_now_ns() - id0;
         if (i0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_WAIT, kern_now_ns() - i0);   // MKW_CPU_COUNTERS: no work
         int64_t w1 = w0 ? (int64_t)plat_now_ns() : 0;
         if (w0) vk_tl_replay_time(VK_TL_IDLE, w1 - w0);
@@ -703,7 +710,8 @@ static void replay_main(void *arg) {
         r_busy = 1;
         plat_cond_broadcast(&rcv);
         plat_mutex_unlock(&rl);
-        uint64_t sp0 = spike_ns ? plat_now_ns() : 0, sp_held = 0;
+        if (spike_lim) spike_snap(&it0);
+        uint64_t sp0 = spike_lim ? it0.wall : 0, sp_held = 0;
         // The number recording copies are freed by (r_submit_done): the item's own place in the queue. A held one takes
         // the number of the later submission it waited for, whose own item is still queued behind it: counted as done
         // by that number, its copies were freed while the replay was yet to read them (sim2-ahead-chk2: with the game a
@@ -711,9 +719,9 @@ static void replay_main(void *arg) {
         uint64_t done_no = it.submit_no;
         if (it.kind == RI_SUBMIT && it.held) {
             uint64_t h0 = cpuctr_on() ? kern_now_ns() : 0;
-            uint64_t sh0 = spike_ns ? plat_now_ns() : 0;
+            uint64_t sh0 = spike_lim ? plat_now_ns() : 0;
             held_wait(it.held);
-            if (spike_ns) sp_held = plat_now_ns() - sh0;
+            if (spike_lim) sp_held = plat_now_ns() - sh0;
             if (h0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_HELD, kern_now_ns() - h0);
             it.h = it.held->h, it.n = it.held->n, it.take = it.held->take;
             if (it.held->submit_no > it.submit_no) it.submit_no = it.held->submit_no;   // it holds work submitted since
@@ -752,15 +760,35 @@ static void replay_main(void *arg) {
             present_image(it.tex, it.has_crop ? it.crop : NULL, it.at, it.queued, frame, it.value);
             vk_tl_present(it.value, frame);
         }
-        if (spike_ns) {
-            uint64_t sp_dt = plat_now_ns() - sp0;
-            if (sp_dt >= spike_ns) {
-                const char *kn = it.kind == RI_SUBMIT ? "SUBMIT" : it.kind == RI_RELEASE ? "RELEASE"
-                    : it.kind == RI_TEXREG ? "TEXREG" : it.kind == RI_SAMPREG ? "SAMPREG" : "PRESENT";
-                rt_log("vk: replay spike frame %llu kind=%s total=%.1f ms held=%.1f ms val=%llu sub=%llu",
+        if (spike_lim) {
+            static const char *const kname[5] = {"SUBMIT", "RELEASE", "TEXREG", "SAMPREG", "PRESENT"};
+            int ki = it.kind == RI_SUBMIT ? 0 : it.kind == RI_RELEASE ? 1 : it.kind == RI_TEXREG ? 2
+                   : it.kind == RI_SAMPREG ? 3 : 4;
+            spike_snap(&it1);
+            uint64_t sp_dt = it1.wall - sp0;
+            fr_n[ki]++, fr_t[ki] += sp_dt;
+            if (sp_dt > fr_max) fr_max = sp_dt, fr_max_kind = ki;
+            char b[768];
+            if (sp_dt >= spike_lim) {
+                spike_fmt(&it0, &it1, b, sizeof b);
+                rt_log("vk: replay spike frame %llu kind=%s total=%.1f ms held=%.1f ms val=%llu sub=%llu; %s",
                        (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED),
-                       kn, (double)sp_dt / 1e6, (double)sp_held / 1e6,
-                       (unsigned long long)it.value, (unsigned long long)it.submit_no);
+                       kname[ki], (double)sp_dt / 1e6, (double)sp_held / 1e6,
+                       (unsigned long long)it.value, (unsigned long long)it.submit_no, b);
+            }
+            if (ki == 4) {   // a present ends the replay's frame
+                if (it1.wall - fr0.wall >= spike_lim) {
+                    spike_fmt(&fr0, &it1, b, sizeof b);
+                    rt_log("vk: replay frame spike %llu: %.1f ms since the last present, waiting for work %.1f; submits "
+                           "%llu %.1f ms, releases %llu %.1f, registrations %llu %.1f, present %.1f; slowest item %s "
+                           "%.1f ms; %s", (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED),
+                           (it1.wall - fr0.wall) / 1e6, fr_idle / 1e6, (unsigned long long)fr_n[0], fr_t[0] / 1e6,
+                           (unsigned long long)fr_n[1], fr_t[1] / 1e6, (unsigned long long)(fr_n[2] + fr_n[3]),
+                           (fr_t[2] + fr_t[3]) / 1e6, fr_t[4] / 1e6, kname[fr_max_kind], fr_max / 1e6, b);
+                }
+                fr0 = it1;
+                memset(fr_n, 0, sizeof fr_n), memset(fr_t, 0, sizeof fr_t);
+                fr_idle = fr_max = 0, fr_max_kind = 0;
             }
         }
         if (w0) vk_tl_replay_time(it.kind == RI_SUBMIT ? VK_TL_SUBMIT : it.kind == RI_RELEASE ? VK_TL_RELEASE

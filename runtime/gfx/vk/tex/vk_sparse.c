@@ -731,7 +731,9 @@ static void tail_bind_now(VkCtx *c, SparseImg *s) {
                            .imageOpaqueBindCount = ob.bindCount ? 1u : 0u, .pImageOpaqueBinds = &ob,
                            .imageBindCount = ib.bindCount ? 1u : 0u, .pImageBinds = &ib,
                            .signalSemaphoreCount = 1, .pSignalSemaphores = &order_tl};
+    uint64_t t0 = spike_live ? plat_now_ns() : 0;
     VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
+    if (t0) spike_add(SPK_SPARSE, plat_now_ns() - t0);   // MKW_REPLAY_SPIKE_MS
     note_bind((int64_t)s->layers * s->tail_blocks);
     bind_val = sig;
     s->bind_fence = vk_sync_issued() + 2;   // the submission being recorded may have taken its wait already
@@ -1108,6 +1110,7 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
         uint64_t t0 = plat_now_ns();
         VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
         uint64_t dt = plat_now_ns() - t0;
+        spike_add(SPK_SPARSE, dt);   // MKW_REPLAY_SPIKE_MS
         note_bind(blocks);
         if (r != VK_SUCCESS) {
             if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();

@@ -71,6 +71,7 @@ static void wb_wait(uint64_t fence) {   // sub_lock held, before the queue lock
         rt_log("vk: MKW_WB_ORDER: the write-back of %llu did not come in 500 ms; part of %llu sent without it",
                (unsigned long long)need, (unsigned long long)fence);
     wb_ns += kern_now_ns() - t0;
+    spike_add(SPK_WB, kern_now_ns() - t0);   // MKW_REPLAY_SPIKE_MS
     wb_waits++;
 }
 
@@ -124,7 +125,9 @@ static VkResult queue_submit(VkQueue q, const VkSubmitInfo2 *si) {
     vk_pstate_activity();
     VkSubmitInfo2 bare;
     if (vk_sim_on()) bare = *si, bare.commandBufferInfoCount = 0, si = &bare;   // MKW_GPU_SIM: only the semaphores
+    uint64_t t0 = spike_live ? plat_now_ns() : 0;
     VkResult r = vkQueueSubmit2(q, 1, si, VK_NULL_HANDLE);
+    if (t0) spike_add(SPK_QSUB, plat_now_ns() - t0);   // MKW_REPLAY_SPIKE_MS
     __atomic_store_n(&qsub_since, 0, __ATOMIC_RELAXED);
     return r;
 }
@@ -690,7 +693,11 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     VkCtx *c = vk_ctx();
     int ss = (rt_trace & RT_TRACE_PERF) != 0;
     uint64_t q0 = ss ? kern_now_ns() : 0, q1;
+    // MKW_REPLAY_SPIKE_MS with MKW_TRACE=perf: a slow submission's own share of each phase (the ss_ns differences)
+    uint64_t sp_lim = ss ? spike_limit_ns() : 0, sp_ss[SS_N], sp_lock0 = q0;
     plat_mutex_lock(&sub_lock);
+    uint64_t sp_lockw = sp_lim ? kern_now_ns() - sp_lock0 : 0;
+    if (sp_lim) memcpy(sp_ss, ss_ns, sizeof sp_ss);
     uint64_t c0 = 0;
     if (ss) q1 = kern_now_ns(), __atomic_fetch_add(&ss_ns[SS_LOCK], q1 - q0, __ATOMIC_RELAXED), q0 = q1, c0 = thread_cpu_ns();
     vk_mem_dirty_submit();   // MKW_TRACE=perf: what a mirror would upload before this submit
@@ -782,6 +789,19 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     }
     if (ss) {
         ss_ns[SS_QUEUE] += kern_now_ns() - q0;
+        if (sp_lim && kern_now_ns() - sp_lock0 >= sp_lim) {
+            static const char *const nm[SS_N] = {"lock", "record", "record cpu", "walk", "uploads", "prologue", "queue",
+                                                 "split end", "split pro", "split q", "split submit2", "split claim",
+                                                 "split begin"};
+            char b[512];
+            int k = 0;
+            for (int i = 0; i < SS_N; i++) {
+                uint64_t d = i == SS_LOCK ? sp_lockw : ss_ns[i] - sp_ss[i];
+                if (d >= 500000 && k < (int)sizeof b) k += snprintf(b + k, sizeof b - (size_t)k, " %s %.1f", nm[i], d / 1e6);
+            }
+            rt_log("vk: submit spike %llu: %.1f ms from the lock request:%s", (unsigned long long)fence,
+                   (kern_now_ns() - sp_lock0) / 1e6, k ? b : " -");
+        }
         if (++ss_subs >= 1200) ss_log();
     }
     plat_mutex_unlock(&sub_lock);

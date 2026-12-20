@@ -469,8 +469,11 @@ static PlatOnce svma_once = PLAT_ONCE_INIT;   // reset by vk_astc_release (MKW-T
 static void svma_init(void *arg) {
     (void)arg;
     const VkCtx *c = vk_ctx();
+    // Its blocks through vk_device.c's hooks: spare memory (vk_mem_spare.c) for the blocks each upload batch's scratch
+    // makes and frees again, which otherwise compacted memory on the astc thread the replay's upload waits for (a
+    // 238 ms texture upload at a course change, split2-ko-spare1).
     VmaAllocatorCreateInfo ai = {.physicalDevice = c->phys, .device = c->device, .instance = c->instance,
-                                 .vulkanApiVersion = VK_API_VERSION_1_3};
+                                 .vulkanApiVersion = VK_API_VERSION_1_3, .pVulkanFunctions = vk_vma_functions()};
     if (vmaCreateAllocator(&ai, &svma_) != VK_SUCCESS) svma_ = NULL;
 }
 

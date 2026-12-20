@@ -796,6 +796,9 @@ static PlatFile *row_open(uint64_t i, uint64_t *base, uint8_t **mem) {
             return pack_file(package);
         }
         if (e->kind == PACK_READ) return NULL;
+        SpikeSnap s0;   // MKW_REPLAY_SPIKE_MS: the slow line says where the time went (CPU: decompressing; blocked: I/O)
+        int sp = spike_limit_ns() != 0;
+        if (sp) spike_snap(&s0);
         double t0 = now_s();
         *mem = pack_read_whole(package, e);
         if (!*mem && !strcmp(pack_read_error(package), PACK_NO_MEMORY))   // the system's memory, not the copy (#965)
@@ -803,7 +806,15 @@ static PlatFile *row_open(uint64_t i, uint64_t *base, uint8_t **mem) {
                      "lines)", e->name, loose_root);
         if (!*mem) rt_fatal("RomFS: %s in %s does not decompress (%s)", e->name, loose_root, pack_read_error(package));
         double ms = (now_s() - t0) * 1e3;
-        if (ms >= 20)   // the game's open waits for it (on the thread that opens; #167 review)
+        if (ms >= 20 && sp) {
+            SpikeSnap s1;
+            char nm[32], b[640];
+            spike_snap(&s1);
+            spike_thread_name(nm, sizeof nm);
+            spike_fmt(&s0, &s1, b, sizeof b);
+            rt_log("RomFS: %s (%.1f MB) decompressed in %.0f ms on thread %s at frame %llu; %s", e->name, e->size / 1e6,
+                   ms, nm, (unsigned long long)spike_frame, b);
+        } else if (ms >= 20)   // the game's open waits for it (on the thread that opens; #167 review)
             rt_log("RomFS: %s (%.1f MB) decompressed in %.0f ms", e->name, e->size / 1e6, ms);
         return NULL;
     }
@@ -1115,7 +1126,24 @@ static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buff
 // The read, and where it landed tagged with the file's sound category (audio_tags.c: music, effects and voices get
 // their own volume); a read of any other file clears the tags it overwrites.
 uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
+    SpikeSnap s0;   // MKW_REPLAY_SPIKE_MS: a read of 20 ms or more, with where its time went
+    int sp = spike_limit_ns() != 0;
+    if (sp) spike_snap(&s0);
     uint32_t r = read_bytes(out, h, offset, buffer, size);
+    if (sp) {
+        SpikeSnap s1;
+        spike_snap(&s1);
+        if (s1.wall - s0.wall >= 20000000ull) {
+            char nm[32], b[640];
+            spike_thread_name(nm, sizeof nm);
+            spike_fmt(&s0, &s1, b, sizeof b);
+            uint64_t j = h - ROMFS_HANDLE_BASE, row = j < NH ? handles[j] : 0;
+            rt_log("RomFS: read of %llu bytes at %lld of %s took %.0f ms on thread %s at frame %llu; %s",
+                   (unsigned long long)size, (long long)offset,
+                   row && row - 1 < file_count ? entry_name(entry(row - 1)) : "?", (s1.wall - s0.wall) / 1e6, nm,
+                   (unsigned long long)spike_frame, b);
+        }
+    }
     if (!r && *out) audio_tag_write((uintptr_t)buffer, *out, handle_cat[h - ROMFS_HANDLE_BASE]);
     return r;
 }

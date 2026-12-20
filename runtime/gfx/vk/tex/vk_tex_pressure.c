@@ -195,7 +195,15 @@ static int pressure_packed(Heaps s, uint64_t low) {
 
 // The texture lock held (vk_texture_new_submit), on the replay thread: a check of VMA's counters every
 // PRESSURE_EVERY submits; the walk over the textures only past the line.
-void tex_pressure(void) {
+static void tex_pressure_run(void);
+
+void tex_pressure(void) {   // MKW_REPLAY_SPIKE_MS: timed
+    uint64_t t0 = spike_live ? plat_now_ns() : 0;
+    tex_pressure_run();
+    if (t0) spike_add(SPK_PRESSURE, plat_now_ns() - t0);
+}
+
+static void tex_pressure_run(void) {
     static uint32_t next_at;
     static uint64_t passes, n_out, bytes_out;
     int mode;

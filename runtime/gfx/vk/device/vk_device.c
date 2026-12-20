@@ -50,10 +50,32 @@ static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllo
             if (p->sType == VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT &&
                 ((const VkMemoryPriorityAllocateInfoEXT *)p)->priority <= 0.0f)
                 ((VkMemoryPriorityAllocateInfoEXT *)(uintptr_t)p)->priority = 0.5f;
+    // Spare memory (vk_mem_spare.c, blocks VMA freed earlier): handed out at once; on the headroom thread a miss fails,
+    // so no kernel compaction runs there while VMA holds the block vector's lock.
+    int sp = vk_spare_alloc(d, info, mem);
+    if (sp > 0) return VK_SUCCESS;
+    if (sp < 0) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    uint64_t vm0[SPV_N];   // MKW_REPLAY_SPIKE_MS: the kernel's reclaim and compaction during the call
+    SpikeSnap sp0;
+    if (spike_live) spike_vmstat(vm0), spike_snap(&sp0);
     uint64_t t0 = plat_now_ns();
     VkResult r = vkAllocateMemory(d, info, cb, mem);
     int64_t dt = (int64_t)(plat_now_ns() - t0);
+    if (spike_live && dt >= 20000000) {
+        uint64_t vm1[SPV_N];
+        SpikeSnap sp1;
+        spike_snap(&sp1);
+        spike_vmstat(vm1);
+        char nm[32], a[400], b[640];
+        spike_thread_name(nm, sizeof nm);
+        spike_vmstat_fmt(vm0, vm1, a, sizeof a);
+        spike_fmt(&sp0, &sp1, b, sizeof b);
+        rt_log("vk: slow vkAllocateMemory of %.1f MiB (type %u) %.1f ms on thread %s at frame %llu; %s; %s",
+               info->allocationSize / 1048576.0, info->memoryTypeIndex, dt / 1e6, nm,
+               (unsigned long long)spike_frame, a, b);
+    }
     int64_t all = plat_add64(&ns_all, dt), bytes = plat_add64(&bytes_all, (int64_t)info->allocationSize);
+    spike_add(SPK_ALLOC, (uint64_t)dt), spike_add(SPK_ALLOC_N, 1), spike_add(SPK_ALLOC_B, info->allocationSize);
     if (dt >= 5000000) {
         int64_t k = plat_inc64(&n_slow);
         char name[32] = "";
@@ -65,7 +87,21 @@ static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllo
                    "%.0f MiB in all so far)", info->allocationSize / 1048576.0, info->memoryTypeIndex, dt / 1e6,
                    plat_thread_id(), name, (long long)k, all / 1e6, bytes / 1048576.0);
     }
+    if (r == VK_SUCCESS) vk_spare_note(info, *mem);
     return r;
+}
+
+// VMA's vkFreeMemory: a block of a kind kept spare goes back to the spares, the rest is freed on the spare thread.
+static VKAPI_ATTR void VKAPI_CALL timed_free(VkDevice d, VkDeviceMemory mem, const VkAllocationCallbacks *cb) {
+    if (vk_spare_free(d, mem)) return;
+    vkFreeMemory(d, mem, cb);
+}
+
+// vkAllocateMemory and vkFreeMemory through the timing and spare memory above, for every VMA allocator of the device
+// (vk_astc.c's scratch one too); the rest from VMA's static imports.
+const VmaVulkanFunctions *vk_vma_functions(void) {
+    static const VmaVulkanFunctions vf = {.vkAllocateMemory = timed_alloc, .vkFreeMemory = timed_free};
+    return &vf;
 }
 
 static VKAPI_ATTR VkBool32 VKAPI_CALL debug_cb(VkDebugUtilsMessageSeverityFlagBitsEXT sev, VkDebugUtilsMessageTypeFlagsEXT type,
@@ -791,8 +827,7 @@ static int create_device(void) {
                                           (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0) |
                                           (g_vk.has_memory_priority ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT : 0),
                                  .pDeviceMemoryCallbacks = vk_headroom_callbacks()};
-    static const VmaVulkanFunctions vf = {.vkAllocateMemory = timed_alloc};   // the rest from VMA's static imports
-    ai.pVulkanFunctions = &vf;
+    ai.pVulkanFunctions = vk_vma_functions();
     // MKW_GPU_MEM_LIMIT=<MiB>: a cap on what VMA allocates, split over the heaps by size. On an integrated GPU this
     // memory is system RAM outside the process's cgroup (run47: the global OOM killer took other applications), so
     // unset there it is 4096, what every scripted run sets (3072 makes the race black), or more with more RAM, plus the
@@ -902,6 +937,7 @@ static void destroy_all(void) {
     vk_headroom_stop();
     vk_sparse_shutdown();   // before the texture pool: tile blocks may be in its free space (vk_sparse.c)
     vk_tex_pool_stop();
+    vk_spare_stop();   // spares freed; VMA's last frees go to the driver
     if (g_vk.vma) vmaDestroyAllocator(g_vk.vma);
     if (g_vk.device) vkDestroyDevice(g_vk.device, NULL);
     if (g_vk.messenger) {
@@ -921,7 +957,7 @@ int vk_init(void) {
     if (!g_ready) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
-            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
+            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_spare_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
             vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }

@@ -57,6 +57,32 @@ void perf_present(uint64_t frame);
 void perf_summary_flush(void);                  // prints the frame-time summary of the running period (exit); the 60 s lines come from perf_present
 void gfx_exit_log(void);                        // back end's lines for the exit summary (weak no-op in prof_win.c)
 void perf_gpu_wait(uint64_t t0);                // a wait for a GPU fence ended (any thread; the render thread's also counts as PERF_FENCE)
+// MKW_REPLAY_SPIKE_MS (spike.c, diagnosis): per-thread and process-wide sums of the calls that can stall a thread,
+// and snapshots of them with the thread's CPU, run-queue time, faults and switches, for the slow-item lines.
+enum { SPK_ALLOC, SPK_ALLOC_N, SPK_ALLOC_B, SPK_QSUB, SPK_SPARSE, SPK_PRESSURE, SPK_WB, SPK_PERF0,
+       SPK_N = SPK_PERF0 + PERF_N };
+extern int spike_live;                          // MKW_REPLAY_SPIKE_MS is set (after the first spike_limit_ns)
+extern _Thread_local uint64_t spike_tl[SPK_N];
+extern uint64_t spike_all[SPK_N];
+static inline void spike_add(int k, uint64_t v) {
+    if (__builtin_expect(!spike_live, 1)) return;
+    spike_tl[k] += v;
+    __atomic_fetch_add(&spike_all[k], v, __ATOMIC_RELAXED);
+}
+typedef struct {
+    uint64_t wall, cpu, rq;
+    long majflt, minflt, vcs, ivcs;
+    uint64_t tl[SPK_N], all[SPK_N];
+} SpikeSnap;
+uint64_t spike_limit_ns(void);                  // MKW_REPLAY_SPIKE_MS in ns, 0 when unset
+void spike_snap(SpikeSnap *s);
+int spike_fmt(const SpikeSnap *a, const SpikeSnap *b, char *buf, int cap);
+void spike_thread_name(char *out, int cap);
+enum { SPV_N = 11 };
+void spike_vmstat(uint64_t v[SPV_N]);           // /proc/vmstat reclaim and compaction counters
+int spike_vmstat_fmt(const uint64_t a[SPV_N], const uint64_t b[SPV_N], char *buf, int cap);
+extern volatile uint64_t spike_frame;           // the last present's frame number
+void spike_present(uint64_t frame, uint64_t d, uint32_t main_tid);   // perf_present: a slow frame's main-thread line
 // GPU side of the 60-frame perf line, filled by the graphics back end when it set perf_gpu_stats. gpu_ns: GPU busy time
 // since the previous call (timestamp queries, overlaps counted once), have_gpu 0 when the device has no timestamps.
 typedef struct {
