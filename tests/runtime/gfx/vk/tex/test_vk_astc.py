@@ -6,6 +6,8 @@
 - vk_astc_release drops the scratch allocator and its once, so a second device (the probes, a restart) gets one of its
   own, not the first device's (6801eb1b, from MKW-THWOMP c4abd89c).
 
+Which images take the direct store is checked at start on the player's driver: test_vk_astc_check.py.
+
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_astc.py
 """
 
@@ -112,7 +114,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "void vk_astc_release(void)")
     )
     # the region's lines between the dispatch's buffer layout and the next region
-    cut = srccut.between(SOURCE, "                // The extent in whole blocks too", "                ob2 += region_out")
+    cut = srccut.between(
+        SOURCE, "                // The extent in whole blocks too", "                ob2 += region_out"
+    )
     return srccut.build(tmp_path_factory.mktemp("astc"), HARNESS, {"state.inc": state, "extent.inc": cut})
 
 

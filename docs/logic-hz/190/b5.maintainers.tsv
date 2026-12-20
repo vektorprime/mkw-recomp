@@ -1,0 +1,36 @@
+site	verdict	const_site	kind	value	note
+main+0xc405a0	TICK	-	-	-	Per-call frame counter at +0x28, clamped to 4 then +1 (f_70000c40570.c:15-19); UI per-frame update (caller main+0x349d20). Reader of the threshold not found; confidence medium
+main+0xc6845c	OUT	-	-	-	String length cursor +0x264 (+1 per char copied) in text formatter (f_70000c68370.c:100-115)
+main+0xcbef2c	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc0474	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc0940	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc6914	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc76d8	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc8074	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcc89b0	OUT	-	-	-	Hash-table entry count +0x20 incremented on insert of a new key (0xd1 is a type tag), loader of a resource table; disasm shows stp key,idx then add 1
+main+0xcd21e4	TICK	-	-	-	Phase counter +0x28 +1 per update call, acts at 2/3/4/7 (f_7000cd20d0.c:84-97,121,134): frame-delay sequence of a UI screen; low impact, medium confidence
+main+0xd2473c	TICK	-	-	-	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0xd24938	TICK	-	-	-	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0xd249dc	TICK	-	-	-	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0xd28c2c	OUT	-	-	-	Remaining depth counter of a red-black tree rebalance (sub 1 on param_3+8), not time (f_7000d28c10.c:15-20)
+main+0xe72254	OUT	-	-	-	Refcount decrement (+0x10 of object) when detaching in state change (f_7000e72120.c:55-58)
+main+0xe85d0c	OUT	-	-	-	Array count +0x28 appended in loop that builds a unique-name list (f_7000e85bf0.c:80-90)
+main+0x180ffb4	UNSURE	-	-	-	Ribbon/trail point count +0x80 grows +1 per step while < float at x20+8; unclear whether it is a distance or time length. At N=120 trail has 2x denser points; need who sets that float
+main+0x18adf78	OUT	-	-	-	Buffer index cycling 1,2,3 (x+1 &3, 1 if no bit1) after mutex lock (f_70018adf20.c:62-66)
+main+0x1a0cff0	OUT	-	-	-	Stack/depth counter +0x18 decrement in loop popping parser states, not time (f_7001a0b660.c, parser; disasm 0x1a0cfec)
+main+0x1a14d94	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a14de4	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a159e8	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a162ac	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a16830	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a16950	OUT	-	-	-	Remaining-bytes count +0x14 of a byte-stream reader decremented per element read (same struct as f_7001a1c980.c:11-14), data decoder
+main+0x1a1c9ac	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record (f_7001a1c980.c:11-15,32)
+main+0x1a1c9d0	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record (f_7001a1c980.c:11-15,32)
+main+0x1a5f394	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record read (disasm: ldr [x0,#0x14]; sub 1; str)
+main+0x1a5f5bc	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record read (disasm: ldr [x0,#0x14]; sub 1; str)
+main+0x1a602d8	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record read (disasm: ldr [x0,#0x14]; sub 1; str)
+main+0x1a617d4	OUT	-	-	-	Cursor +0x117c into a 0x400-entry read buffer (compared with +0x1178 length, reset to 0 on refill) (f_7001a61340.c:154-189); 4000 is a buffer-size compare of another field
+main+0x1a61828	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record (disasm 0x1a61820-0x1a6182c)
+main+0x1a62288	OUT	-	-	-	Remaining count +0x14 of stream reader decremented per record read (disasm: ldr [x0,#0x14]; sub 1; str)
+main+0x1d6adf8	OUT	-	-	-	Range check (state-1)<7 on field +0x1c, not a counter (f_7001d6ad50.c:40, disasm 0x1d6adf4-0x1d6adfc)
+main+0x2604d3c	OUT	-	-	-	Epsilon 9.09e-14 for vector normalize length check (f_7002604c70.c:85), not a smoothing; loaded from data page 0x7002d26d28

@@ -42,9 +42,15 @@ int ui_text_defined(const char *lang, UiTextId id) {
     return (unsigned)id < UI_TEXT_COUNT && r && r->text[id] && *r->text[id];
 }
 
+// The language a missing text is taken from before English: Spain's Spanish falls back to Latin America's (Adrià
+// 16/12/2026), then English.
+static const char *fallback_of(const char *lang) { return !strcmp(lang, "es") ? "es-419" : NULL; }
+
 const char *ui_text_in(const char *lang, UiTextId id) {
     if ((unsigned)id >= UI_TEXT_COUNT) return "";
-    return ui_text_defined(lang, id) ? find_row(lang)->text[id] : rows[0].text[id];
+    for (const char *l = lang; l; l = fallback_of(l))
+        if (ui_text_defined(l, id)) return find_row(l)->text[id];
+    return rows[0].text[id];
 }
 
 const char *ui_text(UiTextId id) { return ui_text_in(ui_text_lang(ov_language()), id); }

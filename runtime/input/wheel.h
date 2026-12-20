@@ -11,6 +11,9 @@ int wheel_is(SDL_Gamepad *g);
 // Player player's wheel to the game: the steering over the left stick's x, the pedals and the clutch as buttons (Switch
 // bits, input.h) on top of what the gamepad mapping gave. Under input.c's lock, from the poll of that player.
 void wheel_read(SDL_Gamepad *g, int player, uint64_t *buttons, int32_t sl[2]);
+// g read as a plain gamepad by player's poll: when it is a wheel with MKW_WHEEL off, the menu still sees it (present
+// and off), so its page keeps the switch that turns the wheel mode back on. Under input.c's lock.
+void wheel_seen_off(SDL_Gamepad *g, int player);
 // 1 when the gamepad button (SDL_GamepadButton) is mapped from a raw button the calibration made a paddle: input.c drops
 // the mapping's use of it, so the paddle does only what WHEEL_PADDLE_*_ACTION says. Under input.c's lock.
 int wheel_claims_button(SDL_Gamepad *g, int button);
@@ -21,6 +24,7 @@ enum { WHEEL_AXES = 8 };
 enum { WHEEL_BTN_A, WHEEL_BTN_B, WHEEL_BTN_PLUS, WHEEL_BTN_COUNT };
 typedef struct {
     int present, player;        // a wheel is open, and the player (0-7) it plays for
+    int off;                    // ... read as a plain gamepad (MKW_WHEEL=0): only its name is set
     float angle;                // degrees from centre (WHEEL_RANGE)
     float steer;                // what the game gets, -1..1
     float throttle, brake, clutch;   // travel 0..1 after calibration and dead zones; -1 for a pedal not calibrated

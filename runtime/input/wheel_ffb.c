@@ -215,33 +215,50 @@ static SDL_Haptic *haptic_for(SDL_Joystick *j) {
         if (o) rt_log("input: wheel's joystick %d has no force feedback that opens (%s)", i, SDL_GetError());
     }
     SDL_free(js);
-    int n = 0, makers = 0, tried = 0;
+    int n = 0, tried = 0;
     SDL_HapticID *ids = SDL_GetHaptics(&n);
     rt_log("input: %d haptic devices", n);
-    // the makers' names as their drivers spell them, by USB vendor id
+    // Which haptic device is the wheel's, most reliable first, with no table to widen for each maker or vendor id:
+    // 2, the one named as the joystick (most drivers give both one name: Fanatec's "FANATEC Wheel"; a PXN VD6, whose
+    // vendor id 36e6 the maker table did not have, #1225); 1, one with the maker's name, for drivers that name it apart
+    // (Thrustmaster's "Thrustmaster Wheel FFB" beside the joystick "44F B696"); last, the only device that gives a
+    // constant force. The makers' names as their drivers spell them, by USB vendor id:
     const char *maker = vendor == 0x044f ? "thrustmaster" : vendor == 0x046d ? "logitech" : vendor == 0x0eb7 ? "fanatec" :
                         vendor == 0x346e ? "moza" : vendor == 0x11ff ? "pxn" : NULL;
-    bool of_maker[64] = {0};
+    const char *jname = SDL_GetJoystickName(j);
+    int level[64] = {0};
     for (int i = 0; ids && i < n; i++) {
         const char *name = SDL_GetHapticNameForID(ids[i]);
         rt_log("input: haptic device %d: \"%s\"", i, name ? name : "?");
-        if (maker && name && i < 64) {
-            char low[128];
-            SDL_strlcpy(low, name, sizeof low);
-            for (char *c = low; *c; c++) *c = (char)SDL_tolower(*c);
-            if (SDL_strstr(low, maker)) of_maker[i] = true, makers++;
-        }
+        if (!name || i >= 64) continue;
+        char low[128];
+        SDL_strlcpy(low, name, sizeof low);
+        for (char *c = low; *c; c++) *c = (char)SDL_tolower(*c);
+        if (jname && !SDL_strcasecmp(name, jname)) level[i] = 2;
+        else if (maker && SDL_strstr(low, maker)) level[i] = 1;
     }
-    if (!makers && n == 1) of_maker[0] = true;   // one force feedback device on the system: the wheel's
     SDL_Haptic *h = NULL;
-    for (int i = 0; ids && i < n && i < 64 && !h; i++) {
-        if (!of_maker[i]) continue;
-        tried++;
-        if (!(h = SDL_OpenHaptic(ids[i]))) rt_log("input: haptic device %d does not open (%s)", i, SDL_GetError());
-        else rt_log("input: wheel force feedback through haptic device %d \"%s\" (not the joystick SDL reads)", i,
-                    SDL_GetHapticName(h));
+    for (int l = 2; l >= 1 && !h; l--)
+        for (int i = 0; ids && i < n && i < 64 && !h; i++) {
+            if (level[i] != l) continue;
+            tried++;
+            if (!(h = SDL_OpenHaptic(ids[i]))) rt_log("input: haptic device %d does not open (%s)", i, SDL_GetError());
+            else rt_log("input: wheel force feedback through haptic device %d \"%s\" (not the joystick SDL reads)", i,
+                        SDL_GetHapticName(h));
+        }
+    if (!h && !tried && n) {   // none named for the wheel: the only one that gives a constant force (or the only one)
+        int only = n == 1 ? 0 : -1, count = n == 1;
+        for (int i = 0; ids && n > 1 && i < n && i < 64; i++) {
+            SDL_Haptic *t = SDL_OpenHaptic(ids[i]);
+            if (!t) continue;
+            if (SDL_GetHapticFeatures(t) & SDL_HAPTIC_CONSTANT) only = i, count++;
+            SDL_CloseHaptic(t);
+        }
+        if (count == 1 && (h = SDL_OpenHaptic(ids[only])))
+            rt_log("input: wheel force feedback through haptic device %d \"%s\", the only one with a constant force", only,
+                   SDL_GetHapticName(h));
+        else rt_log("input: no haptic device names the wheel or its maker, and %d give a constant force; none taken", count);
     }
-    if (!h && !tried && n) rt_log("input: no haptic device names the wheel's maker; none tried");
     SDL_free(ids);
     return h;
 }

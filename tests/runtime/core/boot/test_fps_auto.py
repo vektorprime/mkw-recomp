@@ -8,6 +8,8 @@ frame series (measured time, real period, game time per frame):
 - #655: a CPU that clocks down at 15 fps measures slower frames there than at 20; after a heavy stretch the timed
   trial of the faster interval brings it back from 15 to 20 fps.
 - the cap (out of a race: 30 fps) and the 120 Hz step counts.
+- one 86 ms frame among 19 ms frames stays on an interval the game still chooses (1 or 2). It must not lock
+  20 fps. 35 ms frames, which miss 30 fps, still drop to 20.
 
 Usage: uv run pytest tests/runtime/core/boot/test_fps_auto.py
 """
@@ -91,6 +93,33 @@ int main(int argc, char **argv) {
         int at36 = run(300, 36), at100 = run(300, 100);   // gcc evaluates printf's arguments right to left
         printf("%d %d\n", at36, at100);
     }
+    if (!strcmp(s, "hitch")) {   // 19 ms frames, then one 86 ms frame and a short burst: no forced 20 fps
+        for (int i = 0; i < 300; i++) fps_auto_step(&a, 19, 19, 1000.0 / 60);
+        int before = a.iv, worst = a.iv;
+        const double burst[] = {86, 40, 40, 33, 33, 40, 50, 45};
+        for (int i = 0; i < 8; i++) {
+            fps_auto_step(&a, burst[i], burst[i], 1000.0 / 60);
+            if (a.iv > worst) worst = a.iv;
+        }
+        for (int i = 0; i < 200; i++) {
+            fps_auto_step(&a, 19, 19, 1000.0 / 60);
+            if (a.iv > worst) worst = a.iv;
+        }
+        printf("%d %d\n", before, worst);
+    }
+    if (!strcmp(s, "miss30")) {   // 35 ms misses a 33.3 ms slot: still 20 fps
+        printf("%d\n", run(400, 35));
+    }
+    if (!strcmp(s, "startup")) {   // 200 ms from the first frame: 15 fps within 2 s, one step
+        int changes = 0, prev = a.iv;
+        for (int i = 0; i < 10; i++) {
+            double m = 200 + (i & 1 ? 5.0 : -5.0);
+            int iv = fps_auto_step(&a, m, m, -1);
+            changes += iv != prev;
+            prev = iv;
+        }
+        printf("%d %d\n", a.iv, changes);
+    }
     return 0;
 }
 """
@@ -134,3 +163,18 @@ def test_trial_brings_a_clocked_down_cpu_back(exe: Path) -> None:
 def test_cap_and_120_hz(exe: Path) -> None:
     assert out(exe, "cap") == [2]
     assert out(exe, "hz120") == [5, 8]
+
+
+def test_a_hitch_does_not_lock_20_fps(exe: Path) -> None:
+    before, worst = out(exe, "hitch")
+    assert before <= 2  # 19 ms frames stay where the game still picks the interval
+    assert worst <= 2  # the 86 ms frame must not force interval 3 (50 ms presents for HOLD_MIN_S)
+
+
+def test_frames_that_miss_30_fps_still_drop(exe: Path) -> None:
+    assert out(exe, "miss30") == [3]
+
+
+def test_slow_from_the_start_still_reaches_15_fps(exe: Path) -> None:
+    iv, changes = out(exe, "startup")
+    assert iv == 4 and changes <= 1

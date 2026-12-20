@@ -1,0 +1,88 @@
+version	os	gpu	vram_mib	cpu	lines	lines_3d	temporal	framegen	views	race_s	race_speed	fps_mean	fps_low1	over_25ms	exit_s	scene	source	note
+pre-release	linux	Radeon 660M		Ryzen 5 7535HS, 13 GB	720				1			30				race	maintainer	driver Mesa 26.2 RADV; 30-32 fps (31-33 ms median)
+pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race	maintainer	driver NVIDIA 582.66; 22-24 fps (42-45 ms median)
+0.1.6	windows	RTX 3060		Ryzen 7 5700X	1080				1			48				race	#49	driver NVIDIA 621.14; ~48 fps (~21 ms)
+0.1.6	windows	RTX 4070 SUPER		Ryzen 5 7500F	1440				1			59				free-roam	#39	driver NVIDIA 621.01; ~59 fps (~17 ms)
+0.1.7	windows	RTX 3050 Laptop		Core i5-12450H	720				1			34				race	#108	driver NVIDIA 621.14; ~34 fps (~29 ms)
+0.1.7	windows	GTX 1650 SUPER		Ryzen 7 7700X	1080				1			24				race	#117	driver NVIDIA 621.14; ~24 fps (~41 ms, a short run)
+0.1.8	windows	RTX 2070 SUPER		Ryzen 7 3700X	540				2			29				race	#169	driver NVIDIA 621.01; ~29 fps (~35 ms)
+0.1.8	windows	RTX 3050 Laptop		Core i5-12450H	720				1			37				race	#126	driver NVIDIA 621.14; ~37 fps (26.7 ms median), p95 23 fps (42.7 ms)
+0.1.8	windows	RX 5500 XT		Ryzen 5 5600G, 16 GB	1080				1			18				race	#151	driver AMD 26.10.1; ~18 fps (~57 ms)
+0.1.8	windows	RX 7900 XTX		Ryzen 5 7500F	2160				1			60				race	#138	driver AMD 26.10.2; 60 fps (16.7 ms median), p95 45-50 fps (20-22 ms); freezes of 1-2 s
+0.1.10	windows	RX 6800M 12 GB		Ryzen 9 5900HX, 16 GB	1080				1			57	29	104	49	race	#280	driver AMD 26.10.1; 57 fps mean (17.6 ms), 1% low 29 fps; 104 frames over 25 ms in 49 s (the log's exit line)
+0.1.12	windows	NVIDIA GeForce RTX 5060		24GB	0	0				700	0.86	56.6	43.0	16	51.9	race	#481	
+0.1.12	windows	RTX 5080		Ryzen 9 9950X3D, 32 GB	900				1			60				race	#428	driver NVIDIA 621.24; 60 fps (16.7 ms), worst frame 18.8 ms (the overlay; no log attached)
+0.1.12	windows	RX 9070 XT		Ryzen 5 5600X, 32 GB	1440				1			60				race	#431	driver AMD 26.10.1; 60 fps (16.8 ms), worst frame 24.2 ms; 11 frames over 33 ms in the last minute (the overlay; no log attached)
+0.1.12	windows	RTX 5080		Ryzen 9 9950X3D, 32 GB	2160				1			60	50	6	47	race	#479	driver NVIDIA 621.24; 60 fps mean (16.7 ms), 1% low 50 fps; 6 frames over 25 ms in 47 s (the log's exit line)
+0.1.13	windows	Quadro P1000		Intel Core i5-6500, 16GB (4x4GB) DDR4	720	1108				151	0.98	21.5	10.6	531	24.8	race	#511	
+0.1.13	windows	RTX 3050 Ti Laptop 4 GB		Core i7-11800H, 16 GB	1080				1			46	36	403	55	race	#549	driver NVIDIA 621.01; 46 fps mean (21.9 ms), 1% low 36 fps; 403 frames over 25 ms in 55 s (the log's exit line; the reports say 60 fps); also #589
+0.1.13	windows	NVIDIA GeForce RTX 4080		Intel i5 14600KF, 32GB DDR5	1080	1662				190	0.74	43.4	36.7	98	24.0	race	#600	
+0.1.13		Intel(R) Arc(tm) B390 (PTL)			1080	1662				120	0.81	23.8	18.9	820	34.4	race	#600	
+0.1.13		AMD Radeon RX 6600 XT			1080	1662			2	60	0.80	48.1	31.0	82	35.2	race	#600	
+0.1.16	steamdeck	AMD Custom GPU 0932 (RADV VANGOGH)		AMD Custom APU 0932 (Steam Deck OLED), 16 GB	720	1108				195	0.99	29.3	19.8	1390	47.5	race	#753	
+0.1.16	windows	RTX 3060		Ryzen 7 3700X					1			56.4	21.6	97	51	race	#712	56.4 fps mean (18.0 ms median of 811 windows), 1% low 21.6 fps; 97 frames over 25 ms in 51 s (the log's exit line)
+0.1.16	windows	AMD Radeon RX 5700 XT	7382							1075	0.73	59.7	40.8	24	43.0	race	#600	
+0.1.17	windows	NVIDIA GeForce RTX 4080		Intel i5 14600KF, 32GB DDR5	1080	1662				130	0.75	46.6	40.0	4	9.1	race	#600	
+0.1.17	windows	NVIDIA GeForce RTX 5080 Laptop GPU			2160	3324				25	0.87	60.0	58.0	0	1.7	race	#600	
+0.1.18	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				3726	0.95	60.0	54.1	0	33.7	race	#481	
+0.1.18	windows	NVIDIA GeForce GTX 1650			720	720				476	0.84	15.1	6.0	433	29.2	race	#481	
+0.1.18	windows	NVIDIA GeForce RTX 5070 Laptop GPU			1080	1662				1940	0.98	54.0	34.2	13	11.3	race	#481	
+0.1.18	windows	NVIDIA GeForce RTX 3050 Laptop GPU			1080	1080		on				30.0	29.6	20	0.7		#481	
+0.1.18	windows	NVIDIA GeForce RTX 5080			2160	3324		on		530	0.91	58.0	48.2	3	43.7	race	#600	
+0.1.18		NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						5175	0.98	53.1	28.8	140	44.6	race	#868	
+0.1.18	windows	AMD Radeon RX 5700 XT	7382							790	0.90	59.6	49.4	9	29.4	race	#600	
+0.1.19	windows	NVIDIA GeForce RTX 2070			1080	1662		on		200	0.97	29.9	26.1	1063	35.6	race	#600	
+0.1.19	windows	AMD Radeon RX 9070 XT			1080	1662				215	0.88	53.1	44.0	0	19.1	race	#600	
+0.1.19	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						970	0.99	46.4	24.4	256	27.9	race	#868	
+0.1.19	windows	NVIDIA GeForce RTX 5080								165	1.00	60.0	58.0	0	16.0	race	#600	
+0.1.19	linux	NVIDIA GeForce RTX 4080		Intel i5 14600KF, 32GB DDR5						185	0.97	60.0	57.1	1	15.2	race	#600	
+0.1.20	windows	NVIDIA GeForce RTX 3060 Laptop GPU			1080	1662				1596	0.97	52.0	29.2	49	14.2	race	#868	
+0.1.20	windows	NVIDIA GeForce RTX 5060 Laptop GPU		24GB	1080	720	dlss	on		615	0.97	52.2	38.1	41	34.7	race	#481	
+0.1.20	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				2125	1.00	44.6	28.4	101	11.4	race	#481	
+0.1.20	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						620	0.99	53.2	29.9	46	17.5	race	#868	
+0.1.21	linux	AMD Radeon RX 6800 XT (RADV NAVI21)			0	0				175	1.00	60.0	54.8	1	5.2	race	#600	
+0.1.21	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				1001	0.77	27.7	6.6	356	27.3	race	#481	
+0.1.21	linux	NVIDIA GeForce RTX 3070			900	900	dlss			3621	0.99	60.0	58.0	2	18.4	race	#600	
+0.1.21	windows	NVIDIA GeForce RTX 5060 Laptop GPU		24GB	1080	720	dlss			590	0.99	58.1	31.7	24	19.3	race	#481	
+0.1.21	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4	1440	2216				905	0.99	39.2	25.3	435	22.1	race	#868	
+0.1.21	linux	AMD Radeon RX 9070 XT (RADV GFX1201)	15225	Ryzen 7 5700x 64gb ram	1440	2216				140	1.00	59.7	54.1	0	2.1	race	#1143	also #1144 (the same log)
+0.1.21	windows	NVIDIA GeForce RTX 5070			1440	1440	dlss			180	1.00	59.9	55.6	8	59.4	race	#600	
+0.1.21	windows	NVIDIA GeForce RTX 5070 Ti			2160	3324				530	0.99	59.9	56.3	3	55.8	race	#600	
+0.1.21	linux	NVIDIA GeForce RTX 4080		Intel i5 14600KF, 32GB DDR5						215	0.85	52.9	41.2	15	49.8	race	#600	
+0.1.22	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				825	0.93	21.9	16.7	285	13.3	race	#481	
+0.1.22	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4	1440	2216				525	0.99	33.4	25.3	254	8.3	race	#868	
+0.1.22	windows	AMD Radeon RX 6600 XT		R5 5500 and ram 32gb	2160	1080	fsr3.1			2215	0.96	55.9	45.5	11	50.2	race	#1121	
+0.1.23	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				890	0.97	60.0	58.0	0	5.4	race	#481	
+0.1.23	windows	AMD Radeon 780M Graphics			720	720			1	763	0.67	24.5	7.7	797	38.4	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 3070			1080	1662	fsr3.1	on	1	2505	0.96	18.7	11.3	872	46.8	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 4060 Laptop GPU			1080	720	dlss		1	1755	1.00	30.0	27.6	397	13.4	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 3060 Laptop GPU		Ryzen 5800H, 16GB DDR4	1080	1662				660	0.97	59.8	43.5	17	38.1	race	#1146	
+0.1.23	windows	NVIDIA GeForce RTX 3080		Intel Core i5-13600K, 48 GB RAM	1440	2216				175	0.99					race	#1125	
+0.1.23	windows	NVIDIA GeForce RTX 4070			1440	960	dlss	on	1	4755	1.00	35.8	28.0	549	22.8	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 5070			1440	1440	dlss		1	2555	0.78	60.0	56.3	1	27.0	race	#600	
+0.1.23	linux	NVIDIA GeForce RTX 3060			1440	2216			1	866	0.97	58.1	30.1	31	27.3	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 2070 SUPER			1440	960	dlss		1	1715	0.98	59.8	51.3	2	14.8	race	#600	
+0.1.23	windows	AMD Radeon RX 6600 XT		R5 5500 and ram 32gb	2160	1080	fsr3.1			160	0.92	59.7	46.0	17	50.9	race	#1121	
+0.1.23	windows	NVIDIA GeForce RTX 5080			2160	3324			1	285	0.88	57.2	40.4	16	29.0	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 5070 Ti			2160	3324			1	3640	0.99	59.4	38.5	31	43.5	race	#600	
+0.1.23	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						1140	1.00	59.9	55.6	0	2.7	race	#868	
+0.1.23	windows	NVIDIA GeForce RTX 3060		Ryzen 7 5800X 3D						740	1.00	60.0	49.4	6	33.4	race	#1152	
+0.1.23	linux	NVIDIA GeForce RTX 4080		Intel i5 14600KF, 32GB DDR5					4	190	0.87	53.0	43.5	3	25.0	race	#600	
+0.1.23	windows	AMD Radeon RX 6700 XT	11474						4	850	1.00					race	#600	
+0.1.23	windows	AMD Radeon RX 5700 XT	7382						1	455	0.71	52.5	29.0	47	23.1	race	#600	
+0.1.23	linux	AMD Radeon RX 9060 XT (RADV GFX1200)	14984						1	1500	1.00	59.7	44.9	12	34.6	race	#600	
+0.1.25	windows	NVIDIA GeForce RTX 2080			1080	720	dlss	on				27.0	6.4	457	17.7		#1121	
+0.1.25	windows	NVIDIA GeForce RTX 3060 Laptop GPU		Ryzen 5800H, 16GB DDR4	1080	1662				675	0.98	55.6	19.9	47	17.8	race	#1146	
+0.1.25	linux	NVIDIA GeForce RTX 3060			1440	960	dlss		1	847	0.90	60.0	58.0	1	9.2	race	#600	
+0.1.25	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				1540	1.00	54.3	13.5	138	38.8	race	#481	
+0.1.25	windows	NVIDIA GeForce RTX 5070								550	1.00	59.9	51.9	2	11.9	race	#1146	
+0.1.26-dirty	linux	AMD Radeon RX 9060 XT (RADV GFX1200)	15763		1080	1080			1	70	1.00	59.9	53.3	3	45.5	race	#600	charlye30 17/12: 2P, PGO -O2 -march=znver3 build, MKW_GPL=1, REPLAY_CORE=1
+0.1.26	windows	NVIDIA GeForce RTX 3060 Laptop GPU		Ryzen 5800H, 16GB DDR4	1080	1662				100	0.95	47.3	20.8	56	5.9	race	#1146	
+0.1.26	windows	NVIDIA GeForce RTX 4070 Laptop GPU		CPU: AMD Ryzen AI 9 HX 370	1440	1440	dlss	on				33.8	29.0	233	6.9		#1280	
+0.1.26	linux	NVIDIA GeForce RTX 3060			1440	960	dlss		1	345	0.99	59.8	47.6	15	34.6	race	#600	
+0.1.26	windows	NVIDIA GeForce RTX 5070							1	675	1.00	60.0	40.4	1	1.9	race	#1146	
+0.1.26	windows	AMD Radeon RX 9060 XT	15419	ryzen 7 7700x3d						110	1.00	60.0	58.0	1	54.1	race	#1295	
+source e693271	linux	RX 9070 XT		Ryzen 7 7800X3D	720				1			60				race	#97	driver Mesa 26.2.5 RADV; 60 fps (16.7 ms; no log attached)
+source 3a028ed	linux	RTX 3090		Core Ultra 7 270K Plus, 125 GB	1080				2			57.7				race	#591	driver NVIDIA 595.91.07; 57.7 fps (17.3 ms median of seven 60 s windows), 1% low 20.7-26.0 ms; streamed with Sunshine
+source 67e85335		AMD Radeon RX 6600 XT		AMD Ryzen 5 5600 (6C/12T), 16 GB RAM	1080	1662			2	20	0.81	48.2	40.0	8	17.9	race	#1185	
+source 0081969	linux	RX 6700 XT		Core i7-14700F, 32 GB	1440				1			59				race	maintainer	driver Mesa 26.2.6 RADV; 59 fps (16.9 ms median) with the GPU clock held (`MKW_GPU_CLOCKS`, gc-def); 47 fps (21.2 ms) before it, 24-26 fps (38-41 ms) when amdgpu left the clock at 500 MHz; by a contributor, PR #521

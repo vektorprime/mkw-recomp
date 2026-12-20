@@ -6,6 +6,7 @@ Tests of [`runtime/core/diag/`](../../../../runtime/core/diag/), mirrored from t
 
 | File | What it checks |
 |---|---|
+| `test_fncensus.py` | runtime/core/diag/fncensus.c, the census of listed functions (MKW_FN_CENSUS), cut from the source and run without the game: |
 | `test_frames.py` | The per-present rows of MKW_FRAMES (runtime/core/diag/frames.c frames_row), cut from the source with the clocks and the file stood in: |
 | `test_perf.py` | The A/B switches (runtime/core/diag/perf.c rt_ab, rt_knob), cut from the source with the clocks stubbed: |
 | `test_prof_win.py` | The counting and the frame window of the Windows sampling profiler, runtime/core/diag/prof_win.c (count_rip, count_stack, the MKW_PROFILE_FRAMES parsing, prof_sampler_frame), cut from the real source and built without windows.h, so it runs on every CI: |

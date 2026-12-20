@@ -6,6 +6,8 @@ and the translation stood in and no archives to rewrite:
   1.8.0 setup at its last step).
 - the build command (strict) stops on a changed tag, but not on a label of another version.
 - mismatched names the labels the copy lacks and those whose tags differ, in order.
+- the ._ file macOS writes beside each archive it copies (AppleDouble, the archive's name but not its data) is
+  not read as an archive (#1199).
 
 Usage: uv run pytest tests/tools/i18n/test_game_texts.py
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import struct
 import sys
 import types
 
@@ -35,8 +38,7 @@ TRANSLATION = {  # Catalan, made on 1.0.0
 }
 
 
-@pytest.fixture
-def gt(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
+def load(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "tools/i18n"))  # its helpers, also for a copy of it elsewhere
     fonts = types.ModuleType("game_fonts")
     setattr(fonts, "build", lambda *_: [])  # noqa: B010 - a module made here
@@ -45,6 +47,12 @@ def gt(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     assert spec and spec.loader
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture
+def gt(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
+    m = load(monkeypatch)
     monkeypatch.setattr(m, "folder_lines", lambda *_, **__: list(COPY.items()))
     monkeypatch.setattr(m, "read_translation", lambda *_: dict(TRANSLATION))
     return m
@@ -76,3 +84,23 @@ def test_the_build_command_takes_a_label_of_another_version(
     monkeypatch.setattr(gt, "read_translation", lambda *_: same_tags)
     gt.build("ca", tmp_path / "out", romfs=tmp_path, strict=True)
     assert (tmp_path / "out/manifest.tsv").is_file()
+
+
+# an empty little-endian SARC (header, SFAT and SFNT with no files) and the start of an AppleDouble file
+EMPTY_SARC = (b"SARC" + struct.pack("<H", 0x14) + b"\xff\xfe" + struct.pack("<IIHH", 0x28, 0x28, 0x100, 0)
+              + b"SFAT" + struct.pack("<HHI", 0xC, 0, 0x65) + b"SFNT" + struct.pack("<HH", 8, 0))  # fmt: skip
+APPLEDOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        " + bytes(214)
+
+
+def test_dot_files_beside_the_archives_are_not_read(
+    gt: types.ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "Mals/EUes"
+    folder.mkdir(parents=True)
+    (folder / "MsgMain.msarc").write_bytes(EMPTY_SARC)
+    (folder / "._MsgMain.msarc").write_bytes(APPLEDOUBLE)
+    gt.build("ca", tmp_path / "out", romfs=tmp_path, strict=False)  # the rewrite's own scan of the folder
+    monkeypatch.undo()  # the real folder_lines, which the setup's last step stopped in
+    m = load(monkeypatch)
+    assert m.folder_lines(folder) == []
+    assert m.archives(folder) == [folder / "MsgMain.msarc"]

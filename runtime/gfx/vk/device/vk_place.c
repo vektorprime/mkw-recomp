@@ -116,6 +116,9 @@ void vk_replay_place(void) {
         int def = cores >= 6 && __builtin_popcountll(all) > cores;
 #if defined(_WIN32)
         if (fast && fast != all) def = 0;   // a hybrid CPU (#1125)
+        // 6C/12T Windows (Ryzen 5 5600, 2P 1080p in-run A/B p6-ab-rcore): taking 1 of 6 physical cores leaves 5 cores
+        // for 6 virtual guest cores + 6 parallel chunk workers, costing +2.27 ms mean (+2.79 ms median, +1.47 ms replay).
+        if (cores <= 6) def = 0;
 #endif
         mode = rt_knob("REPLAY_CORE", def ? "1" : "0");
         if (mode && cores >= 2) {

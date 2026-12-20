@@ -414,13 +414,45 @@ static void note_sorted(PoolRec *r, uint64_t lo, uint64_t hi, int mine) {
     for (int i = 0; i < ng; i++) job_add(r, gap_lo[i], gap_hi[i]);
 }
 
-// use_lock held (vk_mem_gpu_wrote): the submission's GPU work writes [off, off+size) of r's mirror. The parts of it no
-// earlier job of this submission covers become jobs.
+// The submission's GPU work writes [off, off+size) of r's mirror. The parts of it no earlier job of this submission
+// covers become jobs. Most notes repeat an already-covered range across parallel chunk threads, so check under shared
+// mm_lock first before taking exclusive mm_lock.
 void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     uint64_t lim = r->import_hi - r->import_lo, lo = off, hi = off + size < lim ? off + size : lim;
     if (lo >= hi) return;
+    plat_mutex_lock_shared(&mm_lock);
+    if (cur && r->mm_sub == cur->id) {
+        const MJob *hit = &jobs[r->mm_hit];
+        if (hit->lo <= lo && hit->hi >= hi && !hit->early) {
+            __atomic_fetch_add(&s_notes, 1, __ATOMIC_RELAXED);
+            plat_mutex_unlock_shared(&mm_lock);
+            return;
+        }
+        if (sorted_now) {
+            int a = 0, b = nsrt;
+            while (a < b) {
+                int m = (a + b) / 2;
+                const MJob *x = &jobs[srt[m]];
+                if (x->r < r || (x->r == r && x->hi <= lo)) a = m + 1;
+                else b = m;
+            }
+            uint64_t at = lo;
+            int early = 0;
+            for (int k = a; k < nsrt && jobs[srt[k]].r == r && jobs[srt[k]].lo <= at && at < hi; k++) {
+                const MJob *x = &jobs[srt[k]];
+                if (x->early) { early = 1; break; }
+                if (x->hi > at) at = x->hi;
+            }
+            if (!early && at >= hi) {
+                __atomic_fetch_add(&s_notes, 1, __ATOMIC_RELAXED);
+                plat_mutex_unlock_shared(&mm_lock);
+                return;
+            }
+        }
+    }
+    plat_mutex_unlock_shared(&mm_lock);
     plat_mutex_lock(&mm_lock);
-    s_notes++;
+    __atomic_fetch_add(&s_notes, 1, __ATOMIC_RELAXED);
     if (!cur) {
         if (!(cur = calloc(1, sizeof *cur))) rt_fatal("vk: out of memory (mirror merge)");
         cur->id = sub_id = sub_id + 1 ? sub_id + 1 : 1;

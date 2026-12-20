@@ -5,7 +5,9 @@ the camera on a wheel or controller button), built from the real source with its
   input.c takes out of the game's buttons (INPUT_HOST_BITS) and does itself;
 - binding the camera from the menu (input_map_set_pad) is not undone when every game button is back at its default:
   the "back to the layout's defaults" reset copied the default pad tables over the host's row;
-- the stick directions still take no gamepad button.
+- the stick directions still take no gamepad button;
+- the shake action (discussion #1203) takes a key and a gamepad button, and both report its bit (INPUT_SHAKE_BIT): the
+  keys' table passed only the game's buttons.
 
 Usage: uv run pytest tests/runtime/input/test_input_map.py
 """
@@ -53,6 +55,15 @@ int main(void) {
     input_map_reset();
     assert(input_map_bind("LSTICK_UP", "pad:north") == 0);
     assert(input_pad_bindable(B_FPCAM) && input_pad_bindable(B_MUTE) && !input_pad_bindable(B_SL_UP));
+    // the shake action (#1203) takes a key and a pad button, and both report its bit, which input.c takes out
+    assert(input_map_bind("SHAKE", "key:g, pad:rstick"));
+    uint8_t keys[KEY_COUNT] = {0};
+    keys[KEY_G] = 1;
+    assert(input_map_buttons(keys) == INPUT_SHAKE_BIT);
+    uint8_t pads[PAD_COUNT] = {0};
+    pads[PAD_RSTICK] = 1;
+    assert(input_map_pad_buttons(pads, PAD_LAYOUT_XBOX) & INPUT_SHAKE_BIT);
+    assert(!(INPUT_SHAKE_BIT & INPUT_HOST_BITS) && input_pad_bindable(B_SHAKE));
     puts("ok");
     return 0;
 }

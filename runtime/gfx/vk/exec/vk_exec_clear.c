@@ -24,8 +24,12 @@
 // image directly instead of opening a pass for it.
 static int whole_target(const VkExec *ex, const VkExecTarget *t) {
     // vkCmdClear*Image addresses a 3D level whole, not one depth plane: slices of a 3D target clear in a pass; it
-    // cannot clear a compressed image: views of BC blocks clear in a pass too
-    if (ex->in_pass || t->is3d || t->blocks || t->width != ex->pass_w || t->height != ex->pass_h) return 0;
+    // cannot clear a compressed image: views of BC blocks clear in a pass too; it ignores a view's sRGB / UNORM twin
+    // format, so a twin-format view clears through its attachment view in a pass.
+    if (ex->in_pass || t->is3d || t->blocks ||
+        (t->img && t->format != VK_FORMAT_UNDEFINED && t->format == vk_srgb_twin(t->img->format)) ||
+        t->width != ex->pass_w || t->height != ex->pass_h)
+        return 0;
     if (!ex->has_scissor) return 1;
     const p_scissor *s = &ex->scissor;
     return s->x <= 0 && s->y <= 0 && (int64_t)s->x + s->w >= t->width && (int64_t)s->y + s->h >= t->height;

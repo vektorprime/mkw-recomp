@@ -22,7 +22,8 @@ Rules (the bot never comments where a maintainer already did):
   frame time up to 20 ms, no complaint in its notes) with a log: `perf-data`, thanked and closed as completed
 - an issue whose last word is a maintainer's answer 14 days old: `no-reply`, closed as not planned; its author's reply
   reopens it (20/11/2026: 132 of 224 open issues were answered, 39 never heard back)
-- a maintainer's reply with "Fixed in vX": closed if vX is out, else `fixed-next-release`; with "same as #N": duplicate
+- a maintainer's reply with "Fixed in vX": closed if vX is out, else `fixed-next-release`; with "same as #N": duplicate;
+  with "is not part of this project" (online play, a mod's own fault): closed as not planned
 - a closed issue is reopened when its author, or anyone attaching a log, says it still happens
 - a published release closes the `fixed-next-release` issues with a link to it
 - a log from a run with mods on: a note asking for the same run without them (mods are their authors'); label `mods`
@@ -112,6 +113,10 @@ TEXT = {
     "modified": "Note: this log is from a build with local changes (`MKW Recomp {ver}`). Please check whether it "
     "happens with a [release package]({repo_url}/releases/latest) or a clean build of `main`: a change outside the "
     "repository can cause it, and we cannot see it.",
+    "malware": "A comment by @{login} here asked to paste a command that downloads and runs a program from another "
+    "site. It is not from this project and it was removed: please do not run it. If you already ran it, treat this "
+    "PC as compromised: disconnect it, scan it with your antivirus and change the passwords used on it. Fixes from "
+    "this project come as releases and as settings in `mkw.ini`, never as a command to paste.",
     "mods": "Note: this run had mods on ({mods}). Mods are made by other people and can cause crashes and glitches "
     "the game does not have: please try again with them off (Mods page, Installed) and attach that `logs/mkw.log`. "
     "If it only happens with a mod, please report it to the mod's author.",
@@ -164,6 +169,9 @@ class GitHub:
 
     def comment(self, n: int, kind: str, text: str) -> None:
         self.run("issue", "comment", str(n), "--body", f"{text}\n\n{MARK.format(kind)}")
+
+    def delete_comment(self, cid: int) -> None:
+        self.run("api", "-X", "DELETE", f"repos/{self.repo}/issues/comments/{cid}")
 
     def close(self, n: int, reason: str, text: str | None = None, dup_of: int | None = None) -> None:
         args = ["issue", "close", str(n)]
@@ -250,6 +258,8 @@ class Moderator:
         if sig and MARK.format("dup") not in said:
             # #483 (16/11/2026): "fixed in v0.1.13, please update" while v0.1.12 was the newest release
             key = ("dup_old" if sig.fixed in self.releases else "dup_next") if sig.fixed else "dup"
+            if sig.old_code and not (ver.startswith("v") and classify.vkey(ver) < classify.vkey(sig.fixed)):
+                ver = f"an older release (your log is from before {sig.fixed})"  # the form's release is wrong
             text = TEXT[key].format(issue=sig.issue, what=sig.what, fixed=sig.fixed, ver=ver, repo_url=self.repo_url)
             if sig.wiki:
                 text += TEXT["wiki"].format(repo_url=self.repo_url, wiki=sig.wiki)
@@ -277,6 +287,12 @@ class Moderator:
         """A maintainer's reply that settles the issue, or its author answering the bot. True if it closed it."""
         n = issue["number"]
         have = {lb["name"] for lb in issue["labels"]}
+        if c["author_association"] not in MAINTAINERS and (cmd := classify.remote_exec(c["body"])):
+            print(f"#{n}: {c['user']['login']}'s comment runs code from elsewhere ({cmd[:60]}), deleted")
+            self.gh.delete_comment(c["id"])
+            if MARK.format("malware") not in "".join(x["body"] for x in self.comments(n)):
+                self.gh.comment(n, "malware", TEXT["malware"].format(login=c["user"]["login"]))
+            return False
         if issue["state"] != "open":
             # #38 (11/11/2026): closed by a "fixed in v0.1.7" reply, then "same error in v0.1.7" with a new log
             mine = c["user"]["login"] == issue["user"]["login"]
@@ -305,6 +321,9 @@ class Moderator:
             kind, arg = decision
             if kind == "duplicate":
                 self.gh.close(n, "duplicate", dup_of=int(arg))
+                return True
+            if kind == "not planned":
+                self.gh.close(n, "not planned")
                 return True
             if arg in self.releases:
                 self.gh.close(n, "completed")
@@ -405,10 +424,16 @@ class Moderator:
         Not what is waiting for a release (`fixed-next-release`), a feature request, an issue a known error points to
         (it tracks that error) or an answer the bot gave. Its author's reply reopens it (on_comment)."""
         n = issue["number"]
-        if have & (NOT_RETRIED | BOT_CLOSED) or n in {s.issue for s in self.sigs}:
-            return False
         said = [c for c in comments if not any(MARK.format(k) in c["body"] for k in BOT_KINDS)]
         if not said or said[-1]["author_association"] not in MAINTAINERS or issue["author_association"] in MAINTAINERS:
+            return False
+        waiting = have & (NOT_RETRIED | BOT_CLOSED)
+        # #382 #392 #510 (14/12/2026): its author answered `needs-logs` with a link the bot does not read as a log and
+        # we replied after; the label kept it out of this close for a month. Our later answer is what it waits for now.
+        logs_at = self.labeled_at(n, "needs-logs") if waiting == {"needs-logs"} else None
+        if logs_at and logs_at < datetime.fromisoformat(said[-1]["created_at"]):
+            waiting.discard("needs-logs")
+        if waiting or n in {s.issue for s in self.sigs}:
             return False
         if classify.reply_decision(said[-1]["body"]):
             return False

@@ -50,3 +50,44 @@ def test_flat_copy_fragment_outputs_are_raw():
 def test_fragment_with_smooth_input_or_texture_is_not():
     assert int_hints.hints(FS_RAW.replace(" flat in", " in"), "ps", {}) == {}
     assert int_hints.hints(FS_RAW, "ps", {"textures": [{"binding": 0}]}) == {}
+
+
+VS_MIXED_SAME_LINE = """layout(location = 1) in vec4 in_attr1;
+void main() {
+        r3 = floatBitsToUint(in_attr1[0]);
+        { vec4 tv = texelFetch(t2_1, ivec2(int(r3), 0), 0); r4 = floatBitsToUint(uintBitsToFloat(r3) + tv[0]); }
+}"""
+
+VS_COND_OVERWRITE = """layout(location = 4) in vec4 in_attr4;
+void main() {
+        r5 = floatBitsToUint(in_attr4[0]);
+        { vec4 tv = texelFetch(t2_1, ivec2(int(r5), 0), 0); r6 = floatBitsToUint(tv[0]); }
+        if (p0) {
+                r5 = floatBitsToUint(1.0);
+        }
+        out_pos = vec4(uintBitsToFloat(r5), 0.0, 0.0, 1.0);
+}"""
+
+
+def test_mixed_same_line_and_conditional_overwrite_are_not_integer():
+    assert int_hints.hints(VS_MIXED_SAME_LINE, "vs", {}) == {}
+    assert int_hints.hints(VS_COND_OVERWRITE, "vs", {}) == {}
+    inline = VS_COND_OVERWRITE.replace("if (p0) {\n                r5 = floatBitsToUint(1.0);\n        }", "if (p0) { r5 = floatBitsToUint(1.0); }")
+    assert int_hints.hints(inline, "vs", {}) == {}
+
+
+def test_scoped_overwrite_does_not_attribute_new_value_to_input():
+    src = """layout(location = 0) in vec4 in_attr0;
+    r0 = floatBitsToUint(in_attr0[0]);
+    { r0 = 7u; }
+    { vec4 tv = texelFetch(t, ivec2(int(r0), 0), 0); }
+    """
+    assert int_hints.hints(src, "vs", {}) == {}
+
+
+def test_overwrite_before_integer_use_and_mixed_call_are_conservative():
+    load = "r0 = floatBitsToUint(in_attr0[0]);\n"
+    assert int_hints.int_inputs(load + "r0 = 7u; { texelFetch(t, int(r0)); }") == 0
+    assert int_hints.int_inputs(load + "texelFetch(t, int(uintBitsToFloat(r0)), int(r0));") == 0
+    assert int_hints.int_inputs(load + "texelFetch(t, int(r0)); r0 = 7u;") == 1
+    assert int_hints.int_inputs(load + "texelFetch(t, int(r0)); r0 = floatBitsToUint(uintBitsToFloat(r0) + 1.0);") == 0

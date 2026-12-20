@@ -1,5 +1,6 @@
 // pages::tools: the start screen's Tools page (ui/launcher/launcher.cpp page_tools) and the last run's notice, with
-// the same calls: tool_start (saves.py in a child process), plat_open_folder, plat_desktop_shortcut, sysinfo_text and
+// the same calls: tool_start (saves.py in a child process), save_import_pick / save_import_poll (saves.py import),
+// plat_open_folder, plat_desktop_shortcut, sysinfo_text and
 // plat_clipboard_set for a bug report, lastrun_state / lastrun_dismiss. This file gathers the snapshot tools_view.cpp
 // draws and carries out what it answers with.
 #include <stdio.h>
@@ -8,6 +9,7 @@
 #include <string>
 
 #include "pages_env.h"
+#include "shell.h"
 #include "tools_view.h"
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_setup.h"
@@ -63,6 +65,9 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     v.version = rt_port_version;
     v.last = lastrun_state();
     v.setup_tools = g_tools;
+    char note[1400];
+    save_import_note(v.job, v.player_name.c_str(), note, sizeof note, &v.import_bad);
+    v.import_note = note;
 
     const ToolsOut out = tools_view(ui, v, r);
 
@@ -73,6 +78,8 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         const char *args[] = {"backup", "--profile", player, "--dest", backups, "--name", name.c_str(), nullptr};
         tool_start(exe.c_str(), JOB_BACKUP, "prepare/saves.py", args);
     }
+    if (out.import_save && v.player_dir) save_import_pick(shell_window(), menu_text(UI_TOOLS_IMPORT));
+    save_import_poll(exe.c_str(), player, backups, v.player_name.c_str());
     if (out.open_saves && v.player_dir) plat_open_folder(player);
     if (out.open_backups) {
         plat_file_mkdir_p(backups);

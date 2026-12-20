@@ -43,6 +43,9 @@ GPU_PATTERNS = {
 # #37 fixes part of another issue, and ", the same as #43" next to a request for a log only groups it.
 FIXED_IN = re.compile(r"(?:^|[.!:]\s+)Fixed in \[?v(\d+\.\d+\.\d+)|\bsame as #\d+, fixed in \[?v(\d+\.\d+\.\d+)", re.I)
 SAME_AS = re.compile(r"\b(?:is|are) the same as #(\d+)", re.I)
+# what the project does not take (online play, a mod's own fault, another game): closed as not planned (10/12/2026:
+# #1206, MKWMP's online session, closed by hand after the reply said so)
+NOT_OURS = re.compile(r"\b(?:is|are) not part of this project\b", re.I)
 
 
 def vkey(tag: str) -> tuple[int, ...]:
@@ -109,9 +112,16 @@ def asks_for_game(title: str, body: str) -> bool:
     return bool(PIRACY.search(f"{title}\n{FENCE.sub('', body or '')}"))
 
 
+# A line of our runtime's log, as a player pastes it outside a fence ("[host] vk: ...", "FATAL: ...")
+LOG_LINE = re.compile(r"^(?:\[host\] |FATAL: )", re.M)
+
+
 def has_log(body: str) -> bool:
-    """A log file attached, or pasted as a fence of at least five lines (RecompLauncher pastes its tail)."""
+    """A log file attached, or pasted: as a fence of at least five lines (RecompLauncher pastes its tail), or as five
+    of the log's own lines without one (#1045: 250 lines pasted into the form's Log field, closed as "no log")."""
     if FILE_ATTACHMENT.search(body or ""):
+        return True
+    if len(LOG_LINE.findall(body or "")) >= 5:
         return True
     return any(block.count("\n") >= 6 for block in FENCE.findall(body or ""))
 
@@ -160,6 +170,9 @@ class Signature:
     fixed: str | None = None
     wiki: str = ""  # anchor of its section in the wiki's Troubleshooting page
     title: str = ""  # what the report's title starts with: a slow split screen is #600 only in a performance report
+    # The strings are source the fix removed (a traceback's line), so a match proves a release before the fix whatever
+    # the form says (#1219, 11/12/2026: "v0.1.25" picked, the log from a 0.1.4 package with #29's spec.py line)
+    old_code: bool = False
 
 
 def load_signatures(path: Path = SIGNATURES) -> list[Signature]:
@@ -177,6 +190,7 @@ def parse_signatures(text: str) -> list[Signature]:
             r.get("fixed"),
             r.get("wiki", ""),
             r.get("title", "").lower(),
+            r.get("old_code", False),
         )
         for r in rows
     ]
@@ -184,14 +198,15 @@ def parse_signatures(text: str) -> list[Signature]:
 
 def known_error(number: int, text: str, ver: str | None, sigs: list[Signature]) -> Signature | None:
     """The first signature whose strings are all in the text. A fixed one needs the report's release to be older than
-    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person.
+    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person,
+    unless the signature is `old_code` (only a release before the fix can print it).
     The text begins with the report's title (moderate.py, moderate_discussions.py): a signature with `title` needs it
     there, so a log alone never matches it."""
     low = text.lower()
     for s in sigs:
         if s.issue == number or not all(part in low for part in s.all) or not low.lstrip().startswith(s.title):
             continue
-        if s.fixed and (ver is None or not ver.startswith("v") or vkey(ver) >= vkey(s.fixed)):
+        if s.fixed and not s.old_code and (ver is None or not ver.startswith("v") or vkey(ver) >= vkey(s.fixed)):
             continue
         return s
     return None
@@ -250,18 +265,40 @@ def mods_enabled(log: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+# A command that downloads and runs code from elsewhere: PowerShell's iex over irm/iwr/DownloadString, an encoded
+# command, mshta of a URL, or curl/wget piped into a shell (#1169 09/12 and #1222 11/12/2026: another account's
+# "fix" pasted under a report, `iex (irm ...)` from a throwaway domain)
+REMOTE_EXEC = re.compile(
+    r"\b(?:iex|invoke-expression)\b[^\n]{0,200}\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|webclient)\b"
+    r"|\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b[^\n]{0,200}\|\s*(?:iex|invoke-expression)\b"
+    r"|-e(?:nc|ncodedcommand)\s+[a-z0-9+/=]{40,}"
+    r"|\bmshta(?:\.exe)?\s+[\"']?https?:"
+    r"|\b(?:curl|wget)\b[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b",
+    re.I,
+)
+
+
+def remote_exec(body: str) -> str | None:
+    """The command in a comment that would fetch and run code from elsewhere, or None."""
+    m = REMOTE_EXEC.search(body)
+    return m.group(0) if m else None
+
+
 def still_happens(body: str, by_author: bool) -> bool:
     """A comment on a closed issue saying the fix did not work: from its author, or from anyone with a new log."""
     return bool(STILL.search(body or "")) and (by_author or has_log(body))
 
 
 def reply_decision(body: str) -> tuple[str, str | int] | None:
-    """What a maintainer's reply decides: ("fixed", "v0.1.7") or ("duplicate", 36). "Same signature as #22" is not a
-    duplicate: it groups a crash with others while asking for more."""
+    """What a maintainer's reply decides: ("fixed", "v0.1.7"), ("duplicate", 36) or ("not planned", "") for "… is not
+    part of this project". "Same signature as #22" is not a duplicate: it groups a crash with others while asking for
+    more."""
     m = FIXED_IN.search(body)
     if m:
         return "fixed", f"v{m.group(1) or m.group(2)}"
     m = SAME_AS.search(body)
     if m:
         return "duplicate", int(m.group(1))
+    if NOT_OURS.search(body):
+        return "not planned", ""
     return None

@@ -1,0 +1,37 @@
+site	verdict	const_site	kind	value	note
+main+0x1d1dee8	OUT	-	-	-	+0x38 is an array element count (capacity at +0x3c, ldp/cmp w9,w10 before the add): vector push, f_7001d1d470.c:88-100 (reset :100), not time
+main+0x1d1df70	OUT	-	-	-	same +0x38 array count push as 1d1dee8 (cmp with capacity +0x3c at 1d1df5c), f_7001d1d470.c:88
+main+0x1d2ca54	TICK	-	-	-	+0x44 steps waiting in state 5, >=1201 (cmp #0x4b1, 20 s) resets and calls f_70029b2a30, f_7001d2c870.c:189-196; same function compares, reset 0 at 1d2ca6c
+main+0x1d4b7c4	OUT	-	-	-	+0x38 (param_1[7]) is a one-shot flag: +1 in state 2 (f_7001d4b740.c:120) and only tested >=1 in state 5 (:159); the 5 is the state compare
+main+0x1d508d4	TICK	-	-	-	+0x2c idle counter, +1 per call while no UI flag (0x128 bits), fires at >=301 (5 s) via f_7000ccf400; reset to 0 in else branch, f_7001d50890.c:22-26,38
+main+0x1da6d20	OUT	-	-	-	not an add: `sub x0,x29,#1` is an address of a dummy byte in a std::variant assign helper (f_7001da6cd0.c, index field +0x68); no counter
+main+0x1da9d10	TICK	-	-	-	+0x38 throttle: runs the nearby-object scan every 3rd step while flag byte==1 (old>=2 then reset 0), f_7001da9cc0.c:28-30; 20 Hz cadence at 60
+main+0x1daa1c8	TICK	-	-	-	+0x38 throttle: scan every 6th step while flag==1 (old>=5 then reset 0), f_7001daa180.c:24-27; 10 Hz cadence at 60
+main+0x1daa39c	TICK	-	-	-	+0x38 wait counter between scan passes: >=7 and cursor +0x3c>=26 then both reset (str xzr, 1daa3b8), f_7001daa340.c:29-34; +0x3c cursor stays per call (OUT)
+main+0x1daa8a8	TICK	-	-	-	+0x38 throttle: scan every 4th step while flag bit0 (old>=3 then reset 0, 1daa8bc), same pattern as 1daa1c8 in f_7001daa850
+main+0x20d0b6c	TICK	-	-	-	+0x20c step age of the effect, compared with a param-table duration (f_7001fa5320/afb710 value) at f_70020d0a10.c:80-98 (7 is the state compare +0x60); fires virtual +800 at >=
+main+0x20d42c8	TICK	-	-	-	+0x20c same step age as 20d0b6c in f_70020d4180.c:48-61 (duration from param table, 7 = state +0x60); the +1 is before the compare
+main+0x20dd844	TICK	-	-	-	+0x838 steps since spawn/reset: acts at >=180 (0xb2<old), else keeps counting; reset 0 at 20dc494; f_70020dd840.c:12-16
+main+0x20ef4cc	TICK	-	-	-	+0x694 steps in current state: ==0 first-frame work (f_70020ef150.c:116) and >2 gate in state 2 (:186); +1 at :166. Literal 2 is a delay of 3 steps
+main+0x20f1c44	TICK	-	-	-	+0x20c step age compared with param-table duration iVar1 at f_70020f1a40.c:91-114 (>= then state change); 7 is the state compare +0x60
+main+0x214d33c	SCALE	main+0x214d33c	load	0.0166666675	not a smoothing: dt 1/60 (ldr s2,[x8,#0xe90]=0x2d26e90) in pos(+0x14) += v*dt, f_700214d2c0.c:23. STEP class missed: 214d2d8/2e4/328 are patched (logic-steps-190.tsv:615-617), this one is not
+main+0x2159e0c	LERP	main+0x2159e0c	fmov	0.125	fmov s6,#0.125 = k of +0x130/+0x134/+0x138 += (target(+0x118..)-x)*k, f_7002159890.c:539-547; s6 used only for these 3 lerps (disasm 2159e38-40)
+main+0x2159ef0	LERP	main+0x2159ef0	fmov	0.125	fmov s6,#0.125 = k of +0x124/+0x128/+0x12c lerps (f_7002159890.c:585-594); s6 only used for these 3 (2159efc-24); separate from 2159e0c's fmov
+main+0x215e3ac	OUT	-	-	-	+0x1fd8 incremented but never read: only ldr w,[x,#0x1fd8] in main (scan of image) is this site at 215e3a4; reset str at 215edf8; the 5 is the state compare +0x25c, f_700215e370.c:62-64
+main+0x2161f54	TICK	-	-	-	+0x260 state frame counter (anim frame, blend 10: f_700215d540); cmp #0xb just before ->state 5 (2161f3c); same family as 2163ff8, f_7002161e90.c:328-350 (limit +0x270)
+main+0x2163f10	TICK	-	-	-	+0x260 state frame counter: cmp #0xb (2163ef8) then state 4, add after; f_7002163ea0.c:83-95; not a plain count, a timer compared in-function
+main+0x2163ff8	TICK	-	-	-	+0x260 frame counter (add at tail of f_7002163ea0.c:107); the literal 2 is not a compare of this field (cmp #2 at 2164004 is +0x288); compared by cmp #0xb at 2163ef8
+main+0x21644b4	TICK	-	-	-	+0x260 frame counter in state 2 of f_7002164360: >=0x47 (71) then state 2 (21644a0); s0=30.0 anim frame rate before (2164490)
+main+0x21644d4	TICK	-	-	-	+0x260 frame counter in state 4 of f_7002164360: old>=10 then sets flags (21644dc), +1 at 21644d4
+main+0x216f410	TICK	-	-	-	+0x160 step age in state 1..4, compared with +0xdc (a duration field) at 216f7b8 in f_700216f660 (cmp w8,w9 ge); f_700216f370.c:212; literal 2 is not its compare
+main+0x216ff9c	LERP	main+0x216ff9c	load	0.100000001	ldr s8,[x8,#0x60c]=0x2d2760c 0.1: k arg of f_70006de960 (216ffa0) and gain of +0x230 += clamp(d)*k (21701ac, f_700216f8c0.c:363); reg s8 shared by both. Clamp f_7001ed98e0 is per-step cap
+main+0x2174794	OUT	-	-	-	+0x498 is a cursor advanced mod +0x488 (sdiv/msub 2174798-79c) once per event when f_70025504a0 true, then event 7 sent: list index, f_7002174730.c:259-265
+main+0x2177b24	SCALE	main+0x2177b24	load	0.0166666675	dt 1/60 (ldr s2,[x8,#0xe90]) in speed(+0x140)*dt displacement, f_7002177a20.c:46; STEP class, logic-steps-190.tsv:638 UNSURE and no patch site. See EXTRA row for the real lerp
+main+0x2178a78	LERP	main+0x2178a78	load	0.300000012	ldr s6,[x8,#0x688]=0x2d27688 0.3: k of 3rd-order chain +0xb8..+0xd8 (x+=(t-x)*k, 2178a98-af8), f_7002178a20.c:44-60; only load of this word in function; sweep field 0xd8 is last link
+main+0x2178f04	OUT	-	-	-	already patched: 1/60 dt in pos(+0x100) += v*dt, f_7002178a20.c:314; patches-mkw-190.txt:372 and logic-steps-190.tsv:645 STEP; not a smoothing
+main+0x2178fb4	LERP	main+0x2178fb4	load	0.100000001	ldr s8,[x21,#0x60c]=0.1 (0x2d2760c): k of f_70004557b0 (2178fc8), +0x104 lerp (217903c, :344) and also ±0.1 clamp threshold (2179040 fadd s1,s0,s8), shared reg; other loads of word at 2178c54/ca8/ecc
+main+0x2179580	TICK	-	-	-	+0x178 steps counted while bit +0x4c cleared, reset 0 when set; returns 1 (done) at >=120 (old>0x76), f_7002179460.c:27-32, called per step from f_7002177a20.c:93
+main+0x2179a58	LERP	main+0x2179a58	load	0.0500000007	ldr s6,[x8,#0x230]=0x2d27230 0.05: k of +0x124/+0x128/+0x12c (2179a64-a88), f_7002179980.c:46-52; s6 used only for these three
+main+0x2195f50	TICK	-	-	-	+0x90 steps counted while the +0x18 object has +0x5b8 set or flag, state 2 waits >19 (0x13<old) at f_7002195f30.c:80,343; same function compares
+main+0x216f454	TICK	-	-	-	EXTRA: +0x170 countdown `subs w9,w9,#1` (flags used: b.lt skip when 0=off, b.eq fires f_7002170540), f_700216f370.c:228-230. Trap: plain sub by frames60=0 on an off counter (0) fires every image
+main+0x2177b10	LERP	main+0x2177b10	load	0.100000001	EXTRA: real k of f_7002177a20: speed(+0x140) += (30-x)*0.1 (ldr s0,[x8,#0x60c], .c:44); same s0 reused at 2177c00 for +0x15c += clamp(3-x,±0.05)*0.1 (shared reg, also a ±0.05 per-step cap)

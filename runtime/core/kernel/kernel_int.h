@@ -12,6 +12,7 @@
 #include "platform/plat_jmp.h"
 #include "platform/platform.h"
 
+#undef R_OK   // io.h / unistd.h defines R_OK as 4; kernel files use it for Horizon ResultSuccess
 #define R_OK 0u
 #define R_TIMEOUT KERN_R_TIMEOUT
 #define R_CANCELLED KERN_R_CANCELLED
@@ -52,6 +53,7 @@ struct RtThread {
     int host_depth;            // second member: host calls and SVCs in progress, while kern_host_track (host.h)
     uint32_t handle;
     uint64_t id;
+    uint64_t svcs;             // SVCs made by this thread (summed in rt_stats; avoids global atomic RMW)
     Cpu *cpu;                  // the thread's own context
     Cpu *cur;                  // the context running now: cpu, or the current fiber's
     uint64_t entry, arg, stack_top;
@@ -108,11 +110,13 @@ struct RtThread {
 extern PlatMutex G;   // the kernel lock
 typedef struct { int type; void *obj; } HandleSlot;
 extern HandleSlot g_h[MAX_H];
+extern int g_h_hint;
 extern _Thread_local RtThread *tcur;
 _Static_assert(offsetof(RtThread, preempt) == 0, "host.h kern_preempt_pending reads the first int");
 _Static_assert(offsetof(RtThread, host_depth) == sizeof(int), "host.h kern_host_depth reads the second int");
 extern RtThread *g_all, *g_wait, *g_main;
-extern uint64_t g_next_id, g_wseq, g_created;
+extern int g_wait_locks;   // W_LOCK waiters currently on g_wait (holding G); 0 lets eff_prio skip the scan
+extern uint64_t g_next_id, g_wseq, g_created, g_svcs_exited;
 extern uint64_t g_main_stack;
 
 static inline void lock(void) { plat_mutex_lock(&G); }
@@ -147,7 +151,7 @@ RtThread *pick_in(RtThread *list, int kind, uint64_t a);   // kernel.c
 void wake_in(RtThread **list, RtThread *t, uint32_t res);   // kernel.c
 typedef struct { PlatMutex *m; RtThread **list; } AddrQueue;   // the lock and wait list of one address
 AddrQueue addr_queue(uint64_t addr);   // kernel.c
-uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns);   // kernel.c, holding q.m
+uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns);   // kernel.c, enters holding q.m, returns unlocked
 void wake(RtThread *t, uint32_t res);   // kernel.c
 void wake_sync_waiters(void);   // kernel.c
 uint32_t block_inner(RtThread *t, int kind, int64_t ns);   // kernel.c

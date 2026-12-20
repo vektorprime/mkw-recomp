@@ -116,6 +116,8 @@ int plat_append_write(PlatAppend *f, const void *data, size_t n) {
 
 void plat_append_close(PlatAppend *f) { CloseHandle((HANDLE)f); }
 
+int plat_append_sync(PlatAppend *f) { return FlushFileBuffers((HANDLE)f) != 0; }
+
 int plat_file_replace(const char *from, const char *to) {
     wchar_t a[WPATH], b[WPATH];
     if (!widen(from, a, WPATH) || !widen(to, b, WPATH)) return 0;

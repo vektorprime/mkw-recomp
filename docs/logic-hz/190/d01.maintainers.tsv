@@ -1,0 +1,82 @@
+site	verdict	const_site	kind	value	note
+main+0x6588	OUT	-	-	-	byte at obj+0x16 minus 1 = layer/segment count passed to f_7002635d30 (f_7000000100.c:1291,5851); not time
+main+0x28cc0	OUT	-	-	-	same byte+0x16 count-1 pattern as f_100 (render sub-count), f_70000028a20 prologue; not time
+main+0x3eda8	OUT	-	-	-	loop index x9 (+1, cmp x19, b.ne to loop head 0x3ed5c); not a field
+main+0x4ae60	OUT	-	-	-	f_7000004aae0: intrusive-list node count (+0x148) after unlink, f_704aae0 asm 4ae60; not time
+main+0x4afbc	OUT	-	-	-	f_7000004aae0: intrusive-list node count (+0x148) after unlink, f_704aae0 asm 4afbc; not time
+main+0x4b040	OUT	-	-	-	f_7000004aae0: intrusive-list node count (+0x148) after unlink, f_704aae0 asm 4b040; not time
+main+0x4b134	OUT	-	-	-	ring buffer count +0x1f8 vs capacity +0x1f0, head +0x1f4 (push of w[0x18]); asm 0x4b120-0x4b154
+main+0x4e1e4	OUT	-	-	-	intrusive list count +0x158 after unlink + node returned to free list (+0x160); asm shows stp xzr,xzr then sub #1
+main+0x4e26c	OUT	-	-	-	intrusive list count +0x158 after unlink + node returned to free list (+0x160); asm shows stp xzr,xzr then sub #1
+main+0x54054	OUT	-	-	-	intrusive list count +0xa8 after unlink (stp xzr,xzr [list node]); not time
+main+0x540ac	OUT	-	-	-	intrusive list count +0xa8 after unlink (stp xzr,xzr [list node]); not time
+main+0x56c18	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x56f04	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x57174	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5894c	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x58c0c	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5a878	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5a9d8	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5bb94	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5dc18	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x5dfe4	OUT	-	-	-	f_7000054c60: intrusive list count (+0x90/+0xa8/+0x38) around list link/unlink (stp/cbz pattern); not time
+main+0x6062c	OUT	-	-	-	f_700005fd30: intrusive list count (+0xa8/+0x90) around link/unlink; not time
+main+0x607b4	OUT	-	-	-	f_700005fd30: intrusive list count (+0xa8/+0x90) around link/unlink; not time
+main+0x60828	OUT	-	-	-	f_700005fd30: intrusive list count (+0xa8/+0x90) around link/unlink; not time
+main+0x60a8c	OUT	-	-	-	f_700005fd30: intrusive list count (+0xa8/+0x90) around link/unlink; not time
+main+0x69fa8	OUT	-	-	-	loop index x25 over 0x11 entries (cmp #0x11, f_7000069e60.c:106-141); not time
+main+0x7cfa0	OUT	-	-	-	capacity-1 mask of a ring (&idx), f_700007cf70.c:23; not a counter
+main+0x7cfe8	OUT	-	-	-	array fill count (+0x58/+0x80) bounded by capacity (+0x5c/+0x84), f_700007cf70.c:30-33,60-63; queue drain, not time
+main+0x7d088	OUT	-	-	-	array fill count (+0x58/+0x80) bounded by capacity (+0x5c/+0x84), f_700007cf70.c:30-33,60-63; queue drain, not time
+main+0x7e0fc	OUT	-	-	-	sub-sample counter +0x2d4 (< +0x2d8) in an audio spatial emitter update (f_7000007ded0.c:166-170, caller f_7000007d0c0 uses acosf, emitter time/duration); sample count, not step timer. Doubtful.
+main+0x7eb68	OUT	-	-	-	array push count +0x30 vs cap +0x34 (nn::os light-event waiter list), asm ctx cmp/ge; not time
+main+0x7ec08	OUT	-	-	-	array push count +0x30 vs cap +0x34 (nn::os light-event waiter list), asm ctx cmp/ge; not time
+main+0x7fe10	OUT	-	-	-	array push count +0x30 vs cap +0x34 (nn::os light-event waiter list), asm ctx cmp/ge; not time
+main+0x7feb0	OUT	-	-	-	array push count +0x30 vs cap +0x34 (nn::os light-event waiter list), asm ctx cmp/ge; not time
+main+0x8295c	OUT	-	-	-	ring queue count +0x28 vs cap +0x20, head +0x24 (csel wrap), asm 0x82948-0x82974; not time
+main+0x90108	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x901dc	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x9048c	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x90558	OUT	-	-	-	worker-thread idle-loop counter +0xc0 (beside strb [0x622]=0, SleepThread after ConvertToTimeSpan, asm 0x909e0-0x90a20); thread statistic, not logic time
+main+0x907fc	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x9084c	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x908bc	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x9093c	OUT	-	-	-	worker-thread idle-loop counter +0xc0 (beside strb [0x622]=0, SleepThread after ConvertToTimeSpan, asm 0x909e0-0x90a20); thread statistic, not logic time
+main+0x909f4	OUT	-	-	-	worker-thread idle-loop counter +0xc0 (beside strb [0x622]=0, SleepThread after ConvertToTimeSpan, asm 0x909e0-0x90a20); thread statistic, not logic time
+main+0x90b7c	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x90bc8	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x90d88	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x90dd4	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x90e1c	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x91140	OUT	-	-	-	f_700008f680: job scheduler list/queue count (+0xa8/+0x10/+0x31ac/+0x31d0/+0x31e4) at link/unlink or array push; not time
+main+0x92f0c	OUT	-	-	-	array push count +0xb0 vs cap +0xb4 after node init (asm 0x92ef0-0x92f10); not time
+main+0x97d2c	OUT	-	-	-	visit counter +0x38 incremented per node in recursive tree walk before f_7000098710 (f_7000097c10.c:48-52); not time
+main+0xa1fe4	OUT	-	-	-	array push count +0xd8 vs cap +0xdc under mutex (asm 0xa1fb8-0xa1fe8); not time
+main+0xa4e74	OUT	-	-	-	array erase count +0x50 after memmove (asm 0xa4e6c-0xa4e78); not time
+main+0xa4fec	TICK	-	-	-	f_70000a3c00.c:696-720(state5)/743: obj+0x48 is a step countdown: state5 -1 per step while f_c131c0 polls; state6 -1 until 0 -> state 7 (asm 0xa46bc). test: order (<1 / b.gt); repeats: no (state changes). Init of +0x48 not located.
+main+0xa79f0	TICK	-	-	-	f_70000a7700.c:206-222: obj+0x8 counts calls since init; <4 selects warm-up path (f_70000a7a18 sets slot timers), else full path; reset to 5 at :93,132. test: order; repeats: yes (warm-up path idempotent). Doubtful: only 4 steps.
+main+0xa81c8	OUT	-	-	-	f_70000a7700: count of nodes in time-sorted lists (+0x58/+0x90, float key at node+0x18) at insert/remove; list length not time
+main+0xa8290	OUT	-	-	-	f_70000a7700: count of nodes in time-sorted lists (+0x58/+0x90, float key at node+0x18) at insert/remove; list length not time
+main+0xa8498	OUT	-	-	-	f_70000a7700: count of nodes in time-sorted lists (+0x58/+0x90, float key at node+0x18) at insert/remove; list length not time
+main+0xa8cac	OUT	-	-	-	f_70000a7700: count of nodes in time-sorted lists (+0x58/+0x90, float key at node+0x18) at insert/remove; list length not time
+main+0xb1a0c	OUT	-	-	-	ring head index +0x11c vs capacity +0x118, count +0x120 (csinc wrap), asm 0xb19fc-0xb1a18; not time
+main+0xb38a4	TICK	-	-	-	f_70000b3640.c:188: [obj+0x850]+0x40 +1 per update, read by f_70000ba0d0 asm 0xba1d4 cmp #0xef b.gt (acts while <=239 steps); fields.py --via 0x850 --field 0x40 finds no other reader. test: order; repeats: n/a. Reset not found; doubtful
+main+0xb47fc	OUT	-	-	-	priority heap (id,float) push: count +0x60 vs cap +0x58, head +0x5c; heap sift in f_70000b3640.c:575-700; not time
+main+0xb4858	OUT	-	-	-	priority heap (id,float) push: count +0x60 vs cap +0x58, head +0x5c; heap sift in f_70000b3640.c:575-700; not time
+main+0xb8744	OUT	-	-	-	update counter +0x6c at entry of f_70000b8740 (.c:33), never read by it or passed on; fields.py --off 0x6c finds no reader in 0xb5-0xbb neighbours (only writes)
+main+0xb9b60	OUT	-	-	-	global call counter iRam70037e2078, ror/mul test = every 10th call (f_70000b9b10.c:30-33) samples a running max (+0x3ad98) for a stat; changes sample density only
+main+0xbb210	OUT	-	-	-	f_70000bb0c0: obj+8 cursor/ref count incremented after a vcall fn-pointer compare (asm bb210); iterator position, not time
+main+0xbb2b4	OUT	-	-	-	f_70000bb0c0: obj+8 cursor/ref count incremented after a vcall fn-pointer compare (asm bb2b4); iterator position, not time
+main+0xbb434	OUT	-	-	-	f_70000bb0c0: obj+8 cursor/ref count incremented after a vcall fn-pointer compare (asm bb434); iterator position, not time
+main+0xbb52c	OUT	-	-	-	f_70000bb0c0: obj+8 cursor/ref count incremented after a vcall fn-pointer compare (asm bb52c); iterator position, not time
+main+0xbb684	OUT	-	-	-	f_70000bb0c0: obj+8 cursor/ref count incremented after a vcall fn-pointer compare (asm bb684); iterator position, not time
+main+0xbbca8	TICK	-	-	-	f_70000bbc20.c:60-72: +0xb4 +1 per call, clamp to limit +0x3c; at >= limit resets 0, clears flag +0x74, state(+8)=0 (hold timer). test: order; repeats: no (resets). csinc form: stored min(n+1,limit); +frames60 safe.
+main+0xbd20c	OUT	-	-	-	call counter obj+0x10 (f_70000bd040.c:169) only used for modulo throttles (every 10th, every ~N) of hashed telemetry-like keys (:214,:830); sampling density only
+main+0xc0378	OUT	-	-	-	array push count +0x1b8 vs cap +0x1bc (candidate with squared distance); not time
+main+0xc19d4	OUT	-	-	-	pool free-list push count +0x38 vs cap +0x3c (asm 0xc19b8-0xc19d8); not time
+main+0xa4f50	TICK	-	-	-	EXTRA f_70000a3c00.c:510-519: obj+0x44 state timer (state2): >=8 polls f_4dd580, >=0x1c (28) -> state 4. test: order; repeats: no
+main+0xa4fbc	TICK	-	-	-	EXTRA f_70000a3c00.c:696-700: obj+0x44 state3 timer (asm 0xa46a4 w9==3 branch): >=0x14 (20) -> reset 0, state 9. test: order; repeats: no
+main+0xa50c4	TICK	-	-	-	EXTRA f_70000a3c00.c:743-750: obj+0x44 state9: n==0 runs entry action, >=2 -> state 10. test: order; repeats: yes for entry action if +0 (fine at N=120, frames60=1)
+main+0xa46bc	TICK	-	-	-	EXTRA f_70000a3c00 state6: subs w8,w8,#1 on +0x48, b.gt keeps waiting, else state 7 (f_70000a3c00.c:723-727). test: order; repeats: no
+main+0xa78ac	TICK	-	-	-	EXTRA f_70000a7700.c:172-176: per-slot countdown (+0x28 array, set to 0x3c=60 or 5 at :162-169) sub #1; <1 sets slot flag bit0. test: order; repeats: no
+main+0xa79dc	TICK	-	-	-	EXTRA f_70000a7700.c:186-193: other arm of the same per-slot countdown (obj+0x98 !=0). test: order; repeats: no

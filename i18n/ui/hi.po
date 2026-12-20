@@ -690,6 +690,18 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "चालू + Boost"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr ""
+"हर फ़्रेम को उतनी देर से शुरू करता है जितना GPU अनुमति दे, ताकि आपका दबाया बटन स्क्रीन पर जल्दी "
+"दिखे। केवल AMD Radeon GPU।"
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "AI अपस्केलिंग"
@@ -710,14 +722,25 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "%s डाउनलोड हो गया: रीस्टार्ट के बाद काम करेगा।"
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"AMD Linux के लिए FSR 4 जारी नहीं करता। उसकी लाइब्रेरी का Vulkan बिल्ड "
+"amd_fidelityfx_upscaler_vk.so नाम से गेम फ़ोल्डर में रखें, वह अगली शुरुआत से उपयोग होगा; तब तक "
+"उसकी जगह FSR 3.1 चलता है।"
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
-"रेस को कम रिज़ॉल्यूशन पर रेंडर करके कई फ़्रेम से दोबारा बनाता है: NVIDIA DLSS (RTX GPU) या AMD "
-"FSR 3.1 (कोई भी GPU)। गेम की अपनी स्केलिंग से ज़्यादा तेज़ और स्थिर किनारे; HUD तेज़ रहता है।"
+"रेस को कम रिज़ॉल्यूशन पर रेंडर करके कई फ़्रेम से दोबारा बनाता है: NVIDIA DLSS (RTX GPU), AMD FSR "
+"3.1 (कोई भी GPU) या AMD FSR 4 (वे Radeon GPU जिन्हें उसकी लाइब्रेरी सपोर्ट करती है)। गेम की अपनी "
+"स्केलिंग से ज़्यादा तेज़ और स्थिर किनारे; HUD तेज़ रहता है।"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -725,10 +748,10 @@ msgstr "अपस्केलिंग क्वालिटी"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"स्क्रीन के रिज़ॉल्यूशन का वह हिस्सा जिस पर रेस रेंडर होती है: Native (DLAA) 100 %, Quality 67 %, "
+"स्क्रीन के रिज़ॉल्यूशन का वह हिस्सा जिस पर रेस रेंडर होती है: Native 100 %, Quality 67 %, "
 "Balanced 58 %, Performance 50 %, Ultra performance 33 %। अगली शुरुआत पर लागू होता है।"
 
 msgctxt "UI_MENU_TQ_NATIVE"
@@ -750,6 +773,10 @@ msgstr "Performance"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "Ultra performance"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "नेटिव AA"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -1058,6 +1085,27 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1 सराउंड"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "शीर्षक स्क्रीन का संगीत"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"मूल गेम की शीर्षक धुन बजाता है। यादृच्छिक हर शुरुआत में मेनू की कोई एक धुन चुनता है (शीर्षक की, "
+"पीतल वाद्यों की शुरुआत के बिना वही, ट्रैक चयन, देखना और रीप्ले)। अगली शुरुआत से लागू।"
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "मूल"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "यादृच्छिक"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "बैकग्राउंड में म्यूट"
@@ -1173,6 +1221,29 @@ msgid ""
 msgstr ""
 "बंद: गेम कीबोर्ड और माउस को अनदेखा करता है (केवल कंट्रोलर) और माउस कर्सर खाली रहता है। Esc फिर भी "
 "यह मेन्यू खोलता है।"
+
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "टचस्क्रीन"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr ""
+"टचस्क्रीन (Steam Deck, लैपटॉप) कंसोल की तरह काम करती है: गेम अपनी तस्वीर पर आपकी उंगलियाँ देखता "
+"है।"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "माउस को टचस्क्रीन बनाएँ"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr ""
+"माउस का बायाँ बटन वहाँ स्क्रीन छूता है जहाँ कर्सर है। यह चालू रहने तक माउस कैमरा बंद रहता है।"
 
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
@@ -1315,6 +1386,18 @@ msgid ""
 msgstr ""
 "चालू: DualShock 4 या DualSense का टचपैड दबाने से यह मेनू खुलता या बंद होता है। बंद: टचपैड कुछ "
 "नहीं करता।"
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc मेनू खोलता है"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"चालू: Esc, F1 की तरह यह मेनू खोलता है। बंद: केवल F1 इसे खोलता है, LaunchBox जैसे फ़्रंटएंड के लिए "
+"जो Esc से गेम बंद करते हैं। मेनू खुला होने पर Esc अब भी पीछे जाता है।"
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1948,6 +2031,10 @@ msgctxt "UI_BIND_FPCAM"
 msgid "First-Person Camera"
 msgstr "प्रथम-व्यक्ति कैमरा"
 
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "कंट्रोलर हिलाएँ"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "तेज़ करें; मेन्यू में पुष्टि।"
@@ -2026,6 +2113,18 @@ msgstr ""
 "रेस कैमरा को कार्ट के पीछे और ड्राइवर की सीट के बीच बदलता है, स्क्रीन टैब के प्रथम-व्यक्ति कैमरा "
 "की तरह। एक कुंजी या कंट्रोलर या रेसिंग व्हील का बटन, जो फिर गेम तक नहीं पहुँचता; माउस बटन और F2 "
 "से F5 नहीं चलते।"
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"दबाए रखने पर गेम आपके कंट्रोलर को हिलाया जा रहा मानता है, उन कंट्रोलरों के लिए जिनमें मोशन सेंसर "
+"नहीं हैं। जिनमें सेंसर हैं (DualSense, DualShock 4, Switch कंट्रोलर) उन्हें सीधे हिलाया भी जा "
+"सकता है। कोई कुंजी, माउस बटन या कंट्रोलर बटन, जो फिर गेम तक नहीं पहुँचता; F2 से F5 इस्तेमाल नहीं "
+"हो सकते।"
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -3476,6 +3575,48 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "बैकअप लें"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "सेव इम्पोर्ट करें"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr ""
+"%s के सेव को किसी एमुलेटर या बैकअप टूल के सेव से बदलता है: वह फ़ोल्डर चुनें जिसके अंदर Play है। "
+"पहले मौजूदा सेव का बैकअप बनता है"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "फ़ोल्डर चुनें"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "इम्पोर्ट हो गया। पिछला सेव बैकअप में है: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "इम्पोर्ट हो गया"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "%s में कोई सेव नहीं: वह फ़ोल्डर चुनें जिसके अंदर Play फ़ोल्डर है"
+
+#. An import of the player's own save folder or one of its backups.
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "यह फ़ोल्डर पहले से इस खिलाड़ी का सेव है"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -3516,22 +3657,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "Steam में जुड़ गया"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "जुड़ गया: देखने के लिए Steam रीस्टार्ट करें"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "Steam खुला है: इसे बंद करें, फिर गेम को दोबारा जोड़ें"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "%d Steam प्रोफ़ाइल अपडेट हुईं, कुल %d में"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "%d Steam प्रोफ़ाइल अपडेट हुईं, कुल %d में। शॉर्टकट देखने के लिए Steam रीस्टार्ट करें।"
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -4465,6 +4600,23 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "और अधिक"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "मेनू की फ़्रेम दर"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr ""
+"खुले रहने पर नए इन-गेम मेनू की रिफ़्रेश दर, गेम की फ़्रेम दर से अलग। \"गेम जैसा\" मेनू को तभी "
+"बनाता है जब गेम एक फ़्रेम दिखाता है।"
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "गेम जैसा"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"
@@ -4481,3 +4633,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "आज़माएँ"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "शेडर तैयार किए जा रहे हैं"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "शेडर लोड हो रहे हैं..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "शेडर लाइब्रेरी बनाई जा रही हैं (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "पाइपलाइन बनाई जा रही हैं (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"पहली बार चलाने और ड्राइवर अपडेट के बाद पहली बार चलाने पर ग्राफ़िक्स तैयार होते हैं; बाद में "
+"शुरुआत तेज़ होती है। विंडो बंद करना सुरक्षित है।"

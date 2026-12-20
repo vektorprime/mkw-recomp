@@ -168,6 +168,22 @@ def test_watch_stalled_then_end(runenv: Path, monkeypatch: pytest.MonkeyPatch) -
     assert said[-1].startswith("watch: l4 ended")
 
 
+def test_watch_stalled_when_ctl_stops_answering(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The whole process stops (SIGSTOP, or ctl stuck behind the hang): no answer counts as the same frame
+    run = start_live("l7", monkeypatch, fps=200, freeze_at=400)
+    said: list[str] = []
+    t = watch.Timing(poll=0.1, stall_every=0.3, stall_after=3, black_every=100)
+    th = threading.Thread(target=watch.watch, args=(run,), kwargs={
+        "timing": t, "say": said.append, "stacks": lambda r: runenv / "stacks.txt"})
+    th.start()
+    end = time.monotonic() + 40
+    while not any("STALLED" in s for s in said) and time.monotonic() < end:
+        time.sleep(0.1)
+    ctl.stop(run)
+    th.join(10)
+    assert any("STALLED at frame" in s for s in said), said
+
+
 def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = start_live("l5", monkeypatch, fps=200, black=True, fatal_at=900)
     said: list[str] = []

@@ -7,6 +7,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | File | What it checks |
 |---|---|
 | `test_vk_astc.py` | Two pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed: |
+| `test_vk_astc_check.py` | The ASTC direct store's check at start (runtime/gfx/vk/tex/vk_astc_check.c), cut from the source with the GPU stubbed. |
 | `test_vk_sparse_mib.py` | Check how MKW_SPARSE_MIB (sparse_mib) is parsed. |
 | `test_vk_tex_alias.py` | Aliases and GPU writes in runtime/gfx/vk/tex/vk_tex_alias.c, cut from the real source with the texture table, guest memory, its write watch and the replay's command buffer scripted (each copy, destruction and mark printed): |
 | `test_vk_tex_evict.py` | Released textures and eviction in runtime/gfx/vk/tex/vk_tex_evict.c, cut from the real source with the texture table, the device's memory and the deferred destruction scripted (each destruction and deferral printed): |
@@ -19,3 +20,4 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | `test_vk_tex_twin.py` | The depth twin's texels (runtime/gfx/vk/tex/vk_tex_twin.c tex_twin_copy), cut from the source with the upload batch stood in: |
 | `test_vk_tex_upload.py` | The texture upload decisions of runtime/gfx/vk/tex/vk_tex_upload.c that need no GPU, cut from the real source with guest memory and its write watch scripted: |
 | `test_vk_texpre.py` | The write-back cache's file names and size cap of runtime/gfx/vk/tex/vk_texpre.c (raw_name, cap_bytes), cut from the real source: |
+| `test_vk_texture.py` | Texture cache key folding and sRGB / UNORM twin sharing in runtime/gfx/vk/tex/vk_texture.c (key_format, make_key, same_but_swizzle), together with entry_of (vk_tex_alias.c) and slot_resolve (vk_tex_slots.c), cut from the real sources with the texture hash tables scripted: |

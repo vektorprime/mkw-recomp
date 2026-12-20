@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "vk_antilag.h"
 #include "vk_reflex_frame.h"
 #include "cfg.h"
 #include "hacks.h"
@@ -316,6 +317,7 @@ static void host_frame_update(Cpu *c) {
     }
     uint64_t obj = c->x[0];
     vk_rfx_frame_start(vk_be_next_frame_id());   // NVIDIA Reflex: its sleep, then the simulation starts (vk_reflex_frame.c)
+    vk_al_frame_start(vk_be_next_frame_id());    // AMD Anti-Lag 2: the input stage, where the driver waits (vk_antilag.c)
     uint64_t t0 = kern_now_ns();
     lat_mark("frame update start");
     rt_call(c, rt_main_addr(rt_version()->frame_update), 1, obj);

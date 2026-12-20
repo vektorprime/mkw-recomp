@@ -162,7 +162,15 @@ static void ctl_main(void *arg) {
     FILE *f = fopen(path, "r+");
     if (!f) { rt_log("ctl: cannot open %s (%s)", path, strerror(errno)); return; }
     char line[512];
-    while (fgets(line, sizeof line, f)) ctl_run(line);
+    while (fgets(line, sizeof line, f)) {
+        if (!strchr(line, '\n') && strlen(line) == sizeof line - 1) {   // longer than the buffer: its rest is no command
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n') {}
+            rt_log("ctl: a line longer than %zu bytes, dropped", sizeof line - 2);
+            continue;
+        }
+        ctl_run(line);
+    }
     rt_log("ctl: %s closed", path);
 }
 
@@ -189,16 +197,24 @@ static void ctl_main(void *arg) {
         if (ConnectNamedPipe(p, NULL) || GetLastError() == ERROR_PIPE_CONNECTED) {
             char buf[512];
             size_t n = 0;
+            int skipping = 0;   // in a line longer than the buffer: dropped up to its end, none of it a command
             DWORD got;
             while (ReadFile(p, buf + n, (DWORD)(sizeof buf - 1 - n), &got, NULL) && got) {
                 buf[n += got] = 0;
                 char *s = buf, *nl;
-                while ((nl = strchr(s, '\n'))) *nl = 0, ctl_run(s), s = nl + 1;
+                while ((nl = strchr(s, '\n'))) {
+                    *nl = 0;
+                    if (!skipping) ctl_run(s);
+                    skipping = 0, s = nl + 1;
+                }
                 n = strlen(s);
                 memmove(buf, s, n + 1);
-                if (n == sizeof buf - 1) n = 0;   // a line longer than the buffer: dropped
+                if (n == sizeof buf - 1) {
+                    if (!skipping) rt_log("ctl: a line longer than %zu bytes, dropped", sizeof buf - 2);
+                    n = 0, skipping = 1;
+                }
             }
-            if (n) ctl_run(buf);
+            if (n && !skipping) ctl_run(buf);
         }
         DisconnectNamedPipe(p);
         CloseHandle(p);

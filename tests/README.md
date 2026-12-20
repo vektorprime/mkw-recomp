@@ -25,6 +25,10 @@ so a fix is tested as written. The pre-commit hook builds the cut-out tests of a
 beside the call that changes it (`printf("%d %d", f(), n)`) fails there, so each call goes before its `printf`. A `fix` or `feat` commit that changes code without a test says why in a
 `No-test: <reason>` line (`tools/tests/notest.py`, in the commit-msg hook and the CI).
 
+A test writes under `tmp_path` only: `tests/_lib/tracked_guard.py` fails the run when a tracked file changed during it. A tool
+whose module constant (`DATA = ROOT / ...`) a test points elsewhere reads it when called, never as an argument's
+default (`def load(path=DATA)` keeps the real file: on 09/12/2026 it emptied `docs/project/performance.tsv`).
+
 The tests of some files (their mirror and the tests that cite them): `uv run tools/tests/affected.py FILE...`. The
 pre-commit hook runs those of the staged files, and `tools/runner/need.py` those of the runtime files changed since
 the last game run.

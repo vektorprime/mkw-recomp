@@ -124,10 +124,16 @@ static void resolve_target(const tex_t *t, const view_t *v, int has_v, int depth
                       layers);
             layers = 1;
         }
-    } else if (!depth_slot && has_v && v->set_format && v->format != t->d.format) {
-        if (view_format(t, v, 0, &fmt)) nvn_fmt = v->format;
-        else exec_warn_once(W_VIEW_FORMAT, "render target view format %#x of a format %#x texture: texture format used",
-                       v->format, t->d.format);
+    } else if (!depth_slot) {
+        // A mutable image shared between sRGB and UNORM descriptors (vk_texture.c key_format) still renders through
+        // this descriptor's own format (sRGB encoding on or off), unless the view overrides it below.
+        TexVkFormat tf;
+        if (tex_vk_format(t->d.format, &tf) && tf.vk != fmt && tf.vk == vk_srgb_twin(fmt)) fmt = tf.vk;
+        if (has_v && v->set_format && v->format != t->d.format) {
+            if (view_format(t, v, 0, &fmt)) nvn_fmt = v->format;
+            else exec_warn_once(W_VIEW_FORMAT, "render target view format %#x of a format %#x texture: texture format used",
+                           v->format, t->d.format);
+        }
     }
     o->image = img->image;
     o->img = img;

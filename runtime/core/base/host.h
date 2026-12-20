@@ -25,6 +25,9 @@ void rt_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void rt_vlogf(const char *fmt, va_list ap);
 void rt_log_raw(const char *p, size_t n);
 const char *rt_log_path(void);                  // the log file, NULL when this run writes none
+// The log file's lines so far are on the disk: a GPU reset that takes the whole machine down right after (#1205, at
+// the game's end) otherwise leaves it empty, as the system had not written it out yet.
+void rt_log_sync(void);
 enum { RT_TRACE_SVC = 1, RT_TRACE_HOSTCALL = 2, RT_TRACE_FS = 8, RT_TRACE_GFX = 16, RT_TRACE_PERF = 32,
        RT_TRACE_SCHED = 64, RT_TRACE_AUDIO = 128, RT_TRACE_PRESENT = 256,
        RT_TRACE_DRAW = 512 };   // draw: the replay's per-op and per-draw clocks (a TSC read per stage of every draw)
@@ -36,6 +39,7 @@ void prof_start(void);
 void prof_write(void);                          // idempotent; boot.c calls it before _exit
 uint64_t perf_begin(void);                      // start time of a wait; pair with perf_end
 void perf_end(int kind, uint64_t t0);           // counts render-thread time only
+uint64_t perf_fence_total(void);                // PERF_FENCE ns since the start (MKW_GPU_CLOCKS=adaptive)
 void perf_replay(uint64_t t0);                  // replay (NVN -> Vulkan recording) time on any thread, waits inside it included
 void perf_replay_thread(void);                  // the calling thread replays for the render thread: perf_end counts its waits
 void perf_main_thread(void);                    // the calling thread is the guest main thread (MKW_PROFILE_MAIN)
@@ -115,6 +119,9 @@ uint64_t hostfn_register(const char *name, GuestFn fn);    // synthetic address;
 GuestFn hostfn_override(const char *name);                 // NULL if none
 GuestFn hostfn_observer(const char *name);                 // NULL if none
 GuestFn hostfn_stock(const char *name);                    // the runtime's own handler (linked override/observer)
+uint64_t hostfn_override_original(const char *name, GuestFn fn, uint64_t guest);   // what override fn's original
+                                                           // runs: the runtime's own replacement under a plugin's,
+                                                           // else guest (the game's definition; 0: none)
 void hostfn_add_override(const char *name, GuestFn fn);    // an override outside the linker table (probes); before
                                                            // ldr_load
 const char *hostfn_name(uint64_t addr);                    // name registered at a synthetic address, NULL if none
@@ -278,6 +285,10 @@ void impcensus_init(void);                                 // MKW_IMPORT_CENSUS=
 void impcensus_hit(uint64_t addr, uint64_t lr);            // from fnprof_hit, while impcensus_on
 void impcensus_write(void);                                // the census file, at exit (prof_write)
 extern volatile int impcensus_on;
+void fncensus_init(void);                                  // MKW_FN_CENSUS=<list>: calls and frames of listed functions
+void fncensus_hit(uint64_t addr);                          // from fnprof_hit, while fncensus_on
+void fncensus_write(void);                                 // <list>.out, every 600 frames and at exit (prof_write)
+extern volatile int fncensus_on;
 void hostfn_time_report(uint64_t frame);                   // MKW_HOST_TIME=1: host functions by time, every 600 presents
 void hostfn_time_window(uint64_t frame);                   // the same since the last report, now (seqwatch.c MKW_SEQ_EXIT)
 void seqwatch_frame(uint64_t frame);                       // each present: phases whose update stopped have ended
@@ -391,7 +402,7 @@ int frame_present_interval(void);   // the interval of the game's last present (
 #define FPS_AUTO_MAX 4
 #define FPS_AUTO_HIST 120
 typedef struct {
-    double hist[FPS_AUTO_HIST], real[8];
+    double hist[FPS_AUTO_HIST], real[FPS_AUTO_HIST];   // real: one period per frame, newest at n_real-1
     unsigned head, n, since, n_real, hold, hold_s;
     int iv, downed;
     double stall_ms;   // how long the frames have been slower than any interval holds (fps_auto.c)
@@ -467,6 +478,7 @@ int probe_texpre(void);                                    // texpre_probe.c: GP
 int probe_framegen(void);                                  // fg_probe.c: frame generation on two pictures
 int probe_oflow(void);                                     // oflow_probe.c: hardware flow with a known translation
 int probe_fsr_fg(void);                                    // fsr_fg_probe.c: analytical geometry/shading motion
+int probe_fsr4(void);                                      // fsr4_probe.c: FSR 4 upscaling on synthetic frames
 int probe_gpu_clocks(void);                                // clk_probe.c: the GPU clock after idle gaps (MKW_GPU_CLOCKS)
 
 int vk_texpre_encode(void);                                  // vk_texpre.c: --texpre (BC7 of the recorded ASTC textures)

@@ -44,6 +44,7 @@
 #define UI_SET_HOST 0xd00        // DrawInfo writer; 0xd10 is the motion-budget hook
 #define LOGIC_HZ_HOST 0xde0      // patch page offset of host_logic_step (set logichz)
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
+#define LOGIC_DATA 0x000         // patch page offset of the step's values at N Hz the logichz sites load (LogicData)
 #define MOTION_BUDGET_HOST 0xd10 // below graphchk_edge.c's last host, at 0xd20 (1.8.0 motion bake)
 #define PANE_MATRIX_HOST 0xdf0   // patch page offset of host_pane_matrix (set aspect), below race_scene.c's
                                  // 0xe00-0xef0: race_scene.c, one per node (RT_RACE_HOST)
@@ -190,40 +191,82 @@ static void host_seed_tick(Cpu *c) {
     c->x[0] = seed_tick(lr);
 }
 
-// The logichz set where the frame's delegate copies NVN's present interval to the ModuleSystem (1.0.0 main+0x45e790
-// and main+0x261bb80, 1.8.0 main+0x8d388 and main+0x2977b94; str w8, [x19, #0x50c]: x19 the system, w8 the interval
-// in vsync ticks at N Hz, 1 or 2). Every writer of the step record copies [sys+0x50c] whole into it (the per-frame
-// one and the event virtual's three: lhz120tt, the time trial timer ran twice as fast when only the first was
-// corrected), and its consumers take it whole: counters add it, loops run it times, so at N Hz each would run N/60
-// fast. An accumulator hands out whole frames at the 60 Hz rate instead (120 Hz: 0, 1, 0, 1), as the game itself
-// does when it skips one; it already expects less than 1 (main+0x2720ea0 skips its update then). One of the two
-// copies runs per frame (the second is the delegate's body, the first its inlined copy in main+0x45e6c8).
-// N changes on entering or leaving time trial (game.c frame_logic_hz): the remainder restarts with it.
-static uint32_t logic_acc, logic_acc_hz;   // 60 Hz frames owed times N, < N: the game thread alone runs it
-static uint32_t logic_v = 1;               // the last present interval, for host_logic_step
-static void host_logic_copy(Cpu *c) {
-    uint32_t hz = (uint32_t)frame_logic_hz(), v = (uint32_t)c->x[8];
-    if (hz != logic_acc_hz) logic_acc_hz = hz, logic_acc = 0;
-    logic_v = v;
-    logic_acc += 60u * v;
-    *(uint32_t *)(uintptr_t)(c->x[19] + 0x50c) = logic_acc / hz;
+// The game at N Hz is the console's game with 60 replaced by N: a step of 1/N s, and NVN's present interval counting
+// vsyncs at N (1 at N fps, 2 when a frame takes two), repeated by the module loops as on the console. The interval
+// itself is never changed: main+0x1ca400 (1.9.0 main+0x7e7b0) packs it into the high half of a counter and finishes
+// when high - 1 == the substep, so a 0 never finishes (fps-libres: the 120 Hz hang of lhz120tt2-gc8, 13 runs of 13).
+// What counts the interval as 60 Hz frames (a timer compared with 61) loads LogicData.frames60 instead, and each
+// constant of a fixed 1/60 s step (t += 1/60, 60 steps a second) loads its N Hz value: the logichz sites of
+// recomp/patches-mkw*.txt.
+typedef struct {
+    float step;          // 1/N s, for 1/60
+    float rate;          // N, for 60.0
+    float step2;         // 2/N, for 1/30
+    float rate2;         // N/2, for 30.0
+    float half_step;     // 1/(2N), for 1/120
+    uint32_t frames60;   // 60 Hz frames this image: N/60 of the interval, the remainder carried (120 Hz: 0, 1, 0, 1)
+    float frames60f;     // the same unrounded, 60 * interval / N: for the sites that turn the interval into a float
+    float rate_below;    // N * 59.999996 / 60, for phive's grid rate 59.999996 (0x426fffff) next to its 1/60 step
+    float neg_step;      // -1/N, for -1/60
+} LogicData;
+_Static_assert(sizeof(LogicData) == 36, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+static uint64_t logic_page;               // the patch page, from logic_hz_set
+static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
+static const RtPatchSlot *logic_slots;    // the game code's slot lines (recomp/patches.py), from logic_hz_set
+static int logic_nslots;
+
+// What the game does once per 1/60 s step without a time in it (x += (target - x) * k, v *= f, v -= 1.0 each step)
+// does the same per second at N when its constant is derived: k -> 1 - (1-k)^(60/N), f -> f^(60/N), 1.0 -> 60/N.
+// An acceleration added each step to a velocity that is itself per step (v += a; x += v) goes as (60/N)^2: x after a
+// second is a * N^2 / 2 (main+0x22f7200: its a is also the braking cap sqrt(2 d a), right per step with the same a).
+static void logic_slots_fill(uint32_t hz) {
+    float r = 60.0f / (float)hz;
+    for (int i = 0; i < logic_nslots; i++) {
+        const RtPatchSlot *s = &logic_slots[i];
+        float v;
+        memcpy(&v, &s->bits, sizeof v);
+        float out = s->rule == RT_SLOT_LERP     ? 1.0f - powf(1.0f - v, r)
+                    : s->rule == RT_SLOT_DECAY  ? powf(v, r)
+                    : s->rule == RT_SLOT_SCALE2 ? v * r * r
+                                                : v * r;
+        memcpy((void *)(uintptr_t)(logic_page + s->off), &out, sizeof out);
+    }
+}
+
+static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
+    if (hz != logic_acc_hz) {   // N changes entering or leaving time trial
+        logic_acc_hz = hz, logic_acc = 0;
+        logic_slots_fill(hz);
+    }
+    logic_acc += 60u * interval;
+    *d = (LogicData){1.0f / (float)hz, (float)hz, 2.0f / (float)hz, (float)hz / 2.0f, 0.5f / (float)hz,
+                     logic_acc / hz, 60.0f * (float)interval / (float)hz, (float)hz * (59.999996f / 60.0f),
+                     -1.0f / (float)hz};
     logic_acc %= hz;
 }
 
+// The logichz set where the frame's delegate copies NVN's present interval to the ModuleSystem (1.0.0 main+0x45e790
+// and main+0x261bb80, 1.8.0 main+0x8d388 and main+0x2977b94; str w8, [x19, #0x50c]: x19 the system, w8 the
+// interval). The store is kept as it was; the copy runs once per image before the modules (one of the two: the
+// second is the delegate's body, the first its inlined copy in main+0x45e6c8), so it sets the image's LogicData.
+static void host_logic_copy(Cpu *c) {
+    uint32_t v = (uint32_t)c->x[8];
+    *(uint32_t *)(uintptr_t)(c->x[19] + 0x50c) = v;
+    logic_data((LogicData *)(uintptr_t)(logic_page + LOGIC_DATA), (uint32_t)frame_logic_hz(), v);
+}
+
 // The logichz set at each writer of the ModuleSystem's step record (1.0.0 main+0x45e7ec and the event virtual
-// main+0x159fe4; x8 the record, [system+0x500]): the step's {seconds, 60 Hz frames} instead of {1/60, 1.0}. They
-// follow the present interval (read by some 50 module functions), at most one 60 Hz frame as on the console: a PC
-// that only keeps up with 60 steps a second (interval 2 at 120 Hz) gets exactly the console's {1/60 s, 1.0, 1}, and
-// one slower than that slows down as the console does.
+// main+0x159fe4; x8 the record, [system+0x500]): {1/N s, 60/N frames} for each substep instead of {1/60, 1.0}.
 static void host_logic_step(Cpu *c) {
     float *rec = (float *)(uintptr_t)c->x[8];
-    uint32_t hz = (uint32_t)frame_logic_hz(), v = logic_v;
-    float frames = v * 60u >= hz ? 1.0f : (float)(v * 60u) / (float)hz;
-    rec[0] = frames / 60.0f;
-    rec[1] = frames;
+    float hz = (float)frame_logic_hz();
+    rec[0] = 1.0f / hz;
+    rec[1] = 60.0f / hz;
 }
 
 static void logic_hz_set(const RtGame *g) {
+    logic_page = g->patch_page;
+    logic_slots = g->patch_slots, logic_nslots = g->npatch_slots;
     for (int i = 0; i < g->npatch_sets; i++)
         if (!strcmp(g->patch_sets[i].name, "logichz")) {
             g->patch_on[i] = frame_logic_hz() != 60;
@@ -525,9 +568,18 @@ static float ui_viewport_scale(uint64_t info) {
 static void host_ui_set(Cpu *c) {
     float m[16];
     memcpy(m, (const void *)(uintptr_t)c->x[1], sizeof m);
+    float scale = 0;
     if (is_16x9(m)) {
-        float scale = ui_viewport_scale(c->x[0]);
+        scale = ui_viewport_scale(c->x[0]);
         if (scale > 0) aspect_ui_fit(m, scale);
+    }
+    if (seqwatch_probe()) {   // MKW_PROBE: each fit in its window, with the viewport it took (#561's split menus)
+        float r[4];
+        int renderer = ui_viewport_rect(c->x[0], r);
+        rt_log("patches: probe uiset frame %llu di %#llx renderer %d rect %g,%g,%g,%g x %g,%g -> %g,%g scale %g "
+               "lr main+%#llx", (unsigned long long)frame_step_ticks(), (unsigned long long)c->x[0], renderer, r[0], r[1],
+               r[2], r[3], ((const float *)(uintptr_t)c->x[1])[0], ((const float *)(uintptr_t)c->x[1])[5], m[0], m[5],
+               scale, (unsigned long long)(c->x[30] - (rt_main_addr(4) - 4)));
     }
     memcpy((void *)(uintptr_t)(c->x[0] + 0x10), m, sizeof m);
 }

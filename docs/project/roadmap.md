@@ -35,6 +35,7 @@ what already shipped is in the [CHANGELOG](../../CHANGELOG.md).
 
 ## 6. Game versions
 
+- Game logic above 60 Hz (the `logichz` patch set, 1.9.0 only, off by default): each fixed 1/60 s step is being rescaled site by site; the remaining sites are open to contributors in [docs/logic-hz](../logic-hz/README.md).
 - 1.0.0, 1.8.0 and 1.9.0 work, with the same patch sets (ultrawide aspect, shadow map size, fixed seed). Each update is a different executable, so another version needs someone who owns it to run the tools on their own dump and contribute the result ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).
 
 <!-- [[[end]]] -->

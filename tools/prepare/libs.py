@@ -1,10 +1,13 @@
 """Optional third-party libraries (DLSS, FSR 3.1, RenHDrum) fetched from their official sources when the player turns
-their option on, each checked against the size and sha256 pinned in libs.tsv and put beside the program.
+their option on, each checked against the size and sha256 pinned in libs.tsv and put beside the program; and the
+community's gamepad mappings (SDL_GameControllerDB, zlib), which prepare.py fetches at every setup (refresh).
 
 Why: players had to find these files and copy them by hand, and kept asking how (Discord, #788, #803). None of them is
 in our package: NVIDIA's DLSS licence forbids distributing its files on their own, so each player's launcher downloads
 them from NVIDIA's, AMD's or RenHDrum's own release. A file already there is kept, whatever its version: a player may
-have put a newer DLSS there on purpose.
+have put a newer DLSS there on purpose. The gamepad mappings are ours to update: refresh fetches them again when the
+pin changes. SDL knows no mapping for many controllers that arrive as plain joysticks (an 8BitDo Ultimate 2dc8:3012
+and a Legion Go S in RecompLauncher's reviews, a GameSir in #1187), and the community's file has most of them.
 
 Output: one event per line on stdout, as update.py's:
   missing  "need <feature> <file> <bytes>" for each absent file, then "done"
@@ -14,7 +17,7 @@ Exit codes: 0 done, 1 failed.
 
 Usage: python -I libs.py missing --features dlss,fsr3 --dir DIR [--os linux|windows]
        python -I libs.py fetch --features dlss,fsr3 --dir DIR [--os linux|windows]
-Features: dlss, dlssg, fsr3, fsr3fg, renhdrum (the rows of libs.tsv for that system; none is not an error).
+Features: dlss, dlssg, fsr3, fsr3fg, renhdrum, gamepads (the rows of libs.tsv for that system; none is not an error).
 """
 
 import argparse
@@ -70,8 +73,9 @@ def missing(args: argparse.Namespace) -> None:
     emit("done")
 
 
-def download(lib: Lib, dest: Path, done: int, total: int, retries: int = 3) -> int:
-    """lib into dest through a .part file renamed only once its size and sha256 match; returns done + its bytes."""
+def download(lib: Lib, dest: Path, done: int, total: int, retries: int = 3, quiet: bool = False) -> int:
+    """lib into dest through a .part file renamed only once its size and sha256 match; returns done + its bytes.
+    quiet: no events (prepare.py's stdout is the start screen's, which reads its own progress lines there)."""
     part = dest / (lib.file + ".part")
     step = max(1, total // 200)
     req = urllib.request.Request(lib.url, headers={"User-Agent": "mkw-recomp-launcher"})
@@ -82,7 +86,7 @@ def download(lib: Lib, dest: Path, done: int, total: int, retries: int = 3) -> i
                 while chunk := r.read(1 << 20):
                     f.write(chunk)
                     h.update(chunk)
-                    if (done + got) // step != (done + got + len(chunk)) // step:
+                    if not quiet and (done + got) // step != (done + got + len(chunk)) // step:
                         emit("progress", done + got + len(chunk), total)
                     got += len(chunk)
                     if got > lib.size:
@@ -98,8 +102,23 @@ def download(lib: Lib, dest: Path, done: int, total: int, retries: int = 3) -> i
         part.unlink()
         raise ValueError(f"{lib.file} came damaged ({got} of {lib.size} bytes or another sha256): try again")
     part.replace(dest / lib.file)
-    emit("ready", lib.file)
+    if not quiet:
+        emit("ready", lib.file)
     return done + got
+
+
+def refresh(feature: str, dest: Path, os_name: str) -> list[str]:
+    """feature's files in dest as libs.tsv pins them: an absent one, or one of another sha256 (an older pin), fetched
+    again without events; the names fetched."""
+    got = []
+    for lib in wanted(feature, os_name):
+        f = dest / lib.file
+        if f.is_file() and f.stat().st_size == lib.size and hashlib.sha256(f.read_bytes()).hexdigest() == lib.sha256:
+            continue
+        dest.mkdir(parents=True, exist_ok=True)
+        download(lib, dest, 0, lib.size, quiet=True)
+        got.append(lib.file)
+    return got
 
 
 def fetch(args: argparse.Namespace) -> None:

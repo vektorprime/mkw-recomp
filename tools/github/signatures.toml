@@ -6,6 +6,7 @@
 # `wiki` is the anchor of its section in the wiki's Troubleshooting page (what the player can do), linked from the
 # reply; a row goes in with its section. tests/tools/github/test_classify.py checks that every row has one.
 # `title`: what the report's title must start with as well (a split-screen race is #600 only in a "perf:" report).
+# `old_code = true`: the strings are a source line the fix removed, so they match whatever release the form names.
 
 [[signature]]
 issue = 22
@@ -39,6 +40,7 @@ issue = 29
 wiki = "setup-errors-fixed-in-old-releases"
 all = ["spec.py", "args.cc.split"]
 fixed = "v0.1.5"
+old_code = true
 what = "the shader step split the compiler's path at a space in the game folder"
 
 [[signature]]
@@ -141,7 +143,7 @@ what = "RADV loses the device at the title with the game's mesh shaders run nati
 issue = 860
 wiki = "amd-on-linux-radv-gpu-hang-in-the-intro-or-a-race-then-upload-submit-failed--4"
 all = ["driver radv", "reports no device loss", "colour formats 122, depth format 130", "upload submit failed (-4)"]
-what = "on RADV one submission of the main scene's render pass never finishes and the kernel resets the GPU at `amdgpu.lockup_timeout` (intro or race; RX 6900 XT, RX 7900 GRE/XTX, Ryzen Z1 Extreme): not fixed yet"
+what = "on RADV one submission of the main scene's render pass never finishes and the kernel resets the GPU at `amdgpu.lockup_timeout` (intro or race; RX 6600, RX 6900 XT, RX 7900 GRE/XTX, Ryzen Z1 Extreme): not fixed yet"
 
 [[signature]]
 issue = 152
@@ -290,3 +292,28 @@ issue = 1157
 wiki = "amd-on-windows-crash-in-amdvlk64dll-at-the-title-with-a-2025-driver-rx-7000--rx-9000"
 all = ["(LLPC)\" (id 1, version 2.0.373", "FATAL:", "amdvlk64.dll+"]
 what = "AMD's 2025 Windows driver with the LLPC compiler (internal version 2.0.373) crashes in amdvlk64.dll while it builds a pipeline at the title; 26.x drivers start"
+
+[[signature]]
+issue = 1221
+all = ["RomFS overlay", "which the RomFS lacks"]
+fixed = "v0.1.26"
+what = "a mod made for another game version (a 1.8.0 mod's `Product_180` file on a 1.9.0 copy) closes the game at start"
+wiki = "mods"
+
+[[signature]]
+issue = 467
+wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
+all = ["cannot be read: out of memory"]
+what = "a game file could not be read because the PC ran out of memory (\"cannot be read: out of memory\"): RAM plus page file used up"
+
+[[signature]]
+issue = 467
+wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
+all = ["FATAL: codec: out of memory"]
+what = "a video (the credits at the end of a cup) could not be opened because the PC ran out of memory (\"codec: out of memory\"): RAM plus page file used up"
+
+[[signature]]
+issue = 1281
+wiki = "nvidia-on-windows-crash-in-nvoglv64dll-with-a-2022-driver"
+all = ["driver NVIDIA \"51", "FATAL:", "nvoglv64.dll+"]
+what = "NVIDIA's 2022 Windows driver (51x.xx) crashes in nvoglv64.dll while it builds the first pipelines; a current driver starts (#1281, #1196)"

@@ -30,12 +30,13 @@
 // ---------- shared helpers (nvn_api.h)
 // The call count goes to the shared counter 1024 at a time: the main thread and the job workers all record command
 // buffers, and one locked add per call kept the counter's cache line moving between their cores (0.8k samples a
-// fight). The count lags by at most 1023 calls per thread.
+// fight). The count lags by at most 1023 calls per thread. NVN_API increments nvn_tls_calls inline and calls here only
+// on the first call of an entry point or when the batch reaches 1024.
+_Thread_local uint32_t nvn_tls_calls;
 void nvn_called(uint8_t *seen, const char *name) {
-    static _Thread_local uint32_t calls;
-    if (++calls == 1024) {
-        __atomic_fetch_add(&gfx_counters.nvn_calls, calls, __ATOMIC_RELAXED);
-        calls = 0;
+    if (nvn_tls_calls >= 1024) {
+        __atomic_fetch_add(&gfx_counters.nvn_calls, nvn_tls_calls, __ATOMIC_RELAXED);
+        nvn_tls_calls = 0;
     }
     if (__atomic_load_n(seen, __ATOMIC_RELAXED) || __atomic_exchange_n(seen, 1, __ATOMIC_RELAXED)) return;
     uint64_t n = __atomic_add_fetch(&gfx_counters.nvn_distinct, 1, __ATOMIC_RELAXED);
@@ -810,9 +811,14 @@ static void ev_note_submit(uint64_t f) {
 NVN_API(nvnEventGetValue) {
     const ev_t *e = arg_p(c, 0);
     static int wait = -1;
-    if (wait < 0) {
+    if (__builtin_expect(wait < 0, 0)) {
         wait = rt_knob("EVENT_WAIT", "0");
         if (wait) rt_log("nvn: EventGetValue waits for the submit that signals it (MKW_EVENT_WAIT, a measurement)");
+    }
+    // Fast path when MKW_EVENT_WAIT is off and gfx tracing is off: skip ev_lock, ev_fence lookup and fence_done.
+    if (__builtin_expect(!wait && !(rt_trace & RT_TRACE_GFX), 1)) {
+        ret_x(c, *e->val);
+        return;
     }
     plat_mutex_lock(&ev_lock);
     uint32_t k = ev_slot(e->val);
@@ -933,12 +939,14 @@ NVN_API(nvnQueueSubmitCommands) {
         if (!hs) rt_fatal("nvn: out of memory (submit of %d handles)", n);
         plat_mutex_lock(&submit_lock);
         nvn_submit_prepare_async(h, hs, n);
-        void *fe;
+        void *fe = NULL;
         held = gfx_backend()->submit_held && nvn_qorder_submit(q, hs, n, &fe);
-        if (held) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
+        if (held && fe) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
             void *slot;
             f = gfx_backend()->submit_held(&slot);
             nvn_qorder_attach(fe, slot);
+        } else if (held) {   // (closed the episode: ops went into the first held slot; keep its fence empty)
+            f = gfx_backend()->submit(NULL, 0);
         } else {
             f = gfx_backend()->submit(hs, n);
         }

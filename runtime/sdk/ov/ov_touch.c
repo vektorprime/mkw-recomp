@@ -1,19 +1,16 @@
-// nn::hid touch screen for MKW. Touch is an optional console feature (README "Decisiones"), off: almost no PC has a
-// touch screen. Initialization does nothing and every read is one sample with no touches, so the game behaves as if
-// nobody touched the screen. totk-pc-recomp has no touch overrides (TotK never reads the touch screen).
-#include <string.h>
-
+// nn::hid touch screen for MKW: the window's fingers (and the mouse with MKW_MOUSE_TOUCH), from input/input_touch.c.
+// Every read is one new sample, with no touches while nobody touches the screen. totk-pc-recomp has no touch overrides
+// (TotK never reads the touch screen).
 #include "host.h"
-
-// TouchScreenState<16>: sampling number (8), touch count (4), reserved (4), 16 TouchState of 0x28 bytes.
-#define TOUCH_STATE_16_SIZE (0x10 + 16 * 0x28)
-
-static uint64_t samples;
+#include "input/input_touch.h"
+#include "input/input_wsys.h"
+#include "platform/platform.h"
 
 // void nn::hid::InitializeTouchScreen()
 static void ov_initialize_touch(Cpu *c) { (void)c; }
 
-// int nn::hid::GetTouchScreenStates<16>(TouchScreenState<16> *out, int count): the newest sample first.
+// int nn::hid::GetTouchScreenStates<16>(TouchScreenState<16> *out, int count): the newest of up to count samples first;
+// one, the touches as they are now (the latch in input_touch.c keeps a short press for the next read).
 static void ov_touch_states(Cpu *c) {
     uint8_t *out = arg_p(c, 0);
     int count = (int)arg_x(c, 1);
@@ -21,9 +18,8 @@ static void ov_touch_states(Cpu *c) {
         ret_x(c, 0);
         return;
     }
-    memset(out, 0, TOUCH_STATE_16_SIZE);
-    uint64_t n = __atomic_add_fetch(&samples, 1, __ATOMIC_RELAXED);
-    memcpy(out, &n, sizeof n);
+    if (!input_touch_mode()) input_touch_lift_all();   // the menu or a text entry opened, or MKW_TOUCH turned off
+    input_touch_fill(out, plat_now_ns());
     ret_x(c, 1);
 }
 

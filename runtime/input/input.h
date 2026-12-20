@@ -130,6 +130,9 @@ int input_rumble_triggers_enabled(void);
 void input_motion_start(void);
 // MKW_MOTION is not "0" (a live setting: read again when cfg_version changes). Off: the sensor reads at rest.
 int input_motion_enabled(void);
+// The shake action (MKW_BIND_SHAKE, discussion #1203): how long player 0-7's shake key or button has been held, in ns,
+// or -1 when it is up (or the menu, a text entry or a plugin's overlay has the input). Any thread.
+int64_t input_shake_ns(int player);
 // SDL sensor values (accelerometer m/s^2, gyro rad/s, SDL gamepad axes) to the Switch controller frame motion_feed
 // takes (acceleration in G as gravity reads, rotation rad/s).
 void input_motion_axes(const float sdl_acc[3], const float sdl_gyro[3], double acc_g[3], double gyro[3]);
@@ -147,3 +150,9 @@ MotionFusion *motion_player(int player);   // player 0-7's gamepad's, fed by inp
 void motion_feed(MotionFusion *m, const double acc_g[3], const double gyro_rad_s[3], uint64_t now_ns);
 int motion_read(MotionFusion *m, MotionState *out, int max, uint64_t now_ns);   // newest first; 0 = none in 200 ms
 void motion_restart(MotionFusion *m);   // angle and direction start over at the next sample
+// The shake action over n states read newest first (motion_read, or a controller at rest): the states from held_ns
+// back to the press get a shake of SHAKE_HZ (acceleration and a flick about the x axis) on top of what they read, so
+// a pad without a gyro and a DualSense or Switch controller held still both shake. A state at rest (delta_ns 0) gets
+// a sample time, a number from now_ns (rising from one read to the next) and the connected bit, so the game takes it
+// as a live sensor. Pure.
+void motion_shake(MotionState *s, int n, int64_t held_ns, uint64_t now_ns);

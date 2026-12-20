@@ -67,6 +67,24 @@ def staged(root: Path) -> list[str]:
     return out.split()
 
 
+# Where git works, as it tells a hook: `git rev-parse --local-env-vars` of git 2.53, kept as a list so nothing is asked
+# of git through the very variables being removed.
+GIT_LOCATION = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
+)  # fmt: skip
+
+
+def without_git_location(env: dict[str, str]) -> dict[str, str]:
+    """env for the tests: without the variables by which git tells a hook which repository, index and work tree the
+    commit is in. A pre-commit from a linked worktree has GIT_DIR and GIT_INDEX_FILE set, and a test that makes a
+    scratch repository in a temporary folder (git init, add, commit) then wrote into the one being committed to: a
+    commit of the test's files, its index, core.bare = true (08/12/2026). The rest stays (who commits, the editor)."""
+    return {k: v for k, v in env.items() if k not in GIT_LOCATION and not k.startswith("GIT_CONFIG_KEY_")
+            and not k.startswith("GIT_CONFIG_VALUE_")}  # fmt: skip
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="*")
@@ -81,7 +99,8 @@ def main() -> int:
     if not tests:
         return 0
     print(f"tests of the changed files: {len(tests)}", file=sys.stderr)
-    r = subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *tests], cwd=ROOT).returncode
+    env = without_git_location(dict(os.environ))
+    r = subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *tests], cwd=ROOT, env=env).returncode
     return r or gcc_pass(tests)
 
 
@@ -93,7 +112,7 @@ def gcc_pass(tests: list[str]) -> int:
     if os.name == "nt" or not cut or not shutil.which("gcc"):
         return 0
     print(f"the same {len(cut)} cut-out tests built by gcc (arguments evaluated right to left)", file=sys.stderr)
-    env = dict(os.environ, SRCCUT_CC="gcc")
+    env = dict(without_git_location(dict(os.environ)), SRCCUT_CC="gcc")
     return subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *cut], cwd=ROOT, env=env).returncode
 
 

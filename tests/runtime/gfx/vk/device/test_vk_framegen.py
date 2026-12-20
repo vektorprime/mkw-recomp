@@ -23,7 +23,7 @@ STUBS = r"""
 #include <stdlib.h>
 #include <string.h>
 #define VK_FG_MAX 4
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3 };
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };
 static const char *setting;
 static const char *engine;
 static int temporal, ffx_available, ngx_generated;
@@ -138,6 +138,13 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 0, (4, 4, 0)),       # unavailable: native fallback
         ("auto", 2, 90, 4, 0, 0, 1, "dlss", 1, 0, 1, (1, 3, 0)),       # capped 2x would judder
         ("auto", 2, 120, 4, 0, 0, 1, "dlss", 1, 0, 2, (2, 4, 0)),      # choose within capped 3x
+        # the temporal engine at FSR 4 (3): each row of FSR 3.1 (2) above, the same result: fsr4 is "temporal on"
+        ("120", 1, 120, 4, 0, 0, 2, "dlss", 3, 0, 3, (0, 0, 0)),
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 3, 1, 0, (2, 4, 0)),
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 3, 0, 0, (2, 4, 0)),
+        ("auto", 2, 90, 4, 0, 0, 1, "fsr3", 3, 1, 0, (1, 3, 0)),
+        ("3", 2, 90, 4, 0, 0, 1, "fsr3", 3, 1, 0, (2, 3, 1)),
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 3, 0, 1, (2, 4, 0)),
     ],
 )
 def test_output_rate(

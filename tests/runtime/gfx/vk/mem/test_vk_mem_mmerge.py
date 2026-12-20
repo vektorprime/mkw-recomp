@@ -32,8 +32,11 @@ HARNESS = r"""
 typedef int PlatMutex;
 #define PLAT_MUTEX_INIT 0
 static PlatMutex mm_lock;
-static void plat_mutex_lock(PlatMutex *m) { (void)m; }
+static int mm_sh_locks, mm_ex_locks;
+static void plat_mutex_lock(PlatMutex *m) { (void)m; mm_ex_locks++; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; mm_sh_locks++; }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; }
 static void rt_log(const char *f, ...) { (void)f; }
 static void rt_fatal(const char *m) { puts(m); exit(3); }
 static uint64_t vk_exec_recording_fence(void) { return 1; }
@@ -74,7 +77,7 @@ int main(int argc, char **argv) {   // POOL_SIZE LO:HI...: notes into one pool; 
         mmerge_note(&r, lo, hi - lo);
     }
     for (int j = 0; j < njobs; j++) printf("%llu %llu %d\n", (unsigned long long)jobs[j].lo, (unsigned long long)jobs[j].hi, jobs[j].ci);
-    printf("fallback %llu\n", (unsigned long long)s_fallback);
+    printf("fallback %llu locks %d %d\n", (unsigned long long)s_fallback, mm_sh_locks, mm_ex_locks);
     return 0;
 }
 """
@@ -130,3 +133,19 @@ def test_the_jobs_cover_each_noted_byte_once(exe: Path, sorted_: str, notes: lis
 def test_a_pool_past_the_range_limit_is_copied_whole(exe: Path) -> None:
     jobs, fallback = jobs_of(exe, 2 << 20, [(0, 64)], "1")
     assert jobs == [(0, 64, -1)] and fallback == 1
+
+
+def test_covered_notes_use_shared_lock_only(exe: Path) -> None:
+    # Two disjoint jobs added (2 exclusive locks), then repeated and cross-job covered notes take only shared locks
+    env = {**os.environ, "MKW_MMERGE_SORTED": "1"}
+    r = srccut.subprocess.run(
+        [str(exe), "4096", "0:64", "64:128", "0:64", "16:48", "32:96", "64:128"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    last = r.stdout.splitlines()[-1].split()
+    assert int(last[3]) == 6  # all 6 notes checked shared first
+    assert int(last[4]) == 2  # only the 2 new ranges took exclusive mm_lock

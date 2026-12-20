@@ -1,5 +1,5 @@
-"""The performance overlay's counter and the overlay's Vulkan error log in runtime/ui/menu/menu.cpp, cut from the real
-source and built as C++ without ImGui or Vulkan:
+"""The performance overlay's counter, its upscaler's name and the overlay's Vulkan error log in
+runtime/ui/menu/menu.cpp, cut from the real source and built as C++ without ImGui or Vulkan:
 
 - perf_tick: the frame rate over half-second windows of presents; with frame generation the game's frames and the
   presents ("60/120 fps"), a present of a made frame keeping the game's frame number; the full panel counts them too
@@ -9,6 +9,8 @@ source and built as C++ without ImGui or Vulkan:
   panel names the GPU once.
 - vk_check: a failed call of ImGui's Vulkan back end is logged, the first 20 (#950, #1103: a failed buffer
   allocation crashed in vkMapMemory with nothing said).
+- upscale_engine_name: the full panel names the upscaler that made the frame (vk_tmp_upscale_sizes: the engine that
+  ran), FSR 4 included, and FSR 3.1 when it ran in FSR 4's place.
 
 Usage: uv run pytest tests/runtime/ui/menu/test_menu.py
 """
@@ -185,3 +187,74 @@ def test_failed_overlay_vulkan_calls_are_logged_twenty_times(exe: Path) -> None:
     assert len(lines) == 20
     assert lines[0] == "log: menu: Vulkan call of the overlay failed: -2 (1 logged)"
     assert lines[-1] == "log: menu: Vulkan call of the overlay failed: -2 (20 logged)"
+
+
+# The engine that made the frame, as vk_temporal.c publishes it (VK_TMP_DLSS 1, VK_TMP_FSR3 2, VK_TMP_FSR4 3): where
+# FSR 4 could not run, FSR 3.1 made the frame and is named.
+NAMES = r"""
+#include <stdio.h>
+#include "names.inc"
+int main() {
+    for (int up = 1; up <= 3; up++) printf("%d %s\n", up, upscale_engine_name(up));
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def names_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {"names.inc": srccut.function(SOURCE, "static const char *upscale_engine_name(")}
+    flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror")
+    return srccut.build(tmp_path_factory.mktemp("menu_names"), NAMES, cuts, flags=flags)
+
+
+def test_the_overlay_names_the_upscaler_that_ran(names_exe: Path) -> None:
+    assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4"]
+
+
+# Independent menu refresh rate (MKW_MENU_FPS=game|30|60): target rate parsing and active gating against menu test
+# hooks and overlay_can_redraw.
+MENU_FPS = r"""
+#include <stdio.h>
+#include <string.h>
+static const char *g_val = "game";
+static const char *cfg_value(const char *k) { return !strcmp(k, "MKW_MENU_FPS") ? g_val : ""; }
+static struct { int page; } g_test = {-1};
+static int g_can = 0;
+static int overlay_can_redraw(void) { return g_can; }
+#include "menu_fps.inc"
+int main() {
+    const char *vals[] = {"game", "30", "60", "other"};
+    for (int i = 0; i < 4; i++) {
+        g_val = vals[i];
+        int t = menu_fps_target();
+        g_can = 0, g_test.page = -1;
+        int a0 = menu_fps_active();
+        g_can = 1, g_test.page = -1;
+        int a1 = menu_fps_active();
+        g_can = 1, g_test.page = 0;
+        int at = menu_fps_active();
+        printf("%s %d %d %d %d\n", vals[i], t, a0, a1, at);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def menu_fps_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "menu_fps.inc": srccut.function(SOURCE, 'extern "C" int menu_fps_target(')
+        + srccut.function(SOURCE, 'extern "C" int menu_fps_active(')
+    }
+    flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror")
+    return srccut.build(tmp_path_factory.mktemp("menu_fps"), MENU_FPS, cuts, flags=flags)
+
+
+def test_menu_fps_target_and_active_gating(menu_fps_exe: Path) -> None:
+    assert out(menu_fps_exe) == [
+        "game 0 0 0 0",
+        "30 30 0 1 0",
+        "60 60 0 1 0",
+        "other 0 0 0 0",
+    ]

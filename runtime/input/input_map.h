@@ -7,12 +7,16 @@
 
 // Actions are the bit numbers of libnx HidNpadButton (input.h); 16..23 are the stick directions, which keys drive as
 // stick deflection; 24 is the host's mute toggle and 25 its first-person camera toggle (keys and gamepad buttons, never
-// a button of the game: menu_mute_key, menu_fpcam_key, menu_host_press).
+// a button of the game: menu_mute_key, menu_fpcam_key, menu_host_press); 26 shakes the player's controller while held
+// (its motion sensor: input_shake_ns, ov_input.c six_fill; discussion #1203), never a button of the game either.
 enum {
     B_A = 0, B_B, B_X, B_Y, B_STICK_L, B_STICK_R, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN,
-    B_SL_LEFT = 16, B_SL_UP, B_SL_RIGHT, B_SL_DOWN, B_SR_LEFT, B_SR_UP, B_SR_RIGHT, B_SR_DOWN, B_MUTE, B_FPCAM,
-    ACTION_COUNT = 26
+    B_SL_LEFT = 16, B_SL_UP, B_SL_RIGHT, B_SL_DOWN, B_SR_LEFT, B_SR_UP, B_SR_RIGHT, B_SR_DOWN, B_MUTE, B_FPCAM, B_SHAKE,
+    ACTION_COUNT = 27
 };
+// The shake action's bit: a key or a gamepad button bound to it shakes that player's controller and is taken from the
+// game (input.c shake_take)
+#define INPUT_SHAKE_BIT (1ull << B_SHAKE)
 // The host's actions: a gamepad button bound to one does it and is taken from the game (input.c poll_merged)
 #define INPUT_HOST_BITS (1ull << B_MUTE | 1ull << B_FPCAM)
 // Actions a gamepad button can be bound to: the game's buttons and the host's; the stick directions stay sticks
@@ -87,7 +91,8 @@ int input_pad_layout_pick(const char *setting, int east_labelled_a);
 // and the host's (INPUT_HOST_BITS), which the caller takes out before the game sees them.
 uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout);
 
-// down[key] != 0 for the keys held. Returns the Switch button bits (0..15) the table presses.
+// down[key] != 0 for the keys held. Returns the Switch button bits (0..15) the table presses, and INPUT_SHAKE_BIT,
+// which the caller takes out before the game sees it.
 uint64_t input_map_buttons(const uint8_t down[KEY_COUNT]);
 // out = x, y of the stick (0 left, 1 right) from its four direction actions; up is +y; a diagonal is scaled to the
 // unit circle.

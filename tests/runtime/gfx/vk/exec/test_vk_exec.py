@@ -36,7 +36,7 @@ typedef struct {
     int views, nviews, cap_views, barrier_at, last_dispatch, clear_run_at, nclr, clr[4];
     int fbl_img[4], fbl_aspect[4], nfbl, fbl_mask, fb_dirty, dopt_img, dopt_aspect;
     const void *fb_fs;
-    uint64_t tex_serial, pass_serial;
+    uint64_t tex_serial, fs_tex_serial, pass_serial;
     unsigned dirty, rt_resolved;
 } VkExec;
 
@@ -51,9 +51,10 @@ static void queue_switch_log(uint64_t id) { (void)id; }
 #include "swap.inc"
 
 static void show(const VkExec *e) {
-    printf("prog %d blend %d cb %d fence %d recorded %d in_pass %d views %d clr %d fbl %d fb_fs %d tex %llu pass %llu "
-           "dirty %#x\n", e->prog, e->blend, e->cb, e->fence, e->recorded, e->in_pass, e->views, e->clr[0], e->fbl_img[0],
-           e->fb_fs != NULL, (unsigned long long)e->tex_serial, (unsigned long long)e->pass_serial, e->dirty);
+    printf("prog %d blend %d cb %d fence %d recorded %d in_pass %d views %d clr %d fbl %d fb_fs %d tex %llu fstex %llu "
+           "pass %llu dirty %#x\n", e->prog, e->blend, e->cb, e->fence, e->recorded, e->in_pass, e->views, e->clr[0],
+           e->fbl_img[0], e->fb_fs != NULL, (unsigned long long)e->tex_serial, (unsigned long long)e->fs_tex_serial,
+           (unsigned long long)e->pass_serial, e->dirty);
 }
 
 int main(int argc, char **argv) {
@@ -68,7 +69,7 @@ int main(int argc, char **argv) {
         printf("%d\n", vk_exec_queue_swap(&t, &ex, 0xB));   // B first seen: from A's
         ex.prog = 3;                                        // B's
         ex.cb = 7, ex.fence = 8, ex.recorded = 9, ex.in_pass = 1, ex.views = 5, ex.clr[0] = 6, ex.fbl_img[0] = 4;
-        ex.fb_fs = &ex, ex.tex_serial = 10, ex.pass_serial = 20, ex.dirty = 0;
+        ex.fb_fs = &ex, ex.tex_serial = 10, ex.fs_tex_serial = 15, ex.pass_serial = 20, ex.dirty = 0;
         printf("%d\n", vk_exec_queue_swap(&t, &ex, 0xA));   // back to A: its state, the command buffer's kept
         show(&ex);
         printf("%d\n", vk_exec_queue_swap(&t, &ex, 0xA));   // A again: nothing
@@ -121,7 +122,7 @@ def test_each_queue_goes_on_with_its_own_state(exe: Path) -> None:
     # stay; the pass closed, the fragment-shader feedback forgotten, serials bumped, everything dirty
     assert (
         lines[3]
-        == "prog 2 blend 2 cb 7 fence 8 recorded 9 in_pass 0 views 5 clr 6 fbl 4 fb_fs 0 tex 11 pass 21 dirty 0xff"
+        == "prog 2 blend 2 cb 7 fence 8 recorded 9 in_pass 0 views 5 clr 6 fbl 4 fb_fs 0 tex 11 fstex 16 pass 21 dirty 0xff"
     )
     assert lines[4] == "0"
     assert lines[5] == "2"

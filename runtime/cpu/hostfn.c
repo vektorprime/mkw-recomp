@@ -38,16 +38,20 @@ extern const RtHostEntry __start_mkw_fns[] __attribute__((weak)), __stop_mkw_fns
 #define fns_stop __stop_mkw_fns
 #endif
 
+// Hot read-only dispatch metadata separated from mutable call counters so concurrent calls never bounce fn's cache line.
+typedef struct {
+    GuestFn fn;
+    int blocking;        // runs with the virtual core given up (hostfn_blocking)
+    int slow;            // hostfn_entry takes the long way: blocking
+} HotSlot;
 typedef struct {
     const char *name;
-    GuestFn fn;
     uint64_t original;   // observers: the guest definition rt_original calls
-    uint64_t calls;
-    int blocking;        // runs with the virtual core given up (hostfn_blocking)
-    int slow;            // hostfn_entry takes the long way: blocking, or its first call still to trace
     uint64_t ns_render, ns_other, n_render;   // MKW_HOST_TIME: time inside, on the presenting thread and elsewhere
 } Slot;
+static HotSlot hot_slots[MAX_HOSTFN];
 static Slot slots[MAX_HOSTFN];
+static uint64_t slot_calls[MAX_HOSTFN];
 static int nslots;
 static RtHostEntry *added;   // overrides from probes and plugins (plugin/plugin.c), any number
 static int nadded, cap_added;
@@ -74,6 +78,15 @@ GuestFn hostfn_stock(const char *name) {
 }
 
 GuestFn hostfn_observer(const char *name) { return table_find(obs_start, obs_stop, name); }
+
+// What an override's call_original (rt_original) runs: what the call would run without that override. Under a plugin's
+// override of a name the runtime replaces too, that is the runtime's replacement, not the game's definition: the game's
+// nn::socket under a mod's override reached the console's socket service, which does not exist here, and the SDK
+// aborted (#1246, MKWMP's LAN: svc 0x26 Break after its dormant Socket/Bind/SendTo called their original).
+uint64_t hostfn_override_original(const char *name, GuestFn fn, uint64_t guest) {
+    GuestFn own = table_find(ovr_start, ovr_stop, name);
+    return own && own != fn ? hostfn_register(name, own) : guest;
+}
 
 // Linked HOST_OVERRIDE / HOST_OBSERVER entries (the loader reports how many it installed).
 int hostfn_table_size(int observers) {
@@ -109,12 +122,14 @@ uint64_t hostfn_register(const char *name, GuestFn fn) {
     if (sealed) rt_fatal("hostfn_register(%s) after hostfn_seal", name);
     if (!name || !fn) rt_fatal("hostfn_register: empty entry");
     for (int i = 0; i < nslots; i++)
-        if (slots[i].fn == fn && !strcmp(slots[i].name, name)) return slot_addr(i);
+        if (hot_slots[i].fn == fn && !strcmp(slots[i].name, name)) return slot_addr(i);
     if (nslots == MAX_HOSTFN) rt_fatal("hostfn_register: more than %d host functions", MAX_HOSTFN);
     uint64_t a = slot_addr(nslots);
     if (a >= RT_RET_HOST) rt_fatal("hostfn_register: host-function window full");
-    slots[nslots] = (Slot){.name = name, .fn = fn, .blocking = !strncmp(name, "_ZN2nn2fs", 9)};
-    slots[nslots].slow = slots[nslots].blocking;
+    int blocking = !strncmp(name, "_ZN2nn2fs", 9);
+    hot_slots[nslots] = (HotSlot){.fn = fn, .blocking = blocking, .slow = blocking};
+    slots[nslots] = (Slot){.name = name};
+    slot_calls[nslots] = 0;
     rt_register_host(a, hostfn_entry);
     nslots++;
     return a;
@@ -143,7 +158,7 @@ __attribute__((noinline, noreturn, cold)) static void bad_entry(Cpu *c) {
 // kern_host_track: the call counted in the thread's host depth. Not a tail call, so the host stack holds this frame
 // while fn runs; longjmp out of fn (ExitThread) leaves the depth raised on a thread that ends.
 // fn may be SwitchToFiber: the fiber can come back on another guest thread, which the switch wrote to c->thread.
-__attribute__((noinline)) static void hostfn_tracked(Cpu *c, GuestFn fn) {
+static inline void hostfn_tracked(Cpu *c, GuestFn fn) {
     int *d = kern_host_depth(c->thread);
     __atomic_store_n(d, *d + 1, __ATOMIC_RELAXED);
     fn(c);
@@ -151,7 +166,7 @@ __attribute__((noinline)) static void hostfn_tracked(Cpu *c, GuestFn fn) {
     d = kern_host_depth(t);
     int n = *d - 1;
     __atomic_store_n(d, n, __ATOMIC_RELAXED);
-    if (!n && kern_preempt_pending(t)) kern_host_left(t);
+    if (__builtin_expect(!n && kern_preempt_pending(t), 0)) kern_host_left(t);
 }
 
 // nn::fs: the call waits for the disk and the OS, and on the Switch it is an IPC request that blocks its thread, so
@@ -169,19 +184,23 @@ __attribute__((noinline)) static void hostfn_blocking(Cpu *c, GuestFn fn) {
 // that calls another counts both. hostfn_time_report lists the costliest every 600 presents.
 static int host_time = -1;
 
-__attribute__((noinline)) static void hostfn_timed(Cpu *c, Slot *s) {
+__attribute__((noinline)) static void hostfn_timed(Cpu *c, int i) {
+    HotSlot *h = &hot_slots[i];
+    Slot *s = &slots[i];
     uint64_t t0 = plat_now_ns();
     int render = plat_thread_id() == prof_render_tid;
-    if (s->blocking) hostfn_blocking(c, s->fn);
-    else if (kern_host_track && c->thread) hostfn_tracked(c, s->fn);
-    else s->fn(c);
+    if (h->blocking) hostfn_blocking(c, h->fn);
+    else if (kern_host_track && c->thread) hostfn_tracked(c, h->fn);
+    else h->fn(c);
     uint64_t d = plat_now_ns() - t0;
     if (render) __atomic_fetch_add(&s->ns_render, d, __ATOMIC_RELAXED), __atomic_fetch_add(&s->n_render, 1, __ATOMIC_RELAXED);
     else __atomic_fetch_add(&s->ns_other, d, __ATOMIC_RELAXED);
 }
 
+typedef struct { const char *name; uint64_t calls, ns_render, ns_other, n_render; } TimeRow;
+
 static int by_time(const void *a, const void *b) {
-    const Slot *x = *(const Slot *const *)a, *y = *(const Slot *const *)b;
+    const TimeRow *x = *(const TimeRow *const *)a, *y = *(const TimeRow *const *)b;
     uint64_t tx = x->ns_render + x->ns_other, ty = y->ns_render + y->ns_other;
     return tx < ty ? 1 : tx > ty ? -1 : 0;
 }
@@ -192,15 +211,16 @@ void hostfn_time_report(uint64_t frame) {
 
 void hostfn_time_window(uint64_t frame) {
     static uint64_t t_last;
-    static const Slot *order[MAX_HOSTFN];
-    static Slot prev[MAX_HOSTFN];
-    static Slot win[MAX_HOSTFN];
+    static const TimeRow *order[MAX_HOSTFN];
+    static TimeRow prev[MAX_HOSTFN];
+    static TimeRow win[MAX_HOSTFN];
     if (host_time <= 0) return;
     uint64_t now = plat_now_ns(), span = t_last ? now - t_last : 0;
     t_last = now;
     int n = 0;
     for (int i = 0; i < nslots; i++) {
-        Slot cur = slots[i];
+        TimeRow cur = {slots[i].name, __atomic_load_n(&slot_calls[i], __ATOMIC_RELAXED),
+                       slots[i].ns_render, slots[i].ns_other, slots[i].n_render};
         win[i] = cur;
         win[i].ns_render -= prev[i].ns_render, win[i].ns_other -= prev[i].ns_other;
         win[i].n_render -= prev[i].n_render, win[i].calls -= prev[i].calls;
@@ -217,45 +237,47 @@ void hostfn_time_window(uint64_t frame) {
 }
 
 // The long way: MKW_HOST_TIME, MKW_TRACE=host (the first call of each function) and the blocking functions.
-__attribute__((noinline)) static void hostfn_entry_slow(Cpu *c, Slot *s) {
+__attribute__((noinline)) static void hostfn_entry_slow(Cpu *c, int i) {
+    HotSlot *h = &hot_slots[i];
+    Slot *s = &slots[i];
     if (__builtin_expect(host_time, 0)) {
         if (host_time < 0) {
             const char *e = cfg_get("MKW_HOST_TIME");
             host_time = e && *e && *e != '0';
         }
         if (host_time) {
-            __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
-            hostfn_timed(c, s);
+            __atomic_fetch_add(&slot_calls[i], 1, __ATOMIC_RELAXED);
+            hostfn_timed(c, i);
             return;
         }
     }
-    uint64_t n = __atomic_fetch_add(&s->calls, 1, __ATOMIC_RELAXED);
+    uint64_t n = __atomic_fetch_add(&slot_calls[i], 1, __ATOMIC_RELAXED);
     if (__builtin_expect(!n && (rt_trace & RT_TRACE_HOSTCALL), 0)) {
         char lr[96];
         rt_log("host call %s from %s", s->name, ldr_describe(c->x[30] - 4, lr, sizeof lr));
     }
-    if (s->blocking) {
-        hostfn_blocking(c, s->fn);
+    if (h->blocking) {
+        hostfn_blocking(c, h->fn);
         return;
     }
     if (kern_host_track && c->thread) {
-        hostfn_tracked(c, s->fn);
+        hostfn_tracked(c, h->fn);
         return;
     }
-    s->fn(c);
+    h->fn(c);
 }
 
 // 1.3 million calls a second in a 2-player race, most from the two threads that record the draws: the common call
-// reads its slot, counts itself without a lock (the count is a statistic: a lost one does not matter, and the
-// locked add was 12 % of this function) and goes on. entry_slow: MKW_HOST_TIME or MKW_TRACE=host is on, the fast way is
-// not plainly on, or none of it is known yet. MKW_HOSTFN_FAST (default 1; 0 the long way for every call, "ab").
+// reads its read-only hot slot, counts itself without a lock (in a separate array so fn's cache line stays shared) and
+// goes on. entry_slow: MKW_HOST_TIME or MKW_TRACE=host is on, the fast way is not plainly on, or none of it is known
+// yet. MKW_HOSTFN_FAST (default 1; 0 the long way for every call, "ab").
 static int entry_slow = 1;
 
 static void hostfn_entry(Cpu *c) {
     uint64_t i = (c->pc - RT_HOSTFN_BASE) >> 4;
     if (__builtin_expect((c->pc & 15) || i >= (uint64_t)nslots, 0)) bad_entry(c);
-    Slot *s = &slots[i];
-    if (__builtin_expect(entry_slow | s->slow, 0)) {
+    HotSlot *h = &hot_slots[i];
+    if (__builtin_expect(entry_slow | h->slow, 0)) {
         if (host_time < 0) {
             const char *e = cfg_get("MKW_HOST_TIME");
             host_time = e && *e && *e != '0';
@@ -264,17 +286,17 @@ static void hostfn_entry(Cpu *c) {
         if (fast < 0) fast = rt_knob("HOSTFN_FAST", "1");
         int diag = host_time || (rt_trace & RT_TRACE_HOSTCALL);
         entry_slow = diag || fast != 1;
-        if (diag || s->slow || !RT_KNOB_ON(fast)) {
-            hostfn_entry_slow(c, s);
+        if (diag || h->slow || !RT_KNOB_ON(fast)) {
+            hostfn_entry_slow(c, (int)i);
             return;
         }
     }
-    s->calls++;
-    if (kern_host_track && c->thread) {
-        hostfn_tracked(c, s->fn);
+    slot_calls[i]++;
+    if (__builtin_expect(kern_host_track && c->thread, 1)) {
+        hostfn_tracked(c, h->fn);
         return;
     }
-    __attribute__((musttail)) return s->fn(c);
+    __attribute__((musttail)) return h->fn(c);
 }
 
 // A guest jump to the rt_call return sentinel: guest code used x30 as data, which a lifted RET never does.
@@ -286,7 +308,7 @@ static void return_sentinel(Cpu *c) {
 uint64_t hostfn_address(GuestFn fn) {
     if (!sealed) rt_fatal("hostfn_address before hostfn_seal");
     for (int i = 0; i < nslots; i++)
-        if (slots[i].fn == fn) return slot_addr(i);
+        if (hot_slots[i].fn == fn) return slot_addr(i);
     rt_fatal("hostfn_address: %p is not a HOST_FUNCTION", (void *)fn);
 }
 
@@ -306,23 +328,24 @@ void hostfn_seal(void) {
 
 uint64_t hostfn_calls(void) {
     uint64_t n = 0;
-    for (int i = 0; i < nslots; i++) n += __atomic_load_n(&slots[i].calls, __ATOMIC_RELAXED);
+    for (int i = 0; i < nslots; i++) n += __atomic_load_n(&slot_calls[i], __ATOMIC_RELAXED);
     return n;
 }
 
 static int by_calls(const void *a, const void *b) {
-    uint64_t x = (*(const Slot *const *)a)->calls, y = (*(const Slot *const *)b)->calls;
+    uint64_t x = slot_calls[*(const int *)a], y = slot_calls[*(const int *)b];
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
 void hostfn_report(void) {
-    static const Slot *order[MAX_HOSTFN];
+    static int order[MAX_HOSTFN];
     int n = 0;
     for (int i = 0; i < nslots; i++)
-        if (__atomic_load_n(&slots[i].calls, __ATOMIC_RELAXED)) order[n++] = &slots[i];
+        if (__atomic_load_n(&slot_calls[i], __ATOMIC_RELAXED)) order[n++] = i;
     qsort(order, n, sizeof *order, by_calls);
     rt_log("host calls: %llu in %d of %d host functions", (unsigned long long)hostfn_calls(), n, nslots);
-    for (int i = 0; i < n; i++) rt_log("  %10llu  %s", (unsigned long long)order[i]->calls, order[i]->name);
+    for (int i = 0; i < n; i++)
+        rt_log("  %10llu  %s", (unsigned long long)slot_calls[order[i]], slots[order[i]].name);
 }
 
 uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) {

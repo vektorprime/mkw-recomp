@@ -243,8 +243,9 @@ typedef struct MkwPluginApi {
     // ---- on a guest thread (inside an override)
     // Calls guest code at fn with n (at most 8) integer arguments; returns x0. c is the MkwCpu the override got.
     uint64_t (*call)(MkwCpu *c, uint64_t fn, int n, ...);
-    // Inside an override: what the call would have run without it (the game's own definition of the symbol, or the
-    // function at the overridden address). Arguments as they are in c; returns x0.
+    // Inside an override: what the call would have run without it (the runtime's own replacement of the symbol when it
+    // has one, else the game's own definition, or the function at the overridden address). Arguments as they are in c;
+    // returns x0.
     uint64_t (*call_original)(MkwCpu *c);
     MkwCpu *(*current_cpu)(void);    // the calling guest thread's MkwCpu, NULL on other threads
     int (*core_away)(void);          // before a blocking host wait: gives the virtual core up ...

@@ -169,3 +169,210 @@ def test_compare_and_reduction(exe: Path) -> None:
     assert sampler(exe, "1,1,1,1,1,1,4,1")["red"] == "0"  # a compare sampler takes no reduction
     assert sampler(exe, "1,1,1,1,1,0,0,1")["red"] == "1"
     assert sampler(exe, "1,1,1,1,1,0,0,2")["red"] == "2"
+
+
+RW_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef uint64_t VkSampler;
+#define VK_NULL_HANDLE ((VkSampler)0)
+typedef int PlatMutex;
+typedef struct { uint32_t tag; } view_t;
+typedef struct { uint8_t mirrored, gpu_owned; uint64_t addr; } VkTexImage;
+typedef struct { void *mem; struct { uint64_t size; } L; } tex_t;
+typedef struct Tex {
+    VkTexImage pub;
+    tex_t t;
+    uint32_t wgen, checked, seen, n_up;
+    int uploaded, last_ch, texpre_ticket;
+    uint8_t pf;
+    uint64_t use;
+} Tex;
+typedef struct {
+    Tex *ce;
+    uint32_t cgen, cepoch;
+    view_t cview;
+    uint8_t chas_view, used, has_view;
+    view_t v;
+    tex_t t;
+} TexSlot;
+typedef struct { int p; VkSampler s, sp; uint8_t used; } SampSlot;
+
+static TexSlot tslot_buf[4];
+static TexSlot *tslots = tslot_buf;
+static int ntslots = 4;
+static SampSlot sslot_buf[4];
+static SampSlot *sslots = sslot_buf;
+static int nsslots = 4;
+static uint32_t agen[16];
+static uint64_t sinfo_buf[4], schk_buf[4];
+static uint64_t *sinfo = sinfo_buf, *schk = schk_buf;
+static uint32_t submit_epoch = 5, vk_tex_reg_limit = 0, slots_gen = 1, reg_serial = 1;
+static int tex_tt_on = 0;
+static int64_t tex_lead_n[6], tex_lead_bytes[6];
+static uint64_t *tex_reg_ns = NULL;
+static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_slots_sh_lock, n_fresh;
+static int n_stripe_sh, n_stripe_ex;
+static uint64_t n_checks;
+static int rereg_on_fresh;
+static Tex e_main, e_other;
+
+static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; n_stripe_sh++; }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; }
+static void plat_mutex_lock(PlatMutex *m) { (void)m; n_stripe_ex++; }
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static uint32_t agen_idx(uint64_t addr) { return (uint32_t)((addr >> 12) & 15u); }
+static void rt_fatal(const char *fmt, ...) { (void)fmt; abort(); }
+static int vk_guard_on(void) { return 0; }
+static int vk_guard_test(void) { return 0; }
+enum { GUARD_TEST_FREE = 1 };
+static void vk_guard_note(uint64_t *u) { (void)u; }
+static void vk_guard_test_free(uint64_t u) { (void)u; }
+static uint64_t plat_now_ns(void) { return 0; }
+static void unresolved_note(int id, const TexSlot *s) { (void)id, (void)s; }
+static void late_note(int id, const TexSlot *s) { (void)id, (void)s; }
+static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
+static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
+    *view = s->v, *has_view = s->has_view;
+    return &e_main;
+}
+static int n_batch_snap, batch_ch[8];
+static void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, const uint32_t *sinces,
+                                      uint32_t ep, int n, uint32_t *now, int8_t *ch) {
+    (void)addrs, (void)sizes, (void)sinces, (void)ep;
+    n_batch_snap++;
+    *now = 200;
+    for (int i = 0; i < n; i++) ch[i] = (int8_t)batch_ch[i];
+}
+static uint32_t vk_texture_epoch(void) { return submit_epoch; }
+static int vk_texture_checked(int id, uint32_t ep) {
+    return id >= 0 && id < ntslots && (uint32_t)(schk[id] >> 32) == ep &&
+           (uint32_t)schk[id] == agen[sinfo[id] & 0xffff];
+}
+static void vk_texture_lock_shared(void) { n_shared_lock++; }
+static void vk_texture_unlock_shared(void) {}
+static void vk_texture_lock(void) { n_excl_lock++; }
+static void vk_texture_unlock(void) {}
+static void unlock_slots(void) { n_slots_unlock++; }
+static void lock_slots(void) { n_slots_relock++; }
+static void lock_slots_shared(void) { n_slots_sh_lock++; }
+static void unlock_slots_shared(void) {}
+static void make_fresh_snap(Tex *e) {
+    (void)e;
+    n_fresh++;
+    if (rereg_on_fresh) {
+        tslots[0].ce = NULL;
+        tslots[0].cepoch = 0;
+        schk[0] = 0;
+    }
+}
+
+const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
+#include "rw_slots.inc"
+
+int main(void) {
+    // 1. Shared hit: resolved slot in current agen + submit_epoch skips exclusive lock
+    e_main = (Tex){.pub = {.mirrored = 0, .gpu_owned = 1}, .uploaded = 1, .checked = 5, .seen = 1};
+    agen[3] = 9;
+    sinfo[0] = (1ull << 16) | 3u;
+    tslots[0] = (TexSlot){.ce = &e_main, .cgen = 9, .cepoch = 5, .cview = {77}, .chas_view = 1, .used = 1, .v = {11}};
+    view_t v = {0};
+    int hv = 0;
+    const VkTexImage *img = vk_texture_by_id(0, &v, &hv);
+    if (img != &e_main.pub || v.tag != 77 || hv != 1 || e_main.seen != 5 || n_shared_lock != 1 || n_excl_lock != 0)
+        return 1;
+
+    // 2. Epoch mismatch falls back to exclusive lock; non-mirrored GPU-owned does not drop slots_lock
+    submit_epoch = 6;
+    n_shared_lock = n_excl_lock = n_slots_unlock = n_slots_relock = n_fresh = 0;
+    img = vk_texture_by_id(0, &v, &hv);
+    if (img != &e_main.pub || n_shared_lock != 1 || n_excl_lock != 1 || n_fresh != 1 || n_slots_unlock != 0 ||
+        tslots[0].cepoch != 6 || schk[0] != ((6ull << 32) | 9u))
+        return 2;
+
+    // 3. Mirrored non-GPU-owned drops slots_lock during make_fresh_snap and handles concurrent re-registration
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0}, .uploaded = 1, .checked = 5};
+    submit_epoch = 7;
+    tslots[0].ce = &e_main, tslots[0].cgen = 9, tslots[0].cepoch = 6, tslots[0].cview.tag = 88, tslots[0].chas_view = 1;
+    schk[0] = (6ull << 32) | 9u;
+    rereg_on_fresh = 1;
+    n_slots_unlock = n_slots_relock = n_fresh = 0;
+    img = vk_texture_by_id_locked(0, &v, &hv);
+    if (img != &e_main.pub || v.tag != 88 || hv != 1 || n_fresh != 1 || n_slots_unlock != 1 || n_slots_relock != 1 ||
+        tslots[0].ce != NULL || tslots[0].cepoch != 0 || schk[0] != 0)
+        return 3;
+
+    // 4. Shared sampler helpers: cached hit, empty-slot hit, uncached miss
+    sslots[0] = (SampSlot){.s = (VkSampler)0x123, .sp = (VkSampler)0x456, .used = 1};
+    sslots[1] = (SampSlot){.s = VK_NULL_HANDLE, .sp = VK_NULL_HANDLE, .used = 1};
+    sslots[2] = (SampSlot){.used = 0};
+    VkSampler out = (VkSampler)999;
+    if (!vk_sampler_by_id_shared(0, &out) || out != (VkSampler)0x123) return 4;
+    if (!vk_sampler_point_by_id_shared(0, &out) || out != (VkSampler)0x456) return 5;
+    if (vk_sampler_by_id_shared(1, &out) != 0 || vk_sampler_point_by_id_shared(1, &out) != 0) return 6;
+    if (!vk_sampler_by_id_shared(2, &out) || out != VK_NULL_HANDLE) return 7;
+    if (!vk_sampler_point_by_id_shared(99, &out) || out != VK_NULL_HANDLE) return 8;
+    // 5. vk_texture_register: fast path takes slots_lock shared + stripe lock; idempotent re-register takes only
+    // shared stripe lock and skips invalidation (slots_gen, ce, schk unchanged).
+    tex_t ta = {.mem = (void *)0x3000, .L = {.size = 4096}};
+    tex_t tb = {.mem = (void *)0x4000, .L = {.size = 8192}};
+    view_t va = {42};
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    uint32_t sg0 = slots_gen;
+    vk_texture_register(2, &ta, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 || slots_gen != sg0 + 1 || !tslots[2].used)
+        return 10;
+    tslots[2].ce = &e_main, schk[2] = 0x1234;
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    sg0 = slots_gen;
+    vk_texture_register(2, &ta, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_sh != 1 || n_stripe_ex != 0 ||
+        slots_gen != sg0 || tslots[2].ce != &e_main || schk[2] != 0x1234 || vk_tex_reg_same != 1)
+        return 11;
+    // Changing descriptor updates slot under stripe exclusive without taking slots_lock exclusive
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    vk_texture_register(2, &tb, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 ||
+        slots_gen != sg0 + 1 || tslots[2].ce != NULL || schk[2] != 0)
+        return 12;
+
+    // 6. Batched precheck: clean mirrored slot checked via batch without make_fresh_snap; dirty slot falls back
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x2000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 7};
+    static Tex e_dirty = {.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x3000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 7};
+    submit_epoch = 9;
+    sinfo[0] = (1ull << 16) | 3u, sinfo[1] = (1ull << 16) | 3u;
+    tslots[0] = (TexSlot){.ce = &e_main, .cgen = 9, .cepoch = 8, .used = 1};
+    tslots[1] = (TexSlot){.ce = &e_dirty, .cgen = 9, .cepoch = 8, .used = 1};
+    schk[0] = schk[1] = 0;
+    batch_ch[0] = 0, batch_ch[1] = 1, rereg_on_fresh = 0;
+    n_batch_snap = n_fresh = n_excl_lock = 0;
+    uint32_t tids[2] = {0, 1};
+    uint32_t checked = vk_texture_precheck_batch(tids, 2);
+    if (checked != 2 || n_batch_snap != 1 || n_fresh != 1 || tslots[0].cepoch != 9 || tslots[1].cepoch != 9)
+        return 13;
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = (
+        srccut.between(SOURCE, "#define SLOT_STRIPES", "void vk_texture_register(")
+        + srccut.function(SOURCE, "void vk_texture_register(")
+        + srccut.function(SOURCE, "int vk_texture_by_id_shared(")
+        + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id(")
+        + srccut.function(SOURCE, "uint32_t vk_texture_precheck_batch(")
+        + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id_locked(")
+        + srccut.function(SOURCE, "int vk_sampler_by_id_shared(")
+        + srccut.function(SOURCE, "int vk_sampler_point_by_id_shared(")
+    )
+    return srccut.build(tmp_path_factory.mktemp("slots_rw"), RW_HARNESS, {"rw_slots.inc": cut})
+
+
+def test_shared_slot_and_sampler_fast_paths(rw_exe: Path) -> None:
+    r = srccut.run(rw_exe)
+    assert r.returncode == 0, f"rc={r.returncode} stdout={r.stdout} stderr={r.stderr}"

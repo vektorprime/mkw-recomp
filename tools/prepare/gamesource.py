@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from machine import Failed, emit
+from machine import Failed, emit, runtime_exe
 from nup import Nup, is_nup
 
 # (prepare.py put recomp/ on the path, through build.py)
@@ -35,7 +35,7 @@ def is_nx(path: Path) -> bool:
 def unpack(runtime: Path, pkg: Path, dest: Path | str, *prefixes: str) -> str:
     """Files of a packed dump (.nup or .nx) under dest as loose files, by the runtime: only those under the prefixes
     ("exefs", "romfs/Mals"). Returns its "unpack: N files, B bytes" line (the log lines come first); dest "-" counts only."""
-    exe = runtime / ("mkw.exe" if os.name == "nt" else "mkw")
+    exe = runtime_exe(runtime)
     p = subprocess.Popen([str(exe), "--unpack", str(pkg), str(dest), *prefixes], stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")  # fmt: skip
     head, tail = "", []
@@ -63,7 +63,7 @@ def verify_package(runtime: Path, pkg: Path) -> None:
     """Every file of a packed dump read back and each .zs decompressed, by the runtime (mkw --verify,
     runtime/sdk/fs/pack_verify.c). Why: the file count let damaged copies through, and they crashed far from the cause:
     a .nup entry that does not decompress when a course loads (#684), a damaged Product_180.sarc.zs after Play (#404)."""
-    exe = runtime / ("mkw.exe" if os.name == "nt" else "mkw")
+    exe = runtime_exe(runtime)
     p = subprocess.Popen([str(exe), "--verify", str(pkg)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          encoding="utf-8", errors="replace")  # fmt: skip
     damaged, summary = [], ""
@@ -109,8 +109,9 @@ def find_game(src: Path) -> tuple[Path, Path]:
 
 def count_files(top: Path, enough: int) -> int:
     n = 0
-    for _, _, files in os.walk(top):
-        n += len(files)
+    for _, dirs, files in os.walk(top):
+        dirs[:] = [x for x in dirs if not x.startswith(".")]  # not game files, as copy_tree (#1199)
+        n += sum(1 for f in files if not f.startswith("."))
         if n >= enough:
             break
     return n

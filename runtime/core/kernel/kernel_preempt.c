@@ -76,6 +76,7 @@ void ap_init(void) {
 // owner is read from the mutex word, so it follows hand-offs). Holding G.
 static int eff_prio(const RtThread *o) {
     int p = o->prio;
+    if (!g_wait_locks) return p;   // fast path: no thread is blocked on a guest mutex
     for (const RtThread *w = g_wait; w; w = w->next)
         if (w->wkind == W_LOCK && w->prio < p && w->waddr &&
             (__atomic_load_n((const uint32_t *)(uintptr_t)w->waddr, __ATOMIC_RELAXED) & ~WAITERS_BIT) == o->handle)

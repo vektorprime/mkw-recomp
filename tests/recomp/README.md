@@ -7,6 +7,8 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | File | What it checks |
 |---|---|
 | `test_gen.py` | The recompiler's driver recomp/gen.py on hand-assembled code and scripted files: |
+| `test_logic_steps.py` | recomp/logic_steps.py, the logichz set's constant sites, over a model main (ARM64 words encoded here): |
+| `test_patches.py` | recomp/patches.py's slot lines, the patch page's floats the runtime derives when the logic rate changes (fps-libres): |
 | `test_patches_mkw_190.py` | recomp/patches-mkw-190.txt's zstd sites: every bl to ZSTD_decompressMultiFrame (main+0xf340) without a DDict goes to host_multiframe. |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
 | `test_regs.py` | recomp/regs.py, the function-local registers of the generated C (plan, Plan.resolve, Plan.decl), over model functions: |

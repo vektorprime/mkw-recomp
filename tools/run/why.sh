@@ -12,8 +12,11 @@ if [ -n "${CLAUDECODE:-}" ] && [ -z "${MKW_RUN_WHY:-}" ]; then
     "tools/test/replay.sh build/cap/<name> (captures here: ${caps:-none}; a new one with MKW_CAPTURE)." >&2
   exit 1
 fi
-# MKW_RUN_NEED and the out-of-game checks (tools/runner/need.py: back-end-only changes go to a replay, cited tests run)
-if [ -n "${CLAUDECODE:-}" ]; then
+# MKW_RUN_NEED and the out-of-game checks (tools/runner/need.py: back-end-only changes go to a replay, cited tests run).
+# Not for a replay (NAME --replay, dev/tools/win.sh replay): it is the out-of-game check need.py sends runs to, and no
+# kind of MKW_RUN_NEED fits it (09/12/2026: the replay of #1188 on the Windows PC refused). Nor for a probe (--probe-*):
+# it starts no game either (11/12/2026: --probe-astc on the Windows PC refused as a run).
+if [ -n "${CLAUDECODE:-}" ] && [[ ${1:-} != --replay && ${1:-} != --probe-* ]]; then
   py=${PYTHON:-$(command -v python3 || command -v python)}   # Git Bash on Windows has only python
   "${py:?why.sh: no python to run need.py}" "$(dirname "${BASH_SOURCE[0]}")/../runner/need.py" check     "${MKW_RUN_NAME:-${1:-}}" || exit 1
 fi

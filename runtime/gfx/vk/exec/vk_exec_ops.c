@@ -443,12 +443,16 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
 
 // ---- bind ops
 
-static void bind_handles(uint64_t *dst, int cap, const p_bind_handles *b) {
+static int bind_handles(uint64_t *dst, int cap, const p_bind_handles *b) {
     if (b->stage < 0 || b->stage >= NVN_BIND_STAGES || b->first < 0 || b->n < 0 || b->n > 32 || b->first + b->n > cap) {
         warn_once(W_BIND, "a bind of %d handles at %d of stage %d is out of range: ignored", b->n, b->first, b->stage);
-        return;
+        return 0;
     }
-    memcpy(&dst[b->first], b->h, sizeof(uint64_t) * (size_t)b->n);
+    if (!b->n) return 0;
+    size_t bytes = sizeof(uint64_t) * (size_t)b->n;
+    if (!memcmp(&dst[b->first], b->h, bytes)) return 0;
+    memcpy(&dst[b->first], b->h, bytes);
+    return 1;
 }
 
 // DrawMeshTasks without VK_EXT_mesh_shader: the task program (if any) and the mesh
@@ -586,8 +590,10 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
     }
     case OP_BIND_TEX: {
         const p_bind_handles *b = payload;
-        bind_handles(b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->tex[b->stage] : NULL, 128, b);
-        ex->tex_serial++;
+        if (bind_handles(b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->tex[b->stage] : NULL, 128, b)) {
+            ex->tex_serial++;
+            if (b->stage == NVN_STAGE_FS) ex->fs_tex_serial++;
+        }
         break;
     }
     case OP_BIND_SAMP: {
@@ -597,8 +603,8 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
     }
     case OP_BIND_IMG: {
         const p_bind_handles *b = payload;
-        bind_handles(b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->img[b->stage] : NULL, 32, b);
-        ex->tex_serial++;   // feedback_scan reads only textures: a rescan at most
+        if (bind_handles(b->stage >= 0 && b->stage < NVN_BIND_STAGES ? ex->img[b->stage] : NULL, 32, b))
+            ex->tex_serial++;   // feedback_scan reads only FS textures (fs_tex_serial)
         break;
     }
     case OP_PUSH_CONST: {   // the recorder clamped offset and size to the bank (nvn_api_cmd.c push_const)
@@ -609,9 +615,7 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
         const p_push_const *b = payload;
         if (b->stage >= 0 && b->stage < NVN_BIND_STAGES && b->offset >= 0 && b->size >= 0 &&
             (uint32_t)b->offset + (uint32_t)b->size <= NVN_C24_BYTES) {
-            for (int st = 0; st < NVN_BIND_STAGES; st++)
-                if (b->stage == NVN_STAGE_CS ? st == NVN_STAGE_CS : st != NVN_STAGE_CS)
-                    memcpy(ex->c24[st] + b->offset, b->data, (size_t)b->size);
+            memcpy(ex->c24[b->stage == NVN_STAGE_CS] + b->offset, b->data, (size_t)b->size);
         }
         break;
     }

@@ -229,6 +229,7 @@ static struct {
     Gpu g;
     uint32_t w, h, gen, handle;
     int copy;                          // this frame's layout may name it: the present records the blit
+    int ready;                         // P.g.img has been blitted at least once and is in SHADER_READ_ONLY_OPTIMAL
     int failed;
 } P;
 
@@ -409,6 +410,11 @@ static int stage(Tex *t) {
 // plugin's sRGB page cannot show), at the size the drawings asked for at most. Its image is made here, before the
 // layout, so the drawings get its handle; gfx_present.c fills it in this present's command buffer.
 static void picture_frame(const MenuTarget *mt) {
+    if (mt->menu_only) {
+        // Menu-only redraw (MKW_MENU_FPS): no new game frame to blit; keep the previously captured image as-is.
+        P.copy = 0;
+        return;
+    }
     int want = overlay_picture_height(mt->picture[3]);   // the runtime's own overlay shows it too (ui/overlay)
     for (int i = 0, n = g_n.load(); i < n; i++) {
         int p = g_draws[i].picture.load(std::memory_order_relaxed);
@@ -418,12 +424,13 @@ static void picture_frame(const MenuTarget *mt) {
     int pw = mt->picture[2], ph = mt->picture[3];
     if (!want || mt->hdr || pw <= 0 || ph <= 0 || V.failed) {
         if (P.g.img) old_add(&P.g, 0);
+        P.ready = 0;
         P.failed = 0;
         return;
     }
     uint32_t h = (uint32_t)(ph < want ? ph : want), w = (uint32_t)(((int64_t)pw * h + ph / 2) / ph);
     if (w < 1) w = 1;
-    if (P.g.img && (P.w != w || P.h != h)) old_add(&P.g, 0);
+    if (P.g.img && (P.w != w || P.h != h)) old_add(&P.g, 0), P.ready = 0;
     if (!P.g.img) {
         if (P.failed) return;
         if (!image_make(&P.g, w, h, 1)) {
@@ -565,6 +572,7 @@ extern "C" void plugins_overlay_record(VkCommandBuffer cb, uint32_t serial, uint
 extern "C" int plugins_overlay_picture_take(VkImage *img, uint32_t *w, uint32_t *h) {
     if (!P.copy) return 0;
     P.copy = 0;
+    P.ready = 1;
     *img = P.g.img, *w = P.w, *h = P.h;
     return 1;
 }
@@ -584,6 +592,7 @@ extern "C" void plugins_overlay_vk_lost(void) {
     for (int i = 0; i < g_old_n; i++) g_old[i].g.ds = VK_NULL_HANDLE;
     P.g.ds = VK_NULL_HANDLE;
     P.copy = 0;
+    P.ready = 0;
     g_ds_n = 0;
 }
 
@@ -603,7 +612,7 @@ extern "C" void plugins_overlay_vk_release(void) {
     for (int i = 0; i < g_old_n; i++) gpu_free(&g_old[i].g);
     g_old_n = g_pending = 0;
     gpu_free(&P.g);
-    P.w = P.h = 0, P.failed = 0;
+    P.w = P.h = 0, P.ready = 0, P.failed = 0;
     if (V.linear) vkDestroySampler(V.dev, V.linear, nullptr);
     if (V.nearest) vkDestroySampler(V.dev, V.nearest, nullptr);
     V.dev = VK_NULL_HANDLE, V.vma = VK_NULL_HANDLE, V.linear = V.nearest = VK_NULL_HANDLE, V.failed = 0;
@@ -612,7 +621,7 @@ extern "C" void plugins_overlay_vk_release(void) {
 // Present thread, while a drawing is laid out: the texture id of a command's handle, 0 when it names nothing that
 // this frame can sample (not uploaded yet, destroyed, the picture of another frame).
 static VkDescriptorSet tex_ds(uint32_t handle) {
-    if ((handle & 0xff) == PIC_SLOT) return P.copy && handle == P.handle ? P.g.ds : VK_NULL_HANDLE;
+    if ((handle & 0xff) == PIC_SLOT) return (P.copy || P.ready) && handle == P.handle ? P.g.ds : VK_NULL_HANDLE;
     plat_mutex_lock(&g_tex_lock);
     Tex *t = tex_of(handle);
     VkDescriptorSet ds = t && (t->uploaded || t->up.buf) ? t->g.ds : VK_NULL_HANDLE;
@@ -623,9 +632,12 @@ static VkDescriptorSet tex_ds(uint32_t handle) {
 // The runtime's own overlay (ui/overlay), while it lays out its frame: the game's picture this present fills, as
 // ImGui's texture id with its size (0: none this frame), and the id of a plugin's texture a mod's page names there.
 extern "C" uint64_t plugins_overlay_picture_id(uint32_t *w, uint32_t *h) {
-    if (!P.copy) return 0;
+    if ((!P.copy && !P.ready) || !P.g.ds) return 0;
     *w = P.w, *h = P.h;
     return (uint64_t)(ImTextureID)P.g.ds;
+}
+extern "C" int plugins_overlay_picture_ready(void) {
+    return P.ready && P.g.img != VK_NULL_HANDLE && P.g.ds != VK_NULL_HANDLE;
 }
 extern "C" uint64_t plugins_overlay_texture_id(uint32_t handle) { return (uint64_t)(ImTextureID)tex_ds(handle); }
 

@@ -1,5 +1,5 @@
 // The "tools" page: the start screen's Tools (ui/launcher/launcher.cpp page_tools) and the last run's notice
-// (lastrun_row) as rows: Saves (back up, open the folders), Shortcuts, Updates (to the update page), Problems (the last
+// (lastrun_row) as rows: Saves (back up, import one, open the folders), Shortcuts, Updates (to the update page), Problems (the last
 // run's end, report a problem, open the log folder). Add to Steam is not here: it needs the library images the start
 // screen's window draws (see README.md).
 #include "tools_view.h"
@@ -100,6 +100,9 @@ ToolsOut tools_view(Ui &ui, ToolsView &v, const PageRect &r) {
                    !busy && v.player_dir && v.setup_tools, c.x0, &y, c.x1))
             out.backup = true;
     }
+    if (action(ui, "tools.import", "folder", T(UI_TOOLS_IMPORT), v.import_note, v.import_bad ? p.warn : 0,
+               !busy && v.player_dir && v.setup_tools, c.x0, &y, c.x1))
+        out.import_save = true;
     if (action(ui, "tools.saves", "folder", T(UI_TOOLS_OPEN_SAVES), "", 0, v.player_dir, c.x0, &y, c.x1)) out.open_saves = true;
     if (action(ui, "tools.backups", "folder", T(UI_TOOLS_OPEN_BACKUPS), "", 0, true, c.x0, &y, c.x1)) out.open_backups = true;
 

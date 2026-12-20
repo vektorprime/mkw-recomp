@@ -1,0 +1,35 @@
+site	verdict	const_site	kind	value	note
+main+0x225bf20	LERP	main+0x225bf20	load	0.1	k=0.1 pos lerp 0x2d0..0x2d8 toward 0x240.. (f_700225beb0.c:39-48); s6 only these 3 muls. Same fn also passes 0.02 (ldr 0x225bf60, main+0x2d2771c) to f_7000448d50 as a 2nd k
+main+0x2272350	LERP	main+0x2272350	load	0.1	k=0.1 lerp 0x25c/0x260.. (f_7002271cd0.c:388-396); s6 = same k for 2 groups of 3 lerps. First-branch twin load at 0x227222c (c:357-365) is its own ldr
+main+0x2279370	LERP	main+0x2279370	load	0.03	k=0.03 lerp of 0x7b0..0x7b8 (f_7002279320.c:70-76); s9 shared by 3 more lerp groups (0x2279714, 0x2279768); other branch has its own ldr
+main+0x227951c	LERP	main+0x227951c	load	0.03	k=0.03 lerp 0x7a4..0x7ac (f_7002279320.c:41-45); s6 also used by 3 more muls (0x2279584..90, same k). Copy in other branch (c:174-178) has own ldr
+main+0x22795ec	LERP	main+0x22795ec	load	0.1	k=0.1 lerp 0x430..0x438 (f_7002279320.c:32-36); s6 only these 3 muls. Twin in other branch at 0x22794cc (c:135-139)
+main+0x2279a3c	LERP	main+0x2279a3c	load	0.1	k=0.1 lerp 0x794..0x79c toward 0x788.. (f_7002279850.c:233-241), done every step; target raycast every 15th step (counter %15, c:196-232)
+main+0x2282444	SCALE	main+0x2282410	load	0.005	sweep site is deg2rad 0.01745 (clamp bounds, c:209), not k. Real: 0x988 += PID(err*0.005) (f_7002282030.c:200-202; ldr s1 main+0x2d27a44). PID f_700215d050 dt/60 already patched; gain unclear: DOUBTFUL
+main+0x2282fa4	LERP	main+0x2282fa4	load	0.1	k=0.1 lerp 0x9c4..0x9cc toward 0x9b8.. every step (f_7002282e30.c:244-252); the target is re-raycast every 10th step (c:192); s6 only these 3 muls
+main+0x2283e44	LERP	main+0x2283e44	load	0.05	k=0.05 lerp 0x96c..0x974 toward stack target (f_7002283d00.c:116-120); ldr s6 main+0x2d27230 only used by these 3 muls
+main+0x228932c	TICK	-	-	-	0x36c +1 per step while state==1 and flag 0x80 set, fires (sets flag 1) when >299 = 300 steps; compared in same fn at 0x2289334 (f_7002289160.c:82-85). 0x378 +1 at 0x22891ec: unchecked
+main+0x22891d4	TICK	-	-	-	EXTRA: 0x374 +1 per step in state 1 (f_7002289160.c:66), compared with 0x370 at 0x2289384 (c:92, minimum age gate); other timer of the same fn, not in input
+main+0x229dcb4	SCALE	main+0x229dcb4	load	0.555	0x360 += +-0x254*0.555 per step (rotation angle of a part, f_700229dc80.c:15-17; ldr s1 main+0x2d26ff4), s1 only used here; angle sent to f_70025500f0
+main+0x229dd04	SCALE	main+0x229dd04	load	0.34	0x370 += +-0x254*0.34 per step, second rotating part (f_700229dc80.c:22; ldr s1 main+0x2d26dc8), s1 only here
+main+0x22a0910	SCALE	main+0x22a0910	load	0.00462962966	1/216=1/(3.6*60): effect velocity vec * speed * 1/216 -> f_7002223db0 (f_70022a0770.c:186-188); s8 only these 3 muls. Same class as 0x22236d0 (c7.out.tsv:20)
+main+0x22a69d8	TICK	-	-	-	0x288 +1 per step while button held, flag 0x290=1 when >299 (300 steps); compared 0x22a69e0 same fn (f_70022a6910.c:67-71). 0x294 ramps +-0.05/step via 23abca0/abcc0: SCALE not in input
+main+0x22a6a20	TICK	-	-	-	EXTRA: other arm, 0x28c +1 per step while not held, clears flag 0x290 when >=300 (f_70022a6910.c:63-66; compared 0x22a6a28..); 0x288 reset to 0 in same branch
+main+0x22a7b9c	LERP	main+0x22a7b9c	load	0.1	k=0.1 lerp 0x23c..0x244 toward [0x208]+0x98.. (f_70022a7b10.c, asm 0x22a7ba0-bcc); s8 also used by one more fmadd at 0x22a7bf8, same k
+main+0x22a7e5c	TICK	-	-	-	0x3e4 +1 per call (negative=disabled), action when >=240 steps (cmp #0xef at 0x22a7e68, same fn); state timeout then f_70023a85e0 / reset
+main+0x22a7fec	TICK	-	-	-	field +8 +1 per call, fn returns (old>239) i.e. true after 240 steps in the state (0x22a7ff0 cmp #0xef, f_70022a7f60.c:30-33)
+main+0x22be404	TICK	-	-	-	0x2e8 +1 per step while 0x2ec active, compared >=420 (0x1a4) at 0x22be41c in same fn (a 7 s timeout: ends effect unless f_2268410==2)
+main+0x22c4b5c	OUT	-	-	-	red-black tree rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 compared with 2 (f_70022c4b40.c:21-25); not time
+main+0x22c9f00	OUT	-	-	-	1/60 dt in 0x6f8 += v*dt (f_70022c9ea0.c:640); ALREADY PATCHED as STEP (patches-mkw-190.txt:467, logic-steps-190.tsv:876), nothing left here
+main+0x22cc39c	OUT	-	-	-	(a+2b)/3 spline control-point math, 1/3 weight (f_70022cc190.c:57-62); geometry, not smoothing
+main+0x22cc410	OUT	-	-	-	(a+2b)/3 spline control-point math, same fn second branch (f_70022cc190.c:78-83); geometry
+main+0x22d1464	LERP	main+0x22d1464	load	0.1	k=0.1 lerp 0x278..0x280 toward [obj]+0x18.. (f_70022d1400 asm 0x22d1480-a0); s6 also feeds 3 more lerps at 0x22d14c4-cc, same k
+main+0x22d4010	LERP	main+0x22d4010	load	0.12	k=0.12 lerp of 0x248 toward clamp(+-1.5)*s8 (f_70022d3ee0.c:215-216; ldr s2 main+0x2d26f84, only used at 0x22d4034); 1.5 bounds are limits
+main+0x22dce14	LERP	main+0x22dce14	load	0.1	k=0.1 lerp 0x3a4..0x3ac toward [x8]+8.. (f_70022dcd20 asm 0x22dce18-44); s6 only these 3 muls
+main+0x22df6c0	TICK	-	-	-	0x46c +1 per step while moved-distance < s8 (reset to 0 otherwise), after >=120 (cmp #0x78 at 0x22df6c8, same fn) calls f_22deee0; stuck timer. s8 is per-step distance: halves at N=120 too
+main+0x22e26f0	LERP	main+0x22e26f0	load	0.1	k=0.1 for 0x368 lerp (f_70022e2690.c:78) AND slerp of 0x340 block (fmov s0,s8 at 0x22e2748, c:60); s8 shared by both, patching the ldr covers both
+main+0x22e609c	LERP	main+0x22e609c	load	0.1	k=0.1 lerp 0x28c..0x294 toward [0x268]+0x98.. (f_70022e6010 asm 0x22e60a0-cc); s8 also used by one more fmadd at 0x22e60f8, same k
+main+0x22e7df4	SCALE	main+0x22e7df4	fmov	0.5	fmov s13,#0.5: 0x348 += (1-i3/i4)*0.5 per step (f_70022e7d30.c:84, asm 0x22e7f28 fmadd s12,s13); s13 also halves angle for sinf/cosf (0x22e7e08): patch only the fmadd use
+main+0x22e95a8	LERP	main+0x22e95a0	fmov	0.5	0x290 = (y+y')/2 i.e. k=0.5 half-way step unless |d|<=0.01 (then snaps) (f_70022e91e0.c:147-160). Sweep site 0x22e95a8 is the 0.01 epsilon (ldr main+0x2d27234), not k; s3 reloaded after fmov
+main+0x22e9968	DECAY	main+0x22e995c	load	0.95	sweep site is dt 1/60 (already patched patches-mkw-190.txt:477). Real per-step v=(v-0.5)*0.95 on 0x2cc (f_70022e9860.c:41; ldr s2 main+0x2d27120, twin 0x22e9920); gravity -0.5 fmov 0x22e9950 (twin 0x22e9918)
+main+0x22ed144	LERP	main+0x22ed144	load	0.1	k=0.1 lerp 0x2e4..0x2ec toward [0x2c0..]+0x98 (f_70022ecd80.c:180-184); s8 also one more fmadd 0x22ed1e4. Same fn has 20 countdown subs 0x22ece00-f30 (c:85-110) in no input

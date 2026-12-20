@@ -368,8 +368,18 @@ uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
     return was ? was : proc;
 }
 
+// The logical processors the process may run on, as linux.c counts them (sched_getaffinity): a process started on
+// fewer (start /affinity, a launcher, a job object) sizes its thread pools to those, not to the whole machine, where
+// before it made the chunk threads, pipeline workers and texture threads of 24 CPUs on the 8 it had. All groups' when
+// it may run on every processor of its group: GetProcessAffinityMask sees one group, and none for a process in more.
 uint32_t plat_cpu_count(void) {
     DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    DWORD_PTR proc, sys;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys) && proc && proc != sys) {
+        DWORD k = 0;
+        for (DWORD_PTR m = proc; m; m &= m - 1) k++;
+        if (k < n) n = k;
+    }
     return n ? (uint32_t)n : 1;
 }
 

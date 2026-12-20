@@ -1,0 +1,49 @@
+site	verdict	const_site	kind	value	note
+main+0x22f72bc	SCALE	main+0x22f72bc	load	0.003	Zoom-like velocity f+0x48: v+=0.003/step (f_70022f7200.c:44,67), pos+=v, v capped by sqrt(2d/0.003)*0.003; same s9 also the brake divisor/cap (not only k). Same const reloaded at 0x22f7454,0x22f7528. 2nd-order: a scales (60/N)^2, v (60/N)
+main+0x22f7284	DECAY	main+0x22f7284	load	0.95	EXTRA: f+0x48 *= 0.95 per step (f_70022f7200.c:31), ldr [0x2d27000+0x120]; use 0.95^(60/N)
+main+0x22f7318	SCALE	main+0x22f7318	load	0.04	EXTRA: per-step velocity clamp +0.04 (-0.04 at 0x22f7328 ldr [0x2d27360]) on f+0x48 (f_70022f7200.c:~74); scales with 60/N
+main+0x22fe30c	OUT	-	-	-	+1 mod 0x14 (20) = ring-buffer index f+0x308 advanced once per event (f_70022fe280.c:66), not a time
+main+0x22fe2bc	TICK	-	-	-	EXTRA: f+0x33c +1 per step (f_70022fe280.c:85) compared with a table entry [f+0x330+idx*4] at 0x22fe2ac; reset on reaching it
+main+0x22ff210	TICK	-	-	-	f+0x2d4 +1 per step while f+0x2e0 active (f_70022fef10.c:60); compared with 0x1e etc. in f_70022ffca0 (0x22ffd08 cmp #0x1e, [x19,#0xcc]); 6 is a state compare
+main+0x22ff144	TICK	-	-	-	EXTRA: f+0x348 set to 10 (f_70022fef10.c:36) then subs #1 per step (0x22ff144) until <=0 (f_70022fef10.c:30)
+main+0x2303544	OUT	-	-	-	0.0174532924 = deg2rad, a unit constant clamping f+0x4e8 (f_70023033b0.c:~98), not a smoothing k; the smoothing sites are the EXTRA rows below
+main+0x2303524	LERP	main+0x2303524	load	0.05	EXTRA: f+0x4e8 += (t-x)*0.05 per step (f_70023033b0.c:83), ldr [0x2d27230]; k only used here
+main+0x2303578	LERP	main+0x2303578	load	0.1	EXTRA: f+0x4ec += (0-x)*0.1 per step when not bVar1 (f_70023033b0.c:120), ldr [0x2d2760c]
+main+0x23035a0	TICK	-	-	-	EXTRA: f+0x4f0 +1 per step = sine phase counter (sin(2pi/period*n), f_70023033b0.c:96); period from data. Fix +frames60
+main+0x23092ec	LERP	main+0x23092ec	fmov	0.5	fmov s6,#0.5 is k for 3 axes f+0x34/38/3c (f_7002309210.c:53-57), only use of s6 (hand-written, in disasm 0x2309320-0x230933c)
+main+0x2309354	LERP	main+0x2309354	load	0.3	EXTRA: f+0x4c/0x50 += (t-x)*0.3 (f_7002309210.c:61), ldr [0x2d27688]; progress input count f+500/total also steps, set elsewhere
+main+0x230ac44	TICK	-	-	-	f+0x158 +1 per step while f+0x154==1, f+0x150=n/30, ends at ==0x1e (f_700230abb0.c:66-69; fmov s1,#30 at 0x230ac40 must follow N)
+main+0x230ad4c	TICK	-	-	-	EXTRA: f+0x140 +1 per step (add w9,w8,#1) = pulse phase vs data thresholds 0x228/0x22c (f_700230abb0.c:218)
+main+0x230b2cc	TICK	-	-	-	EXTRA: f+0x13c countdown (subs #1) per step, reloaded from data+random (f_700230abb0.c:192)
+main+0x230c4c4	TICK	-	-	-	f+0xd0 +1 per step while f+0xc9==1, f+0xcc=n/30, stops at 0x1e (f_700230c4a0.c:14-17; fmov s1,#30 at 0x230c4c0 must follow N)
+main+0x2314b9c	OUT	-	-	-	sub #1 of a bit counter in a red-black-tree rebalance (std::map insert), f_7002314b80.c:20; not time
+main+0x2319538	OUT	-	-	-	fmov 0.5 halves particle velocity once when frame count f+0x94==0x5a (f_7002319340.c:~158, 0x2319524); one-shot, not smoothing. Per-step gravity/counter rows below
+main+0x23194b0	TICK	-	-	-	EXTRA: particle frame counter f+0x94 +1 per step (f_7002319340.c:197) compared with 0x1a,0x1b,0x5a,0x68 (f_7002319340.c:~57,~150)
+main+0x231955c	SCALE	main+0x231955c	load	0.02 (n<90) / 0.0667 (n>=90)	EXTRA: gravity v-=g per step, g from 2-entry table 0x7002ce4f30 [0.0667,0.02] indexed by n<0x5a (f_7002319340.c:173); position += v per step, so a scales (60/N)^2
+main+0x2327b78	TICK	-	-	-	f+0x32c +1 per step, runs a batch at >0xb2 (179) then reset (f_7002327ab0.c:93-100); velocity*0.016666668 (1/60) at :~83 already patched?
+main+0x2327ccc	TICK	-	-	-	f+0x330 +1 per step in the non-2 state, fires at >0xb2 (f_7002327ab0.c:65-70), reset at :~58 (f_7002327cf4)
+main+0x2329114	OUT	-	-	-	f+0x3d0 +1 mod 0x14: index of a 20-entry per-step history ring buffer (f_7002328280.c:473,512); array cursor, not a timer
+main+0x2329a74	OUT	-	-	-	f+0x3d0 +1 mod 0x14: same 20-entry ring cursor (f_70023299b0.c:53), plays back the history
+main+0x23311d0	OUT	-	-	-	f+0x2a4 counts hits (+1 per successful 5b6f30 test) and picks sound 1..4 (f_70023310a0.c:54-57); event counter
+main+0x233113c	TICK	-	-	-	EXTRA: f+0x2a0 cooldown, subs #1 per step while >0 (f_70023310a0.c:44,82), gate for the above
+main+0x234d438	OUT	-	-	-	f+0x320 +1 per step but only tested for sign (tbnz #0x1f at 0x234d45c, f_700234d3e0.c:25); reset on state change; no other reader in 0x2340000-0x2360000 (ldrscan). 3 is the state compare
+main+0x2352c68	TICK	-	-	-	f+0x284 +1 per step while 19fb70 test true, fires >0x14 (f_7002352b20.c:~86), reset to 0 otherwise
+main+0x2352c9c	TICK	-	-	-	EXTRA: f+0x27c countdown (sub #1) while f+0x280==1, fires at <=0 (f_7002352b20.c:~102)
+main+0x2353aec	TICK	-	-	-	f+0x288 +1 per step in state 2 while condition, fires >0x2c (45) (f_70023539a0.c:78); never reset here
+main+0x2353c7c	SCALE	main+0x2353c7c	load	-0.3	EXTRA: f+0x274 += -0.3 per step, clamp +-35 (f_70023539a0.c:56; ldr [0x2d27710] in the other path 0x2353c78); also *60.0 (movz 0x42700000 at 0x2353c28) = per-second conversion
+main+0x235a5d4	LERP	main+0x235a5d4	load	0.12	ldr s2,[0x2d26f84]=0.12: f+0x250 += (target-x)*0.12 per step (steering display, f_700235a440.c:231); s2 reloaded just before, k only
+main+0x235c7f4	TICK	-	-	-	f+0x238 +1 per step while flag f+0x23c clear, polls every >9 steps then resets (f_700235c7d0.c:12-19); poll interval, low impact
+main+0x235e3b8	TICK	-	-	-	f+0x504 +1 per step, cmp #9 at 0x235e3c0 gates a check every ~10 steps (f_700235df50.c:250-251); poll interval
+main+0x2381c30	TICK	-	-	-	f+0xc0 -1 per step while active (f_7002381ae0.c:29); read >=1 in f_7002381ec0 (0x2381f24 cmp #1). 60 not here
+main+0x2381c3c	TICK	-	-	-	f+0xd4 +1 per step, triggers at >0x3c (f_7002381ae0.c:30-32) every 60 steps
+main+0x2381c70	TICK	-	-	-	EXTRA: f+0xbc countdown (sub #1, 0 triggers reset) per step (f_7002381ae0.c:37-38); also mov #0x3c888889=1/60 dt passed to 6b9300 (:~58) patched?
+main+0x2381c88	TICK	-	-	-	EXTRA: f+0xf4 countdown 4..0 (sub #1, reload 4 at 0x2381cbc) per step (f_7002381ae0.c:41-47), throttle for a position test
+main+0x2382708	TICK	-	-	-	f+0x110 +1 per step while f+0x108 set, ends at >0x2c (44) (f_70023820c0.c:326-328; 0x2382710 cmp #0x2c)
+main+0x238274c	TICK	-	-	-	f+0x114 +1 per step while f+0x108 clear (>0x13=19 stops); csinc at 0x238275c also adds +1 to f+0x110 on that arm (else 0) (f_70023820c0.c:322-328)
+main+0x2384bd4	TICK	-	-	-	f+0x2f0 +1 per step; >2 (cmp #3) switches the callback from 5b5c60 to 2218d00 (f_7002384ba0.c:31-35): first 3 steps are special; reset elsewhere
+main+0x23886e0	OUT	-	-	-	loads 0.001 (s9) = unit scale of a physics velocity (fmul 0x23889c0-0x23889d0, f_7002388500.c:~190), threshold 1e-5 is s8; not a smoothing. Cooldown 20 set at 0x23889d8 (*piVar4=0x14), its decrementer not in f_2388500/f_2388a60 (not found)
+main+0x23954bc	TICK	-	-	-	f+0x570 +1 per step = elapsed; progress = f+0x570/f+0x2ec compared to 0.5/0.75 (f_7002395010.c:114,171). 4 is a state-mask compare
+main+0x23b7c7c	OUT	-	-	-	sub #1 of bit counter in red-black-tree rebalance (std::map), same code as f_7002314b80 (f_70023b7c60.c:20)
+main+0x23c18ec	OUT	-	-	-	sub #1 of bit counter in red-black-tree rebalance (std::map), same code as f_7002314b80 (f_70023c18d0.c:20)
+main+0x23c2e90	TICK	-	-	-	f+0x214 countdown -1 per step, reloaded from f+0x1a8 at <=1 (f_70023c2e70.c:12-17): poll interval for a cached check; low impact
+main+0x23c5230	TICK	-	-	-	f+0x3c countdown -1 per step, reloaded from f+0x1c at <=1 (f_70023c5210.c:17-20): poll interval for a cached check; low impact

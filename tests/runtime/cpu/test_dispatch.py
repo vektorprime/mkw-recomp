@@ -33,7 +33,10 @@ HARNESS = r"""
 typedef struct { uint64_t pc; } Cpu;
 typedef void (*GuestFn)(Cpu *);
 #define HOST_CAP 8192
+#define RT_HOSTFN_BASE 0x7020000000ull
 static struct { uint64_t addr; GuestFn fn; } g_host[HOST_CAP];
+static uint64_t g_nhost;
+static struct { GuestFn entry; uint64_t count; } H;
 static bool g_ready = true;
 
 // the fatal's log and the platform's memory figures
@@ -60,15 +63,23 @@ __attribute__((noreturn)) static void dispatch_fail(Cpu *c) {
     exit(0);
 }
 static void host_fn(Cpu *c) { printf("host %#llx\n", (unsigned long long)c->pc); }
+static void fast_entry(Cpu *c) { printf("fast %#llx\n", (unsigned long long)c->pc); }
+static void ovr_fn(Cpu *c) { printf("ovr %#llx\n", (unsigned long long)c->pc); }
 
 #include "dispatch.inc"
 
 int main(int argc, char **argv) {
     Cpu c = {strtoull(argv[2], NULL, 0)};
     if (argv[1][0] == 'f') rt_fatal("dispatch: %s %d", "bad", 5);
-    if (argv[1][0] == 'n') g_ready = false;
-    uint64_t at = 0x7000;
-    g_host[host_hash(at)].addr = at, g_host[host_hash(at)].fn = host_fn;
+    g_ready = false;
+    rt_register_host(0x7000, host_fn);
+    rt_register_host(RT_HOSTFN_BASE, fast_entry);
+    rt_register_host(RT_HOSTFN_BASE + 16, fast_entry);
+    rt_register_host(0x7000001000ull, ovr_fn);   // simulates an override placed in g_host
+    // Clear g_host entry for RT_HOSTFN_BASE to prove the fast path bypasses g_host[]
+    g_host[host_hash(RT_HOSTFN_BASE)].addr = 0;
+    g_host[host_hash(RT_HOSTFN_BASE)].fn = NULL;
+    g_ready = argv[1][0] != 'n';
     if (setjmp(owner)) {
         printf("resumed %#llx\n", (unsigned long long)c.pc);
         return 0;
@@ -84,7 +95,12 @@ int main(int argc, char **argv) {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = "".join(
         srccut.function(SOURCE, head)
-        for head in ("void rt_fatal(", "static uint64_t host_hash(", "static GuestFn host_lookup(")
+        for head in (
+            "void rt_fatal(",
+            "static uint64_t host_hash(",
+            "static GuestFn host_lookup(",
+            "void rt_register_host(",
+        )
     )
     slow = srccut.function(SOURCE, "__attribute__((noinline)) static void dispatch_slow(")
     return srccut.build(tmp_path_factory.mktemp("dispatch"), HARNESS, {"dispatch.inc": cut + slow})
@@ -97,7 +113,13 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("d", "0x10fc", "resumed 0x10fc"),
         ("d", "0x1100", "fail 0x1100"),  # past the owner
         ("d", "0x7000", "host 0x7000"),
+        ("d", "0x7020000000", "fast 0x7020000000"),  # RT_HOSTFN_BASE bypasses g_host[]
+        ("d", "0x7020000010", "fast 0x7020000010"),  # slot 1
+        ("d", "0x7020000004", "fail 0x7020000004"),  # misaligned inside hostfn window
+        ("d", "0x7020000020", "fail 0x7020000020"),  # past H.count
+        ("d", "0x7000001000", "ovr 0x7000001000"),   # override in g_host still works
         ("n", "0x7000", "fail 0x7000"),  # before init no host lookup
+        ("n", "0x7020000000", "fail 0x7020000000"),  # before init no fast host lookup
     ],
 )
 def test_the_slow_path(exe: Path, mode: str, pc: str, says: str) -> None:

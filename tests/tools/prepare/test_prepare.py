@@ -124,6 +124,22 @@ def test_resume_from_moved_folder(tmp_path: Path) -> None:
     assert p.returncode == 1 and f"error moved {gone}" in p.stdout, p.stdout + p.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Z: is the Linux root only under Proton")
+def test_resume_from_proton_path(tmp_path: Path) -> None:
+    # a folder set up by the Windows package under Proton keeps Z:\home\...; the Linux package found no such path and
+    # stopped on "error moved" with the copy in its place (Discord help, 0.1.24)
+    game = tmp_path / ODD / "game"
+    game.mkdir(parents=True)
+    copy = tmp_path / ODD / "copy"
+    copy.mkdir()
+    zpath = "Z:" + str(copy).replace("/", "\\")
+    (game / "setup-state.json").write_text(json.dumps({"version": 1, "source": zpath, "done": {}}))
+    for given in ([], ["--source", zpath]):  # the resume, and the start screens passing the recorded source
+        p = run_prepare("--game", str(game), *given)
+        assert "error moved" not in p.stdout and "step check" in p.stdout, p.stdout + p.stderr
+        assert str(copy) in p.stdout.split("step check", 1)[1], p.stdout  # check runs on the Linux path of the copy
+
+
 def test_resume_copy_source_deleted(tmp_path: Path) -> None:
     # issue #501: a copy's original files deleted after the setup; the game folder holds them and is the source now
     game = tmp_path / ODD / "game"
@@ -216,7 +232,7 @@ def test_fetch_update_package(
     }))
     real_get = update.get
 
-    def local_get(url: str, timeout: int):
+    def local_get(url: str, timeout: int, *, token: str = ""):
         # Redirect only the release API to a local JSON file; selection, reads and staging use production code.
         if url == f"https://api.github.com/repos/{update.REPO}/releases/latest":
             url = metadata.as_uri()
@@ -255,16 +271,13 @@ def test_noavx2_package_updates_to_its_own_kind(
 ) -> None:
     """A -noavx2 package (setup/cpu-level = v2, release.py --cpu noavx2) takes the -noavx2 asset of the release, on
     Linux too (discussion #833); without the marker, the normal one. The normal one would not start on its CPU."""
-    import contextlib
-    import io
-
     script = tmp_path / "setup/src/prepare/update.py"   # update.py reads the marker at parents[3]: setup/cpu-level
     if level:
         (tmp_path / "cpu-level").write_text(level + "\n")
     monkeypatch.setattr(update, "__file__", str(script))
     names = [f"mkw-recomp-v9.8.7{s}" for s in (*update.ASSET_SUFFIX.values(), *update.NOAVX2_SUFFIX.values())]
     release = {"tag_name": "v9.8.7", "assets": [{"name": n} for n in names]}
-    monkeypatch.setattr(update, "get", lambda url, timeout: contextlib.closing(io.BytesIO(json.dumps(release).encode())))
+    monkeypatch.setattr(update, "release_json", lambda endpoint, game: release)
     tag, asset = update.latest_asset(os_name)
     want = (update.NOAVX2_SUFFIX if level else update.ASSET_SUFFIX)[os_name]
     assert tag == "v9.8.7" and asset["name"] == "mkw-recomp-v9.8.7" + want
@@ -294,7 +307,7 @@ def test_fetch_interrupted_download(
         "digest": "sha256:" + hashlib.sha256(first + last).hexdigest(),
         "browser_download_url": "https://example.invalid/download",
     }
-    monkeypatch.setattr(update, "latest_asset", lambda _: ("v9.8.7", asset))
+    monkeypatch.setattr(update, "latest_asset", lambda os_name, game: ("v9.8.7", asset))
     monkeypatch.setattr(update, "get", lambda *_: InterruptedResponse(first))
     monkeypatch.setattr(sys, "argv", ["update.py", "fetch", "--os", "linux", "--tag", "v9.8.7", "--dest", str(tmp_path)])
 
@@ -736,6 +749,23 @@ def test_copy_removes_other_versions_files(tmp_path: Path) -> None:
                                                                              "UI/Product_180.sarc.zs"]  # fmt: skip
     gamecopy.clear_dir(dst, dst / "Sub Dir/b")  # the source inside: kept
     assert (dst / "UI/Product_180.sarc.zs").is_file()
+
+
+def test_copy_and_count_leave_dot_files_behind(tmp_path: Path) -> None:
+    # a dump copied from a Mac has a ._ file (AppleDouble) beside each file, and the dump tool's .listing: neither is
+    # a game file, so the copy and the RomFS count skip them at every depth, as the runtime's index does (#1199)
+    import gamecopy
+
+    src, dst = tmp_path / ODD / "dump/romfs", tmp_path / ODD / "game/romfs"
+    for name in ["Mals/USen/LayoutMsg.msarc", "Mals/USen/._LayoutMsg.msarc", "Mals/._USen", ".listing",
+                 "Mals/USen/.listing", ".fseventsd/0000"]:  # fmt: skip
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_bytes(b"\x00\x05\x16\x07Mac OS X" if "._" in name else name.encode())
+    (dst / "Mals/USen").mkdir(parents=True)
+    (dst / "Mals/USen/._LayoutMsg.msarc").write_bytes(b"left by an earlier copy")
+    gamecopy.copy_tree(src, dst, 1, "1.0.0")
+    assert sorted(p.relative_to(dst).as_posix() for p in dst.rglob("*") if p.is_file()) == ["Mals/USen/LayoutMsg.msarc"]
+    assert gamesource.count_files(src, 10) == 1
 
 
 def test_copy_keeps_installed_files_when_source_scan_fails(

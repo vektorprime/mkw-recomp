@@ -23,7 +23,7 @@ rels = [
     {"tag_name": "v0.1.20", "published_at": "2026-11-29T14:38:44Z", "prerelease": False, "body": None},
 ]
 seen = []
-def fake_get(url, timeout):
+def fake_get(url, timeout, *, token=""):
     seen.append(url)
     return contextlib.closing(io.BytesIO(json.dumps(rels).encode()))
 update.get = fake_get

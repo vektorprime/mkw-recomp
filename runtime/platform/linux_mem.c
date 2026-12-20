@@ -101,6 +101,7 @@ static uint8_t *pstate;
 static uint64_t host_pg;   // plat_page_size, set once
 static uint64_t kernel_page_size(void);
 static int ww_fd = -1, pm_fd = -1;   // userfaultfd and /proc/self/pagemap; -1 when write watch is unavailable
+static int ww_fast;                  // a resetting scan asks for PAGE_IS_WRITTEN alone (ww_open, scan_written)
 static PlatMutex vm_lock = PLAT_MUTEX_INIT;
 
 void ps_set(uint64_t addr, uint64_t n, uint8_t v) {   // linux_int.h
@@ -123,6 +124,15 @@ static void ww_open(void) {
         return;
     }
     ww_fd = fd;
+    // MKW_WW_FAST (default 1): a resetting scan asks the kernel for written pages alone, without the present, swapped
+    // and zero-page tests, so it reads each entry's protection bit and classifies nothing else (idea from DKB Recomp,
+    // GPL, 45e706b3; no code taken): 1 GiB populated, 1 % written, 1.0 against 0.4 us a MiB on 7.3 (ww1, 12/12/2026).
+    // Before 6.10 that path reads the bit of a swapped-out page wrongly, so it waits for 6.10.
+    struct utsname u;
+    unsigned maj = 0, min = 0;
+    const char *e = getenv("MKW_WW_FAST");
+    ww_fast = !(e && !strcmp(e, "0")) && !uname(&u) && sscanf(u.release, "%u.%u", &maj, &min) == 2 &&
+              (maj > 6 || (maj == 6 && min >= 10));
 }
 
 void ww_register(uint64_t addr, uint64_t n) {   // linux_int.h: the write watch over a fresh mapping of a reservation
@@ -397,17 +407,20 @@ static int64_t scan_written(uint64_t at, uint64_t end, uint64_t lo, uint64_t hi,
     if (hi < UINT64_MAX - kp && end > ((hi + kp - 1) & ~(kp - 1))) end = (hi + kp - 1) & ~(kp - 1);
     while (at < end && got < max) {
         uint64_t room = (max - got) / per;
-        int rs = reset && room;
+        int rs = reset && room, fast = rs && ww_fast;
         // Written means: write-protection cleared, on a populated page (present or swapped out) that is not the shared
         // zero page. A page never touched since its commit has no protection marker either and counts as written to
-        // the kernel; a read maps the zero page there. Neither is a write, as on Windows.
+        // the kernel; a read maps the zero page there. Neither is a write, as on Windows. The fast reset (ww_fast)
+        // tests the protection alone: such a page is reported once, then protected (WP_UNPOPULATED keeps the marker
+        // through a later read): an upload too many, never a write missed. A peek, which protects nothing and would
+        // report it again each time (a spill's check refusing a run), keeps the full test.
         struct pm_scan_arg arg = {.size = sizeof arg,
                                   .flags = rs ? PM_SCAN_WP_MATCHING | PM_SCAN_CHECK_WPASYNC : 0,
                                   .start = at, .end = end, .vec = (uint64_t)(uintptr_t)r, .vec_len = 256,
                                   .max_pages = room ? room : 1,
-                                  .category_inverted = PAGE_IS_PFNZERO,
-                                  .category_mask = PAGE_IS_WRITTEN | PAGE_IS_PFNZERO,
-                                  .category_anyof_mask = PAGE_IS_PRESENT | PAGE_IS_SWAPPED,
+                                  .category_inverted = fast ? 0 : PAGE_IS_PFNZERO,
+                                  .category_mask = fast ? PAGE_IS_WRITTEN : PAGE_IS_WRITTEN | PAGE_IS_PFNZERO,
+                                  .category_anyof_mask = fast ? 0 : PAGE_IS_PRESENT | PAGE_IS_SWAPPED,
                                   .return_mask = PAGE_IS_WRITTEN};
         long k = ioctl(pm_fd, PAGEMAP_SCAN, &arg);
         if (k < 0) return -1;

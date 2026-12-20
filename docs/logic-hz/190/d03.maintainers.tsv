@@ -1,0 +1,63 @@
+site	verdict	const_site	kind	value	note
+main+0x18c978	OUT	-	-	-	loop cursor param_2+4 (item index vs +0xd8 count) in a drain loop, f_700018c2c0 asm 0x18c974-0x18c990; not time
+main+0x18d228	OUT	-	-	-	epoch counter +0x31a8 bumped on reset; only reader f_700008f680.c:1331 compares != to a snapshot; f_700018d200.c:19
+main+0x18e2d4	OUT	-	-	-	run counter +0x118 next to GetSystemTick store +0x120 in a job runner; no compare found, count of runs (f_700018e280 asm 0x18e2d0-0x18e2e8)
+main+0x191bcc	OUT	-	-	-	bit loop index w8 (lsl w23,w8) building a mask, asm 0x191bc8-0x191be4; not a field
+main+0x192130	OUT	-	-	-	stage counter param_2+4 per init stage executed (f_7000191f50.c:151); stats, loop over job stages with YieldThread
+main+0x1937b8	OUT	-	-	-	list tail +0xb80 reset to 0 (f_7000193460.c:29) then pushed with cap +0xb84 (:62-63)
+main+0x194574	OUT	-	-	-	list tail +0x530 reset to 0 each call and pushed under cap +0x534 (f_7000194450.c:14,50-54)
+main+0x1963c0	OUT	-	-	-	list tail +0x1d0 reset to 0 (f_70001962c0.c:13) and pushed under cap +0x1d4 (:34-36)
+main+0x196430	OUT	-	-	-	list tail +0x1d0 same list as 1963c0, second fill loop (f_70001962c0.c:51-53)
+main+0x1a275c	OUT	-	-	-	entry count +0x118 after writing a 16-slot ring record (asm 0x1a2740-0x1a2760); queue count, not time
+main+0x1a4898	OUT	-	-	-	record count +0x6c after appending one log record with GetSystemTick (f_70001a47d8.c:55); count of records, not a timer
+main+0x1ab1f8	OUT	-	-	-	command count +8 of a command list object ([x20,#0x10] array, #0x18 count) at asm 0x1ab194-0x1ab1fc; not time
+main+0x1aeebc	OUT	-	-	-	same pattern as 1ab1f8: command-list entry count +8 (asm 0x1aee94-0x1aeec0)
+main+0x1b2be8	UNSURE	-	-	-	main/present loop image counter param_1[0x44]=+0x220 (f_70001b29f0.c:~125); ticks once per image already; readers are virtual, none found statically
+main+0x1b368c	OUT	-	-	-	refcount -1 on list node +0x10 during unlink (asm 0x1b3684-0x1b3690)
+main+0x1c0b18	OUT	-	-	-	completed-cycle count param_1+4, +1 only if +0x78 != 0 at job end (f_70001c0960.c:46-47); event counter
+main+0x1c2304	OUT	-	-	-	local array count sp+8 (sp+0x10 buffer) pushing node pointers; temp list, asm 0x1c22dc-0x1c2308
+main+0x1c24b4	OUT	-	-	-	list count -1 at unlink of an intrusive node +0x3198 (asm 0x1c24a8-0x1c24b8)
+main+0x1cebc4	OUT	-	-	-	pool stack pop: -1 on count +0xae0 under mutex +0xa80 then index array +0xae8 (asm 0x1cebb4-0x1cebd0)
+main+0x1cf268	OUT	-	-	-	pool stack pop: -1 on count +0xae0 under mutex +0xa80 then index array +0xae8 (asm 0x1cebb4-0x1cebd0)
+main+0x1cf42c	OUT	-	-	-	pool stack push: +1 on count +0xae0 with cap +0xae4 under mutex (asm 0x1cf410-0x1cf430)
+main+0x1cf4f4	OUT	-	-	-	pool stack pop: -1 on count +0xae0 under mutex +0xa80 then index array +0xae8 (asm 0x1cebb4-0x1cebd0)
+main+0x1d393c	OUT	-	-	-	intrusive list count -1 (+0xf8/+0xe0) at unlink, asm stp xzr,xzr node clear before it
+main+0x1d3c34	OUT	-	-	-	intrusive list count +1 (+0xe0) at link, asm stp x13,x14 node link before it
+main+0x1d3c8c	OUT	-	-	-	intrusive list count -1 (+0xf8/+0xe0) at unlink, asm stp xzr,xzr node clear before it
+main+0x1d3cc0	OUT	-	-	-	intrusive list count +1 (+0xe0) at link, asm stp x13,x14 node link before it
+main+0x1d3e0c	OUT	-	-	-	intrusive list count -1 (+0xf8) at unlink, asm 0x1d3de8-0x1d3e10 (f_70001d3ce0 not decompiled)
+main+0x1d4164	OUT	-	-	-	intrusive list count -1 (+0xe0) at unlink, asm 0x1d4140-0x1d4168
+main+0x1d42c8	OUT	-	-	-	intrusive list count +1 (+0xe0) at link, asm 0x1d42a4-0x1d42cc
+main+0x1d431c	OUT	-	-	-	intrusive list count -1 (+0xe0) at unlink, asm 0x1d42f8-0x1d4320
+main+0x1df8c0	TICK	-	-	-	stick-held step count +0x220: reset 0 when no input (f_70001de2e0.c:981), +1 per step (:1067) and drives a ramp threshold 60-n up to n=10 (:1013-1021); test: order; repeats: no. Doubtful: +1 is conditional
+main+0x1e0310	TICK	-	-	-	random-interval countdown +0x360: pre-value<1 reloads random 30..90 (f_70001de2e0.c:1574-1585); a cosmetic jitter timer; test: order; repeats: no (always reloaded >0)
+main+0x1e0334	TICK	-	-	-	random-interval countdown +0x378: pre-value<1 reloads 15..30 from +0x37c/+0x380 (f_70001de2e0.c:1587-1602); test: order; repeats: no (always reloaded >0)
+main+0x1e1418	TICK	-	-	-	flick timer +0x2c4: >0x1e (30) flips state 0xb<->0xc and resets to 0, ramps at 30/50 steps (f_70001e12e0.c:24-86); test: order; repeats: no. Same fn has LERP k=0.15 at :56
+main+0x1e64f8	UNSURE	-	-	-	round-robin cursor +0x88 wrapping at +0x78 (csinc), indexes float table +0x80 (f_70001e53e0.c:64-72,1129-1131); one entry per step so a full cycle takes N steps. What the table feeds is unknown
+main+0x1ea1f8	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ea320	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ea5a4	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ea694	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ea7d8	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eaa58	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eab80	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eacbc	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eada4	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eaeec	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb178	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb2a0	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb3d4	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb4bc	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb604	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb880	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1eb9a8	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ebadc	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ebbc4	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1ebd0c	OUT	-	-	-	script VM op: inline inc of variable +8 (matching INC handler pcRam..a68, DEC -1 at a78) in f_70001e8f00.c:1026-1039, same body x20 times; not time
+main+0x1f38b4	TICK	-	-	-	ramp counter +0x1a4: +1 per step while stick held, reset 0 otherwise (f_70001f27a0.c:292-293,374); ramps at 24 and 120 steps (:298-317); test: order; repeats: no
+main+0x1fa270	OUT	-	-	-	ring buffer head +0x800 wrapped by &0x1ff of 512 samples (f_70001fa120 asm 0x1fa244-0x1fa284); history cursor, not a timer
+main+0x1fee7c	TICK	-	-	-	debounce countdown +0xd60 (reload 0xf when other state): decrement while >0 else sets flag +0xd54=1 (f_70001fd180.c:1225-1229, 1234); test: order; repeats: no (flag set is idempotent). Other arm in EXTRA row 1ff0c4
+main+0x1ff8d0	OUT	-	-	-	vertex array count +0x1040 vs cap +0x1038, push of ribbon vertices (f_70001ff5a0.c:206-213)
+main+0x1ff990	OUT	-	-	-	vertex array count +0x1040 vs cap +0x1038, push of ribbon vertices (f_70001ff5a0.c:206-213)
+main+0x206720	OUT	-	-	-	vertex array count +0x768 vs cap +0x760, push of 12-byte vertices (f_7000205a20.c:909-916)
+main+0x1ff0c4	TICK	-	-	-	EXTRA: other arm of +0xd5c debounce (reload 0x78): sub w8,w8,#1 at 0x1ff0c4, taken if +0xd5c>0 (asm 0x1fe324-0x1fe32c; f_70001fd180.c:1235-1236); test: order; repeats: no (at 0 clears flag +0xd54, idempotent)

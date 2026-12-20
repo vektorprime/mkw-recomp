@@ -9,4 +9,7 @@ Tests of [`runtime/sdk/fs/`](../../../../runtime/sdk/fs/), mirrored from the sou
 | `test_fs_host.py` | The host save storage of runtime/sdk/fs/fs_host.c, cut from the real source and run over a file system kept in memory (files, directories, hard links, links to files and to directories, and paths another process holds): |
 | `test_nup.c` | The program `test_nup.py` builds |
 | `test_nup.py` | The runtime's .nup reader (runtime/sdk/fs/nup.c) against the setup's (tools/prepare/nup.py) on packages of several titles, as Eglantine's --pack-nup writes the base game and an update: both layer the titles the same way (an update's RomFS over the base game's, its ExeFS whole, DLC left out, by version). |
+| `test_romfs.py` | The loose RomFS index of runtime/sdk/fs/romfs.c (load_loose_index's walk), cut from the real source and run on a folder made here (the POSIX walk, nftw) and on a listing stood in for plat_fs_list (the Windows walk): |
+| `test_romfs_mods.py` | The mods' RomFS overlays in runtime/sdk/fs/romfs.c (overlay_load_as), cut from the real source and run on a mod folder made here, with a one-file RomFS stood in for the index: |
+| `test_romfs_music.py` | The title screen's music in runtime/sdk/fs/romfs_music.c (MKW_TITLE_MUSIC, discussion #790), cut from the real source and run with stand-ins for the settings, the clock and the log: |
 | `test_romfs_res.py` | The resolution overlay's pieces in runtime/sdk/fs/romfs_res.c, cut from the real source and run on a SARC and a BYML built here: |

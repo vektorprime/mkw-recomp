@@ -1,6 +1,7 @@
-"""The thread core mask SVCs of runtime/core/kernel/kernel_svc.c (GetThreadCoreMask 0x0E, SetThreadCoreMask 0x0F),
-cut from the real source with the thread table stubbed, against Atmosphère's kern_svc_thread.cpp checks:
+"""Thread SVCs of runtime/core/kernel/kernel_svc.c, cut from the real source with the thread table stubbed, against
+Atmosphère's kern_svc_thread.cpp and kern_k_thread_context.cpp:
 
+- CreateThread (0x08): the new thread starts with its creator's FPCR (KThreadContext::CloneFpuStatus).
 - SetThreadCoreMask: -1 is "don't care" (no ideal core, a256676d: it was read as the process's), -2 the process's
   core alone, -3 keeps the ideal core, which must be in the new mask; cores past the application's 6 or a mask
   outside them are InvalidCoreId, an empty mask or an ideal core outside it InvalidCombination; a refused call
@@ -103,5 +104,66 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_core_mask_svcs(exe: Path) -> None:
+    r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+CREATE = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define R_OK 0u
+#define KERN_R_BAD_STATE 0xFA01u   // kernel.h
+#include "consts.inc"
+typedef struct Cpu { uint64_t x[31], fpcr; } Cpu;
+typedef struct RtThread { Cpu *cpu; uint64_t entry, arg, stack_top; int ideal; uint32_t handle; } RtThread;
+static Cpu new_cpu;
+static RtThread thr = {&new_cpu};
+static int rt_trace;
+#define RT_TRACE_SVC 1
+static RtThread *thr_new(int prio, int core, uint64_t mask) { (void)prio, (void)core, (void)mask; return &thr; }
+static void thr_link(RtThread *t) { (void)t; }
+static void lock(void) {}
+static void unlock(void) {}
+static void thread_main(void *t) { (void)t; }
+#define HOST_STACK 0
+static int plat_thread_spawn(void (*fn)(void *), void *arg, const char *name, size_t stack) {
+    (void)fn, (void)arg, (void)name, (void)stack;
+    return 1;
+}
+static void rt_fatal(const char *m) { puts(m); exit(1); }
+static void rt_log(const char *f, ...) { (void)f; }
+static const char *ldr_describe(uint64_t a, char *d, size_t n) { (void)a, (void)n; return d; }
+
+static int svc(Cpu *c, uint32_t imm) {
+    uint64_t *x = c->x;
+    switch (imm) {
+#include "cases.inc"
+    }
+    return 0;
+}
+
+int main(void) {
+    Cpu creator = {.x = {0, 0x1000, 0x2000, 0x3000, 44, 1}, .fpcr = 0x1000000};   // FZ set
+    svc(&creator, 0x08);
+    assert(creator.x[0] == R_OK && new_cpu.fpcr == 0x1000000);   // Horizon's CloneFpuStatus
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_create_thread_clones_fpcr(tmp_path: Path) -> None:
+    """CreateThread gives the new thread its creator's FPCR (Atmosphère KThreadContext::CloneFpuStatus): 46 of MKW's
+    first 102 threads are made from one with FZ set, and before they began with 0."""
+    consts = "".join(
+        srccut.between(KERNEL_INT, f"#define {n} ", "\n") + "\n"
+        for n in ("R_BAD_STATE", "NCORE", "APP_MASK", "MAIN_CORE")
+    )
+    cases = srccut.between(SOURCE, "    case 0x08: {   // CreateThread", "    case 0x09: {")
+    exe = srccut.build(tmp_path, CREATE, {"consts.inc": consts, "cases.inc": cases}, name="create",
+                       flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
     r = srccut.run(exe)
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

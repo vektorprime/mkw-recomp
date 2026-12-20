@@ -49,11 +49,18 @@ void overlay_sdl_event(const union SDL_Event *e, float density);
 // plugin/plugin_overlay.cpp picture_frame: the height in pixels the overlay wants the game's picture at for this
 // frame (the whole picture_h while it moves, the Game tab's tile otherwise), 0 when it shows none.
 int overlay_picture_height(int picture_h);
+// menu.cpp menu_fps_active: 1 when the native overlay is currently opaque on screen and can be redrawn on its own
+// cadence (MKW_MENU_FPS=30|60) without waiting for a new game frame.
+int overlay_can_redraw(void);
+// menu.cpp menu_fps_pauses_fg: 1 while the native overlay is open or finishing its close transition, so frame
+// generation stays paused across the single transition frame that recaptures the picture on close.
+int overlay_active_for_menu_fps(void);
 
 // (plugin/plugin_overlay.cpp) what the overlay asks back while it lays out: the game's picture of this present as
 // Dear ImGui's texture id with its size, 0 when there is none (an HDR10 swapchain, no image); and the id of a
 // plugin's texture (MkwUiApi.texture_create) that a mod's page or canvas names, 0 while it cannot be sampled.
 uint64_t plugins_overlay_picture_id(uint32_t *w, uint32_t *h);
+int plugins_overlay_picture_ready(void);
 uint64_t plugins_overlay_texture_id(uint32_t handle);
 
 #ifdef __cplusplus

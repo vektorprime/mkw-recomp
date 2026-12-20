@@ -29,9 +29,35 @@
 // cost). psig: the same for the last push per set number; a push equal to it under the same layout is not recorded
 // again (the descriptors stay bound across pipeline binds of that layout).
 #define DS_SIG_BYTES (MAX_DESC * sizeof(VkDescSlot))
-typedef struct { uint32_t n[2], pn[2]; uint8_t sig[2][DS_SIG_BYTES], psig[2][DS_SIG_BYTES]; } DrawDS;
+// Intra-command-buffer allocated descriptor set cache (per recording thread, zero locks): descriptor pools live until
+// the submission's fence completes, so a set allocated and written earlier in this command buffer can be rebound
+// whenever an identical layout + descriptor payload recurs (e.g. alternating materials/textures across draws in a
+// chunk). Invalidated in O(1) on every new command buffer (memset(&B, 0, sizeof B) zeroes B.ds_cb_gen, bumping
+// DS.cb_gen on next use).
+#define DS_CACHE_N 128
+#define DS_CACHE_MAX 512   // covers up to 21 descriptors (24 B each); typical FS sets have ~10 descriptors (240 B)
+typedef struct {
+    uint64_t hash;
+    VkDescriptorSetLayout sl;
+    VkDescriptorSet set;
+    uint32_t gen, n;
+    uint8_t sig[DS_CACHE_MAX];
+} DsCacheEnt;
+typedef struct {
+    uint32_t n[2], pn[2], cb_gen;
+    uint8_t sig[2][DS_SIG_BYTES], psig[2][DS_SIG_BYTES];
+    DsCacheEnt cache[DS_CACHE_N];
+} DrawDS;
 static _Thread_local DrawDS *dtl_ds;
 #define DS (*dtl_ds)
+
+static uint64_t ds_hash(VkDescriptorSetLayout sl, const VkDescSlot *ds, uint32_t dbytes) {
+    uint64_t h = (uint64_t)(uintptr_t)sl * 0x9E3779B97F4A7C15ull ^ dbytes;
+    uint32_t n = dbytes / sizeof(VkDescSlot);
+    for (uint32_t i = 0; i < n; i++)
+        for (int j = 0; j < 3; j++) h = (h ^ ds[i].w[j]) * 0xBF58476D1CE4E5B9ull, h ^= h >> 31;
+    return h;
+}
 
 _Thread_local DrawBS BS = {-1};
 
@@ -70,8 +96,10 @@ typedef struct { int st; const GfxShaderRes *res; } RsPtr;
 typedef struct { uint32_t n, bytes; uint8_t sup, c0, ok, np; RsPtr p[RS_PTRS]; RsRange r[]; } RsList;
 static nvn_hmap rs_lists;                // VkPipeInfo pointer -> RsList, until shutdown; rs_lock
 static PlatMutex rs_lock = PLAT_MUTEX_INIT;
-static _Thread_local const VkPipeInfo *rs_last;        // the last lookup
-static _Thread_local const RsList *rs_last_l;
+static uint32_t rs_epoch = 1;            // bumped on vk_exec_bind_shutdown so per-thread caches drop stale pointers
+#define RS_TLS_N 64                      // direct-mapped per-thread cache: avoids rs_lock on pipeline switches (24% of draws)
+typedef struct { const VkPipeInfo *info; const RsList *l; uint32_t epoch; } RsTlsEnt;
+static _Thread_local RsTlsEnt rs_tls[RS_TLS_N];
 
 _Thread_local uint32_t c0_dim[3], c0_binst;
 _Thread_local const GfxShader *c0_cs;
@@ -161,29 +189,37 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
     int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
     // vk_c0_fill reads the storage slots, and the uniform slots and dispatch size for compute or the base instance for
     // graphics: equal inputs give the same bank, so neither the fill nor the 2 KiB compare is needed.
-    typeof(B.c0_in[0]) in;
-    memset(&in, 0, sizeof in);
-    memcpy(in.ssbo, ex->ssbo[st], sizeof in.ssbo);
+    // Fast path for VS/FS (k = 0, 1): avoid zeroing and comparing the ~2 KiB compute-only fields (ubo/tex/img/pc).
     const uint8_t *table = NULL;
-    if (st == NVN_STAGE_CS) {
-        memcpy(in.ubo, ex->ubo[st], sizeof in.ubo), memcpy(in.dim, c0_dim, sizeof in.dim);
-        if ((table = gfx_shader_cs_table(c0_cs))) {   // NVN2 packed table: its handles are part of the bank
-            memcpy(in.table, table, 5);
-            memcpy(in.tex, ex->tex[st], sizeof in.tex), memcpy(in.img, ex->img[st], sizeof in.img);
-            if (c24_on()) memcpy(in.pc, ex->c24[st], sizeof in.pc);
-        }
+    if (st == NVN_STAGE_VS || st == NVN_STAGE_FS) {
+        if (B.c0_valid[k] && B.c0_in[k].binst == c0_binst && !memcmp(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]))
+            return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
+        memcpy(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]);
+        B.c0_in[k].binst = c0_binst;
     } else {
-        in.binst = c0_binst;
+        typeof(B.c0_in[0]) in;
+        memset(&in, 0, sizeof in);
+        memcpy(in.ssbo, ex->ssbo[st], sizeof in.ssbo);
+        if (st == NVN_STAGE_CS) {
+            memcpy(in.ubo, ex->ubo[st], sizeof in.ubo), memcpy(in.dim, c0_dim, sizeof in.dim);
+            if ((table = gfx_shader_cs_table(c0_cs))) {   // NVN2 packed table: its handles are part of the bank
+                memcpy(in.table, table, 5);
+                memcpy(in.tex, ex->tex[st], sizeof in.tex), memcpy(in.img, ex->img[st], sizeof in.img);
+                if (c24_on()) memcpy(in.pc, ex->c24[st == NVN_STAGE_CS], sizeof in.pc);
+            }
+        } else {
+            in.binst = c0_binst;
+        }
+        if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in))
+            return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
+        B.c0_in[k] = in;
     }
-    if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in))
-        return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
-    B.c0_in[k] = in;
     uint8_t tmp[VK_C0_BYTES];
     vk_c0_fill(tmp, st, ex->ssbo[st], ex->ubo[st], c0_dim, c0_binst, table, ex->tex[st], ex->img[st]);
     if (table) {   // the pushed constants, before the table vk_c0_fill wrote past them
         uint32_t n = 4u * table[4];
         if (n > NVN_C24_BYTES) n = NVN_C24_BYTES;
-        if (0x10 + n <= VK_C0_BYTES) memcpy(tmp + 0x10, in.pc, n);
+        if (0x10 + n <= VK_C0_BYTES) memcpy(tmp + 0x10, B.c0_in[k].pc, n);
     }
     if (!B.c0_valid[k] || memcmp(tmp, B.c0[k], VK_C0_BYTES)) {
         memcpy(scratch(ex, VK_C0_BYTES, &B.c0_buf[k], &B.c0_off[k]), tmp, VK_C0_BYTES);
@@ -203,9 +239,10 @@ static int c24_on(void) {   // MKW_PUSH_CONST=0: c24 reads zeros, as before the 
 // range. The shaders declare the bank at its full 64 KiB: reads past these 256 bytes return zero (robustBufferAccess).
 static VkDescriptorBufferInfo c24_info(VkExec *ex, int st) {
     int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
-    if (!B.c24_valid[k] || memcmp(ex->c24[st], B.c24[k], NVN_C24_BYTES)) {
-        memcpy(scratch(ex, NVN_C24_BYTES, &B.c24_buf[k], &B.c24_off[k]), ex->c24[st], NVN_C24_BYTES);
-        memcpy(B.c24[k], ex->c24[st], NVN_C24_BYTES);
+    const uint8_t *src = ex->c24[st == NVN_STAGE_CS];
+    if (!B.c24_valid[k] || memcmp(src, B.c24[k], NVN_C24_BYTES)) {
+        memcpy(scratch(ex, NVN_C24_BYTES, &B.c24_buf[k], &B.c24_off[k]), src, NVN_C24_BYTES);
+        memcpy(B.c24[k], src, NVN_C24_BYTES);
         B.c24_valid[k] = 1;
     }
     return (VkDescriptorBufferInfo){B.c24_buf[k], B.c24_off[k], NVN_C24_BYTES};
@@ -399,21 +436,41 @@ static _Thread_local TexMemo *TD;   // TD_N per recording thread (vk_exec_draw_t
 
 _Thread_local uint64_t td_stat[7];
 
+// locked: 0 unlocked, 1 shared (vk_texture_lock_shared), 2 exclusive (vk_texture_lock).
 static void tex_lock_once(int *locked) {
-    if (*locked) return;
+    if (*locked == 2) return;
+    if (*locked == 1) vk_texture_unlock_shared();
     uint64_t t = pd_on ? plat_cycles() : 0;
-    vk_texture_lock(), *locked = 1;
+    vk_texture_lock(), *locked = 2;
     if (pd_on) td_stat[6] += plat_cycles() - t;
 }
 
-// locked: whether this thread holds the texture lock; taken here when a lookup needs it, released by the caller.
+static void tex_info_lookup(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                            VkDescriptorImageInfo *out, VkImage *image, int *locked) {
+    if (!h) {
+        tex_info_full(ex, r, 0, storage, separate, out, image);
+        return;
+    }
+    if (*locked != 2) {
+        if (*locked == 0) {
+            uint64_t t = pd_on ? plat_cycles() : 0;
+            vk_texture_lock_shared(), *locked = 1;
+            if (pd_on) td_stat[6] += plat_cycles() - t;
+        }
+        if (tex_info_full_shared(ex, r, h, storage, separate, out, image)) return;
+    }
+    tex_lock_once(locked);
+    tex_info_full(ex, r, h, storage, separate, out, image);
+}
+
+// locked: whether this thread holds the texture lock (0 none, 1 shared, 2 exclusive); released by the caller.
 static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
                      int *locked) {
     int td_on = td_mode();
     VkImage image;
     if (!h || storage || !td_on || vk_tmp_hl_redo()) {   // (the last pass again without the HUD: vk_temporal.c)
-        tex_lock_once(locked);
-        td_stat[3]++, tex_info_full(ex, r, h, storage, separate, out, &image);
+        td_stat[3]++;
+        tex_info_lookup(ex, r, h, storage, separate, out, &image, locked);
         if (!storage) vk_tmp_hl_seen(image);
         vk_exec_dc_read(image);
         if (ru_cap) ru_note_tex(h, image, storage);
@@ -457,8 +514,7 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
     uint64_t tok = token_of(h);   // before the lookup
     td_stat[2]++;
     uint64_t t0 = pd_on ? plat_cycles() : 0;
-    tex_lock_once(locked);
-    tex_info_full(ex, r, h, storage, separate, out, &image);
+    tex_info_lookup(ex, r, h, storage, separate, out, &image, locked);
     vk_tmp_hl_seen(image);
     vk_exec_dc_read(image);
     if (ru_cap) ru_note_tex(h, image, 0);
@@ -588,10 +644,21 @@ static void rs_add_k(RsRange *r, uint32_t *n, const VkExec *ex, const void *at, 
 static void rs_add(RsRange *r, uint32_t *n, const VkExec *ex, const void *at, size_t len) { rs_add_k(r, n, ex, at, len, 0); }
 
 static const RsList *rs_list(const VkExec *ex, const VkPipeInfo *info) {
-    if (info == rs_last) return rs_last_l;
+    uint32_t ep = __atomic_load_n(&rs_epoch, __ATOMIC_ACQUIRE);
+    RsTlsEnt *te = &rs_tls[(((uintptr_t)info * 0x9E3779B97F4A7C15ull) >> 58) & (RS_TLS_N - 1)];
+    if (te->info == info && te->epoch == ep) return te->l;
+    plat_mutex_lock_shared(&rs_lock);
+    ep = __atomic_load_n(&rs_epoch, __ATOMIC_ACQUIRE);
+    RsList *l = rs_lists.klen ? nvn_hm_get(&rs_lists, &info) : NULL;
+    plat_mutex_unlock_shared(&rs_lock);
+    if (l) {
+        *te = (RsTlsEnt){info, l, ep};
+        return l;
+    }
     plat_mutex_lock(&rs_lock);
+    ep = __atomic_load_n(&rs_epoch, __ATOMIC_ACQUIRE);
     if (!rs_lists.klen) nvn_hm_init(&rs_lists, sizeof info);
-    RsList *l = nvn_hm_get(&rs_lists, &info);
+    l = nvn_hm_get(&rs_lists, &info);
     if (!l) {
         static RsRange tmp[MAX_DESC];
         RsPtr ptr[RS_PTRS];
@@ -609,7 +676,7 @@ static const RsList *rs_list(const VkExec *ex, const VkPipeInfo *info) {
                 for (uint32_t k = 0; k < cnt; k++) {
                     int slot = r->slot + (int)k;
                     if (slot == 0 && c0_on()) c0 = 1, rs_add(tmp, &n, ex, ex->ssbo[st], sizeof ex->ssbo[st]);
-                    else if (slot == 24 && c24_on()) rs_add(tmp, &n, ex, ex->c24[st], NVN_C24_BYTES);
+                    else if (slot == 24 && c24_on()) rs_add(tmp, &n, ex, ex->c24[st == NVN_STAGE_CS], NVN_C24_BYTES);
                     else if (slot >= 3 && slot - 3 < 18) rs_add_k(tmp, &n, ex, &ex->ubo[st][slot - 3], sizeof(p_bind_buf), 1);
                 }   // slot 1: the program (bind_sig); others: the zero buffer
             } else if (b->kind == GFX_RES_SSBO) {   // every descriptor of the binding is the same range
@@ -642,7 +709,7 @@ static const RsList *rs_list(const VkExec *ex, const VkPipeInfo *info) {
         nvn_hm_put(&rs_lists, &info, l);
     }
     plat_mutex_unlock(&rs_lock);
-    rs_last = info, rs_last_l = l;
+    *te = (RsTlsEnt){info, l, ep};
     return l;
 }
 
@@ -942,7 +1009,8 @@ static int fill_binding(VkExec *ex, const VkPipeBinding *b, VkDescSlot *o, uint3
                 if (ru_cap && !img && slot >= 0 && slot < 128) ru_note_slot(0, st, slot);   // others read 0
                 o[k].w[2] = (uint32_t)o[k].image.imageLayout;   // zero the tail padding
             }
-            if (locked) vk_texture_unlock();
+            if (locked == 1) vk_texture_unlock_shared();
+            else if (locked == 2) vk_texture_unlock();
         }
         BR_MARK(BR_TEX);
     } else {
@@ -1112,20 +1180,44 @@ void bind_resources(VkExec *ex, const VkPipeInfo *info) {
             VkDescriptorSetLayout sl = s ? info->set_layout1 : info->set_layout;
             VkDescriptorSet set = B.ds_last[s];
             if (!set || B.ds_last_layout[s] != sl || DS.n[s] != dbytes || memcmp(DS.sig[s], ds, dbytes)) {
-                set = alloc_set(ex, sl);
-                // MKW_REC_SET_WRITE (perf-deck, default 1; "ab"): a set with an update template is written by the
-                // recorder thread, in ring order before its bind, instead of here on the replay thread. mp4_dc0 (Steam
-                // Deck, 4 players): 0.55 sets written a draw, ~0.5 us of the draw's 4.3 in "sets and pushes".
-                static int rsw = -1;
-                if (rsw < 0) rsw = rt_knob("REC_SET_WRITE", "1");
-                if (info->tpl[s] && i1 > i0 && RT_KNOB_ON(rsw))
-                    rec_update_tpl(vk_pipeline_update_tpl_fn(), ex->cb, vk_ctx()->device, set, info->tpl[s], ds, dbytes);
-                else
-                    write_set(info, s, set, ds, w, i0, i1);
+                DsCacheEnt *ce = NULL;
+                uint64_t h = 0;
+                int hit = 0;
+                if (dbytes <= DS_CACHE_MAX) {
+                    if (!B.ds_cb_gen) {
+                        if (++DS.cb_gen == 0) memset(DS.cache, 0, sizeof DS.cache), DS.cb_gen = 1;
+                        B.ds_cb_gen = DS.cb_gen;
+                    }
+                    h = ds_hash(sl, ds, dbytes);
+                    ce = &DS.cache[(h >> 16) & (DS_CACHE_N - 1)];
+                    if (ce->gen == B.ds_cb_gen && ce->hash == h && ce->sl == sl && ce->n == dbytes &&
+                        !memcmp(ce->sig, ds, dbytes)) {
+                        set = ce->set;
+                        hit = 1;
+                    }
+                }
+                if (!hit) {
+                    set = alloc_set(ex, sl);
+                    // MKW_REC_SET_WRITE (perf-deck, default 1; "ab"): a set with an update template is written by the
+                    // recorder thread, in ring order before its bind, instead of here on the replay thread. mp4_dc0 (Steam
+                    // Deck, 4 players): 0.55 sets written a draw, ~0.5 us of the draw's 4.3 in "sets and pushes".
+                    static int rsw = -1;
+                    if (rsw < 0) rsw = rt_knob("REC_SET_WRITE", "1");
+                    if (info->tpl[s] && i1 > i0 && RT_KNOB_ON(rsw))
+                        rec_update_tpl(vk_pipeline_update_tpl_fn(), ex->cb, vk_ctx()->device, set, info->tpl[s], ds, dbytes);
+                    else
+                        write_set(info, s, set, ds, w, i0, i1);
+                    if (ce) {
+                        ce->hash = h, ce->sl = sl, ce->set = set, ce->gen = B.ds_cb_gen, ce->n = dbytes;
+                        memcpy(ce->sig, ds, dbytes);
+                    }
+                    BS.set_new++;
+                    RS.cmds++;
+                } else {
+                    BS.set_reuse++;
+                }
                 B.ds_last[s] = set, B.ds_last_layout[s] = sl, DS.n[s] = dbytes;
                 memcpy(DS.sig[s], ds, dbytes);
-                BS.set_new++;
-                RS.cmds++;
             } else {
                 BS.set_reuse++;
             }
@@ -1200,8 +1292,10 @@ void vk_exec_bind_thread(void) {
 }
 
 void vk_exec_bind_shutdown(void) {
+    plat_mutex_lock(&rs_lock);
     nvn_hm_clear(&rs_lists, free);
-    rs_last = NULL, rs_last_l = NULL;
+    __atomic_add_fetch(&rs_epoch, 1, __ATOMIC_RELEASE);
+    plat_mutex_unlock(&rs_lock);
 }
 
 // ---- MKW_REUSE (vk_exec_reuse.c): a reused draw's sets bound again

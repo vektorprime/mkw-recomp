@@ -43,7 +43,8 @@ InputMap input_map = {{DEFAULT_KEYS}, DEFAULT_KEY_COUNT, {{NINTENDO_PADS}, {XBOX
 
 static const char *const action_names[ACTION_COUNT] = {
     "A", "B", "X", "Y", "LCLICK", "RCLICK", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN",
-    "LSTICK_LEFT", "LSTICK_UP", "LSTICK_RIGHT", "LSTICK_DOWN", "RSTICK_LEFT", "RSTICK_UP", "RSTICK_RIGHT", "RSTICK_DOWN", "MUTE", "FPCAM"};
+    "LSTICK_LEFT", "LSTICK_UP", "LSTICK_RIGHT", "LSTICK_DOWN", "RSTICK_LEFT", "RSTICK_UP", "RSTICK_RIGHT", "RSTICK_DOWN", "MUTE", "FPCAM",
+    "SHAKE"};
 static const char *const pad_names[PAD_COUNT] = {
     NULL, "south", "east", "west", "north", "lstick", "rstick", "l", "r", "start", "back",
     "dpad_left", "dpad_up", "dpad_right", "dpad_down", "zl", "zr"};
@@ -300,7 +301,8 @@ uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout) {
 uint64_t input_map_buttons(const uint8_t down[KEY_COUNT]) {
     uint64_t b = 0;
     for (int i = 0; i < input_map.nkeys; i++)
-        if (input_map.keys[i].action < B_SL_LEFT && down[input_map.keys[i].key]) b |= 1ull << input_map.keys[i].action;
+        if ((input_map.keys[i].action < B_SL_LEFT || input_map.keys[i].action == B_SHAKE) && down[input_map.keys[i].key])
+            b |= 1ull << input_map.keys[i].action;
     return b;
 }
 

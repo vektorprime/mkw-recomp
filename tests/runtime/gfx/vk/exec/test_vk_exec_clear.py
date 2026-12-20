@@ -130,7 +130,9 @@ int main(int argc, char **argv) {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     state = srccut.between(INTERNAL, "typedef struct {   // MKW_DEPTH_CLEAR_ALL", "extern _Thread_local ExecDC DC")
     state += "extern _Thread_local ExecDC DC;\nextern uint64_t dc_cnt[4];\n"
-    state += srccut.function(INTERNAL, "static inline void dc_drop(") + srccut.function(INTERNAL, "static inline int dc_seen(")
+    state += srccut.function(INTERNAL, "static inline void dc_drop(") + srccut.function(
+        INTERNAL, "static inline int dc_seen("
+    )
     dc = srccut.between(SOURCE, "int dc_mode = -1;", "void clear_ds(")
     return srccut.build(tmp_path_factory.mktemp("dc"), HARNESS, {"dc_state.inc": state, "dc.inc": dc})
 
@@ -208,3 +210,71 @@ def test_an_image_an_earlier_chunk_bound_clears_by_layer(exe: Path) -> None:
         "clear 2.0 to 1", "  clear image 2 layers 0+3 to 1",
         "by layer 1", "skipped 0 ahead 1",
     ]  # fmt: skip
+
+
+WHOLE_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef enum {
+    VK_FORMAT_UNDEFINED = 0,
+    VK_FORMAT_R8_UNORM = 9,
+    VK_FORMAT_R8_SRGB = 15,
+    VK_FORMAT_R8G8_UNORM = 16,
+    VK_FORMAT_R8G8_SRGB = 22,
+    VK_FORMAT_R8G8B8A8_UNORM = 37,
+    VK_FORMAT_R8G8B8A8_SRGB = 43,
+    VK_FORMAT_B8G8R8A8_UNORM = 44,
+    VK_FORMAT_B8G8R8A8_SRGB = 50,
+    VK_FORMAT_A8B8G8R8_UNORM_PACK32 = 51,
+    VK_FORMAT_A8B8G8R8_SRGB_PACK32 = 57,
+    VK_FORMAT_R32_UINT = 98,
+} VkFormat;
+typedef struct { int x, y, w, h; } p_scissor;
+typedef struct { VkFormat format; } VkTexImage;
+typedef struct {
+    const VkTexImage *img;
+    VkFormat format;
+    uint32_t width, height;
+    uint8_t is3d, blocks;
+} VkExecTarget;
+typedef struct {
+    int in_pass, has_scissor;
+    uint32_t pass_w, pass_h;
+    p_scissor scissor;
+} VkExec;
+
+#include "twin.inc"
+#include "whole.inc"
+
+int main(int argc, char **argv) {
+    (void)argc;
+    VkTexImage img = {.format = (VkFormat)atoi(argv[1])};
+    VkExecTarget t = {.img = &img, .format = (VkFormat)atoi(argv[2]), .width = 640, .height = 360};
+    VkExec ex = {.pass_w = 640, .pass_h = 360};
+    printf("%d\n", whole_target(&ex, &t));
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def whole_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    img_src = ROOT / "runtime/gfx/vk/tex/vk_tex_image.c"
+    cuts = {
+        "twin.inc": srccut.function(img_src, "VkFormat vk_srgb_twin("),
+        "whole.inc": srccut.function(SOURCE, "static int whole_target("),
+    }
+    return srccut.build(
+        tmp_path_factory.mktemp("whole_clear"), WHOLE_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror")
+    )
+
+
+def test_whole_target_falls_back_to_pass_only_for_srgb_twin_views(whole_exe: Path) -> None:
+    assert srccut.run(whole_exe, "37", "37").stdout.strip() == "1"
+    assert srccut.run(whole_exe, "37", "43").stdout.strip() == "0"
+    assert srccut.run(whole_exe, "43", "37").stdout.strip() == "0"
+    # Non-twin views (e.g. R32_UINT texel view) and formats without a twin stay on the whole-image clear path
+    assert srccut.run(whole_exe, "37", "98").stdout.strip() == "1"
+    assert srccut.run(whole_exe, "98", "0").stdout.strip() == "1"

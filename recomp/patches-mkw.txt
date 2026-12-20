@@ -239,9 +239,9 @@ site fpcam main 496c20 940001fd 94bde830   # bl main+0x497414 -> bl host_fpcam_s
 # Actor to XLink, are named by Gyml/ModuleCalcDependencyGParam) writes its step record {1/60 s, 1.0, interval} at
 # [sys+0x500] and hands it to every module (+0x58): each frame in main+0x45e7ec, and before the one-off calcs of its
 # events 0, 8 and 0xe in main+0x159fe4 (a virtual). The interval comes from [sys+0x50c], where the frame's delegate
-# (main+0x45e6c8 inlined, or main+0x261bb3c) copies NVN's present interval: there the host stores it as whole 60 Hz
-# frames from an accumulator (120 Hz: 0, 1, 0, 1), so every writer hands out the same; at each writer the host writes
-# the step's {seconds, 60 Hz frames} through x8 instead of {1/60, 1.0}.
+# (main+0x45e6c8 inlined, or main+0x261bb3c) copies NVN's present interval: the host stores it unchanged (never 0:
+# main+0x1ca400 hangs on it) and sets the image's LogicData in the patch page (patches.c: the step's values at N and
+# its 60 Hz frames); at each writer the host writes {1/N s, 60/N frames} through x8 instead of {1/60, 1.0}.
 set logichz MKW_LOGIC_HZ_PATCH 0
 site logichz main 45e814 b9000109 94bec973   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0)
 site logichz main 45e820 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop

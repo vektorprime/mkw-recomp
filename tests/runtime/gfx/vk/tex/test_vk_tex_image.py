@@ -11,6 +11,10 @@ real source and built against a stand-in Vulkan (the names the cuts use, no head
   not once per shape.
 - vk_format_numeric: compute images with an integer format are read as integer images (4d8830fb).
 - vk_srgb_twin and vk_texture_view_format: a listed render target is viewed in its own format or its twin only.
+- image_format: folded sRGB / UNORM twins create their VkImage in the key's UNORM format (RGBA8_SRGB -> R8G8B8A8_UNORM,
+  RGBX8_SRGB -> RGBX8), while compressed sRGB formats (BC7_SRGB) keep their own format.
+- image_never_fits: an image larger than every heap fails without the out-of-memory relief (#1244: an RX 580's 22.9 GB
+  terrain array with sparse images off trimmed every texture and waited for the GPU each frame, 3 fps).
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_image.py
 """
@@ -27,6 +31,7 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/tex/vk_tex_image.c"
+TEXTURE = ROOT / "runtime/gfx/vk/tex/vk_texture.c"
 
 HARNESS = r"""
 #include <assert.h>
@@ -37,14 +42,16 @@ HARNESS = r"""
 #include <string.h>
 
 typedef enum {
-    VK_FORMAT_UNDEFINED, VK_FORMAT_R8_UNORM, VK_FORMAT_R8_SRGB, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8_SRGB,
-    VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_SRGB,
-    VK_FORMAT_A8B8G8R8_UNORM_PACK32, VK_FORMAT_A8B8G8R8_SRGB_PACK32, VK_FORMAT_R16_UNORM, VK_FORMAT_R32_SFLOAT,
-    VK_FORMAT_R8_UINT, VK_FORMAT_R8G8_UINT, VK_FORMAT_R8G8B8A8_UINT, VK_FORMAT_R16_UINT, VK_FORMAT_R16G16_UINT,
-    VK_FORMAT_R16G16B16A16_UINT, VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32A32_UINT,
-    VK_FORMAT_A2B10G10R10_UINT_PACK32, VK_FORMAT_R8_SINT, VK_FORMAT_R8G8_SINT, VK_FORMAT_R8G8B8A8_SINT,
-    VK_FORMAT_R16_SINT, VK_FORMAT_R16G16_SINT, VK_FORMAT_R16G16B16A16_SINT, VK_FORMAT_R32_SINT, VK_FORMAT_R32G32_SINT,
-    VK_FORMAT_R32G32B32A32_SINT,
+    VK_FORMAT_UNDEFINED = 0, VK_FORMAT_R8_UNORM = 9, VK_FORMAT_R8_SRGB = 15, VK_FORMAT_R8G8_UNORM = 16,
+    VK_FORMAT_R8G8_SRGB = 22, VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_R8G8B8A8_SRGB = 43,
+    VK_FORMAT_B8G8R8A8_UNORM = 44, VK_FORMAT_B8G8R8A8_SRGB = 50, VK_FORMAT_A8B8G8R8_UNORM_PACK32 = 51,
+    VK_FORMAT_A8B8G8R8_SRGB_PACK32 = 57, VK_FORMAT_R16_UNORM = 70, VK_FORMAT_R32_SFLOAT = 100,
+    VK_FORMAT_R8_UINT = 13, VK_FORMAT_R8G8_UINT = 20, VK_FORMAT_R8G8B8A8_UINT = 41, VK_FORMAT_R16_UINT = 74,
+    VK_FORMAT_R16G16_UINT = 81, VK_FORMAT_R16G16B16A16_UINT = 95, VK_FORMAT_R32_UINT = 98, VK_FORMAT_R32G32_UINT = 101,
+    VK_FORMAT_R32G32B32A32_UINT = 107, VK_FORMAT_A2B10G10R10_UINT_PACK32 = 62, VK_FORMAT_R8_SINT = 14,
+    VK_FORMAT_R8G8_SINT = 21, VK_FORMAT_R8G8B8A8_SINT = 42, VK_FORMAT_R16_SINT = 75, VK_FORMAT_R16G16_SINT = 82,
+    VK_FORMAT_R16G16B16A16_SINT = 96, VK_FORMAT_R32_SINT = 99, VK_FORMAT_R32G32_SINT = 102,
+    VK_FORMAT_R32G32B32A32_SINT = 108, VK_FORMAT_BC7_UNORM_BLOCK = 145, VK_FORMAT_BC7_SRGB_BLOCK = 146,
 } VkFormat;
 typedef enum { VK_IMAGE_TYPE_1D, VK_IMAGE_TYPE_2D, VK_IMAGE_TYPE_3D } VkImageType;
 typedef enum { VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_TILING_LINEAR } VkImageTiling;
@@ -73,8 +80,30 @@ typedef struct {
     struct { uint32_t vendorID; VkPhysicalDeviceType deviceType; } props;
     struct { uint32_t memoryHeapCount; struct { uint64_t size; VkMemoryHeapFlags flags; } memoryHeaps[2]; } mem_props;
 } VkCtx;
-typedef struct { int astc_bc7; } TexVkFormat;
+typedef struct { int astc_bc7, alpha_one; VkFormat vk; } TexVkFormat;
 typedef struct { int listed; VkFormat format, twin; } VkTexImage;
+enum {
+    NVN_TEXTURE_FLAGS_COMPRESSIBLE = 1 << 1,
+    NVN_TEXTURE_FLAGS_IMAGE = 1 << 7,
+    NVN_TEXTURE_FLAGS_ADAPTIVE_ZCULL = 1 << 8,
+    NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL = 1 << 9,
+};
+typedef struct { int target, format, flags; } nvn_texdesc;
+typedef struct { void *mem; nvn_texdesc d; uint8_t has_layout, layout[8]; } tex_t;
+typedef struct { uint64_t addr; nvn_texdesc d; uint8_t has_layout, layout[8]; } TexKey;
+
+static int tex_vk_format(int nvn_format, TexVkFormat *o) {
+    memset(o, 0, sizeof *o);
+    switch (nvn_format) {
+    case 0x25: o->vk = VK_FORMAT_R8G8B8A8_UNORM; return 1;
+    case 0x38: o->vk = VK_FORMAT_R8G8B8A8_SRGB; return 1;
+    case 0x6D: o->vk = VK_FORMAT_R8G8B8A8_UNORM; o->alpha_one = 1; return 1;
+    case 0x37: o->vk = VK_FORMAT_R8G8B8A8_SRGB; o->alpha_one = 1; return 1;
+    case 0x4D: o->vk = VK_FORMAT_BC7_UNORM_BLOCK; return 1;
+    case 0x4E: o->vk = VK_FORMAT_BC7_SRGB_BLOCK; return 1;
+    default: return 0;
+    }
+}
 enum { GFX_TYPE_FLOAT, GFX_TYPE_SINT, GFX_TYPE_UINT };
 typedef int PlatMutex;
 #define PLAT_MUTEX_INIT 0
@@ -109,6 +138,8 @@ static VkResult vkGetPhysicalDeviceImageFormatProperties2(void *phys, const VkPh
 #include "numeric.inc"
 #include "twin.inc"
 #include "view_format.inc"
+#include "make_key.inc"
+#include "image_format.inc"
 
 static VkImageCreateInfo image(VkFormat f, uint32_t w, uint32_t h, uint32_t mips) {
     return (VkImageCreateInfo){.imageType = VK_IMAGE_TYPE_2D, .format = f, .extent = {w, h, 1}, .mipLevels = mips,
@@ -159,6 +190,23 @@ static void formats(void) {
     assert(vk_texture_view_format(&img, VK_FORMAT_R32_UINT) == VK_FORMAT_R8G8B8A8_UNORM);
 }
 
+static void imgfmt(void) {
+    const struct { int nvn; VkFormat vk; int alpha_one; } cases[] = {
+        {0x38, VK_FORMAT_R8G8B8A8_UNORM, 0},   // RGBA8_SRGB -> R8G8B8A8_UNORM (37)
+        {0x25, VK_FORMAT_R8G8B8A8_UNORM, 0},   // RGBA8 -> R8G8B8A8_UNORM (37)
+        {0x4E, VK_FORMAT_BC7_SRGB_BLOCK, 0},   // BC7_SRGB stays BC7_SRGB (compressed not folded)
+        {0x37, VK_FORMAT_R8G8B8A8_UNORM, 1},   // RGBX8_SRGB -> RGBX8 (UNORM + alpha_one)
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        tex_t t = {.mem = (void *)(uintptr_t)0x80001000ull, .d = {.target = 1, .format = cases[i].nvn}};
+        TexKey k;
+        make_key(&t, &k);
+        TexVkFormat f;
+        assert(image_format(&t, &k, &f));
+        assert(f.vk == cases[i].vk && f.alpha_one == cases[i].alpha_one);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *e = getenv("TEST_VENDOR"), *d = getenv("TEST_DISCRETE"), *v = getenv("TEST_VRAM_MIB");
     ctx.props.vendorID = e ? (uint32_t)strtoul(e, 0, 0) : 0x1002;
@@ -177,6 +225,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "qdrop")) printf("auto %d %llu\n", auto_discrete, auto_mib);
     if (!strcmp(argv[1], "usage")) usage(), puts("ok");
     if (!strcmp(argv[1], "formats")) formats(), puts("ok");
+    if (!strcmp(argv[1], "imgfmt")) imgfmt(), puts("ok");
     return 0;
 }
 """
@@ -188,6 +237,7 @@ CUTS = {
     "numeric.inc": "int vk_format_numeric(",
     "twin.inc": "VkFormat vk_srgb_twin(",
     "view_format.inc": "VkFormat vk_texture_view_format(",
+    "image_format.inc": "static int image_format(",
 }
 
 
@@ -195,6 +245,7 @@ CUTS = {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     tmp = tmp_path_factory.mktemp("vk_tex_image")
     cuts = {name: srccut.function(SOURCE, head) for name, head in CUTS.items()}
+    cuts["make_key.inc"] = srccut.between(TEXTURE, "#define KEY_FREE_FLAGS", "int same_but_swizzle(")
     return srccut.build(tmp, HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
 
@@ -264,3 +315,42 @@ def test_usage_ok(exe: Path) -> None:
 
 def test_formats(exe: Path) -> None:
     assert run(exe, ["formats"]) == ["ok"]
+
+
+def test_image_format(exe: Path) -> None:
+    assert run(exe, ["imgfmt"]) == ["ok"]
+
+
+NEVER_FITS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef uint64_t VkDeviceSize;
+typedef struct { VkDeviceSize size; uint32_t flags; } VkMemoryHeap;
+typedef struct { uint32_t memoryHeapCount; VkMemoryHeap memoryHeaps[16]; } VkPhysicalDeviceMemoryProperties;
+
+#include "never_fits.inc"
+
+int main(int argc, char **argv) {
+    // argv: need in MiB, then each heap's size in MiB
+    VkPhysicalDeviceMemoryProperties mp = {0};
+    for (int i = 2; i < argc; i++) mp.memoryHeaps[mp.memoryHeapCount++].size = strtoull(argv[i], NULL, 0) << 20;
+    printf("%d\n", image_never_fits(strtoull(argv[1], NULL, 0) << 20, &mp));
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(("need", "heaps", "expected"), [
+    (21862, [7936, 7946, 256], "1"),   # #1244: the RX 580's 22.9 GB terrain array with sparse images off
+    (5700, [7936, 7946, 256], "0"),    # fits once memory is freed: the release, eviction and relief path stays
+    (21862, [8192, 32768], "0"),       # a host heap big enough for it
+    (0, [7936], "0"),                  # size unknown (the probe image failed): may fit
+])  # fmt: skip
+def test_image_never_fits(tmp_path: Path, need: int, heaps: list[int], expected: str) -> None:
+    """An image larger than every heap skips the out-of-memory relief, which trimmed every texture and waited for the
+    GPU each frame for it (#1244, 3 fps in races on an RX 580)."""
+    cut = {"never_fits.inc": srccut.function(SOURCE, "static int image_never_fits(")}
+    exe = srccut.build(tmp_path, NEVER_FITS, cut, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe, str(need), *(str(h) for h in heaps)).stdout.strip() == expected

@@ -9,4 +9,5 @@ Tests of [`runtime/core/hacks/`](../../../../runtime/core/hacks/), mirrored from
 | `test_classic.py` | Classic Grand Prix's recheck before it writes (runtime/core/hacks/classic.c live_still_matches), cut from the source over model memory: the scan takes seconds, so a place it found may have been freed or reused by the time it writes (1d3ed31e). |
 | `test_freeze.py` | The freeze of runtime/core/hacks/freeze.c (freeze_present, F3/F4 with MKW_FREEZE_KEYS, ctl pause/step), cut from the real source with the keys scripted per poll: |
 | `test_skip.py` | MKW_SKIP_MOVIES and the cup-opening signal (runtime/core/hacks/skip.c), built whole with the clock, the tick count and the settings stubbed: |
+| `test_turbo.py` | Turbo clock idle fast path and monotonic rate transitions (runtime/core/hacks/turbo.c), built whole with stubs: |
 | `test_unlock.py` | MKW_UNLOCK_ALL's save edit (runtime/core/hacks/unlock.c unlock_save), built whole over model saves with three drivers, two vehicles and a sticker to own: |

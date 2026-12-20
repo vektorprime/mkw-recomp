@@ -12,13 +12,16 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_gamecode.py` | The compile step's answer to a compiler crash (tools/prepare/gamecode.py compile_one), with a fake compiler: a crash (ICE) is tried once more and its first lines go to the log, a plain error is not retried (#506: clang crashed on a different chunk each time on an i7-13700KF). |
 | `test_libs.py` | tools/prepare/libs.py against a local HTTP server: a good file lands beside the program, a damaged one is refused and leaves nothing behind, and a file the player already put there is kept. |
 | `test_machine.py` | The "env:" line of logs/setup.log (tools/prepare/machine.py environment): the system, Wine or Windows, the kind of drive and its free space. |
+| `test_machine_awake.py` | The system kept awake while the setup runs, the screen left free to sleep (tools/prepare/machine.py hold_awake): Windows asks for ES_CONTINUOUS \| ES_SYSTEM_REQUIRED without ES_DISPLAY_REQUIRED, Linux holds a systemd-inhibit sleep lock for as long as prepare.py lives and goes on without one when systemd-inhibit is missing. |
 | `test_nextsetup.py` | prepare.py --next: the update set up beside the played version (tools/prepare/nextsetup.py). |
 | `test_nup_list.py` | tools/prepare/nup.py list with a prefix: each file under it with its size, then their count and total, the static census of a game resource before any run (08/12/2026: the .bars sound archives of discussion #834 were found by a game run instead). |
 | `test_prepare.py` | The setup's command lines and files without the game: paths with spaces and accents, the resume without --source and the update's checks. |
 | `test_saves.py` | Save backups must retain earlier snapshots, including simultaneous calls in one second. |
+| `test_saves_import.py` | Importing a save made elsewhere puts it where the game loads it, after a backup, and nothing at the next start overrides it. |
 | `test_saves_update_backup.py` | The start screen's update zips every player's saves before it swaps the program (launcher_update.cpp backup_saves). |
 | `test_steam.py` | The Tools page's Add to Steam (tools/prepare/steam.py): the binary shortcuts.vdf read back as it was written, an existing shortcut kept with its 64-bit field and tags, and an entry with the same executable replaced instead of doubled. |
 | `test_steam_utf8.py` | tools/prepare/steam.py writes its result line in UTF-8 whatever the Windows code page. |
 | `test_update_clean.py` | tools/prepare/update.py clean --previous keeps the replaced files even when update-previous is still there. |
+| `test_update_github.py` | The launcher's optional GitHub authentication and the retry time shared by update checks, downloads and release notes. |
 | `test_update_releases.py` | tools/prepare/update.py releases: the What's new page's cache of the newest releases' notes (runtime/ui/pages whats_new_notes.cpp ParseReleaseCache reads it, tests/runtime/ui/pages test_pages_misc.cpp checks that reading). |
 | `test_update_utf8.py` | tools/prepare/update.py writes its event lines in UTF-8 whatever the Windows code page. |

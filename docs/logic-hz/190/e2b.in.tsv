@@ -1,0 +1,27 @@
+site	form	function	value	field	census
+main+0xbf3878	countdown	main+0xbf37a0	-	0x18	sometimes calls=26 frames=10
+main+0xc37ecc	countdown	main+0xc37eb0	-	0x740	never
+main+0xccbf70	countdown	main+0xccbe40	-	0x60	never
+main+0xd84c8c	countdown	main+0xd84bf0	-	4	never
+main+0xdc78b0	countdown	main+0xdc7690	-	0x2c	never
+main+0xdd5354	countdown	main+0xdd52f0	-	4	never
+main+0xe2c7fc	countdown	main+0xe2c7c0	-	0x44	never
+main+0xf3541c	countdown	main+0xf353e0	-	4	never
+main+0x16ccb60	countdown	main+0x16ccaa0	-	0x180	never
+main+0x16ccc88	countdown	main+0x16ccc40	-	0x180	never
+main+0x1713fe0	countdown	main+0x1713d60	-	0x3e20	never
+main+0x17141d8	countdown	main+0x1713d60	-	0x3e20	never
+main+0x1826fa0	countdown	main+0x1826c60	-	0x120	sometimes calls=162038 frames=24
+main+0x18524f8	countdown	main+0x1852360	-	0xd0	never
+main+0x1bc173c	countdown	main+0x1bc1640	-	0x78	never
+main+0x1bf5e28	countdown	main+0x1bf45e0	-	0x300	never
+main+0x1c88228	countdown	main+0x1c87ee0	-	0x30	never
+main+0x1c8b188	countdown	main+0x1c8ae00	-	0x30	never
+main+0x1ce71f0	countdown	main+0x1ce70d0	-	0x1d0	never
+main+0x1d1e180	countdown	main+0x1d1e0c0	-	0x648	never
+main+0x1d2e2d0	countdown	main+0x1d2dee0	-	0x3c	never
+main+0x1d4f5ec	countdown	main+0x1d4f5c0	-	0x2c	never
+main+0x1d8a590	countdown	main+0x1d8a3a0	-	0x964	never
+main+0x1dad2bc	countdown	main+0x1dad040	-	0xe04	never
+main+0x1dcbc2c	countdown	main+0x1dcbb00	-	0x80	never
+main+0x20a13a8	countdown	main+0x20a1380	-	8	never

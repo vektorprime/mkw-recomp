@@ -30,7 +30,7 @@ package = false
 
 [tool.pytest.ini_options]
 # One worker per core (pytest-xdist): the tests build C and run Zig/Clang links, each independent of the others.
-addopts = "-n auto"
+addopts = "-n auto -p tracked_guard"
 # pytest skips folders named build by default, and tests/ mirrors tools/build: only the repo's own build/ is left out
 testpaths = ["tests"]
 # the shared helpers (tests/_lib/README.md) import by name from any test folder

@@ -257,7 +257,7 @@ void update_check_start(const char *exe_dir, bool manual) {
     g_state.phase = UPDATE_CHECKING;
     g_state.step = -1;
     SDL_UnlockMutex(g_lock);
-    const char *args[] = {python, "-I", script, "check", "--version", rt_port_version, nullptr};
+    const char *args[] = {python, "-I", script, "check", "--version", rt_port_version, "--game", g_game, nullptr};
     if (!spawn(args, false)) {
         if (manual) set_state(fail, SDL_GetError());
         else g_state.phase = UPDATE_IDLE;
@@ -274,7 +274,7 @@ void update_fetch_start(const char *exe_dir) {
     g_state.phase = UPDATE_FETCHING;
     g_state.done = 0, g_state.total = s.bytes;
     SDL_UnlockMutex(g_lock);
-    const char *args[] = {python, "-I", script, "fetch", "--tag", s.tag, "--dest", g_dest, nullptr};
+    const char *args[] = {python, "-I", script, "fetch", "--tag", s.tag, "--dest", g_dest, "--game", g_game, nullptr};
     if (!spawn(args, false)) set_state(fail, SDL_GetError());
 }
 

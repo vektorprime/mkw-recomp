@@ -61,8 +61,13 @@ bool updates_managed_externally() { return managed; }
 READ_WRITE = r"""
 static bool read_lines(const char *, char *, size_t, char *, size_t) { return false; }
 static bool write_lines(const char *, const char *, const char *) { return true; }
-static bool spawn(const char *const *, bool preparing) {
+static bool spawn(const char *const *args, bool preparing) {
     if (!spawn_ok) return false;
+    // Both commands need the selected installation's cache, even when the executable lives elsewhere.
+    bool game = false;
+    for (int i = 0; args[i]; ++i)
+        if (!strcmp(args[i], "--game") && args[i+1] && !strcmp(args[i+1], "game")) game = true;
+    if (!game) abort();
     ++launches;
     g_proc = &process;
     g_preparing = preparing;
@@ -82,6 +87,12 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[4], "prepared")) g_state.phase = UPDATE_PREPARED;
     update_check_start(".", manual);
     if (g_proc) reader(nullptr);
+    if (!strcmp(argv[4], "retry")) {
+        update_fetch_start(".");
+        lines = "error fetch GitHub rate limit reached. Try again later.\n";
+        exit_code = 1;
+        if (g_proc) reader(nullptr);
+    }
     const char *phase = g_state.phase == UPDATE_IDLE ? "idle" :
                         g_state.phase == UPDATE_OFFER ? "offer" :
                         g_state.phase == UPDATE_CURRENT ? "current" :
@@ -111,7 +122,7 @@ def check_probe(tmp_path_factory):
         + cut("static void ready_mark(", "static bool spawn(")
         + READ_WRITE
         + cut("static int SDLCALL reader(", "static bool spawn(")
-        + cut("void update_check_start(", "void update_fetch_start(")
+        + cut("void update_check_start(", "// The mark the next start reads")
         + DRIVER,
         encoding="utf-8",
     )
@@ -125,6 +136,7 @@ def check_probe(tmp_path_factory):
     ("automatic", "error check offline\n", 1, "normal", "1 idle"),
     ("manual", "latest\n", 0, "normal", "1 current"),
     ("manual", "update v0.1.16 100\n", 0, "normal", "1 offer"),
+    ("manual", "update v0.1.16 100\n", 0, "retry", "2 failed GitHub rate limit reached. Try again later."),
     ("manual", "error check offline\n", 1, "normal", "1 failed offline"),
     ("manual", "", 1, "normal", "1 failed the update check stopped"),
     ("manual", "", 0, "spawn-failed", "0 failed could not spawn"),

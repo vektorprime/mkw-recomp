@@ -14,7 +14,6 @@ Layout of build/dist/<target>/ (after build.py --dist):
     setup/clang/                    (Linux x86-64, Windows) LLVM's own clang of zig's version: llvm_clang.py
     setup/src/                      recomp/, sm86/, tools/{build,prepare,romfs,shaders}, runtime/{cpu,core/boot/gamelib.h}
     setup/src/FILES                 the list of those files: the only ones prepare.py's keys count
-    setup/lib/libmkw.dll.a          (Windows) the runtime's import library the game code library links against
     setup/lib/crt/                  (Windows) zig's C runtime for the target, prebuilt, and link.json: windows_crt()
 The desktop shortcut is the start screen's (a .desktop on Linux, a .lnk on Windows: platform.h).
 
@@ -328,7 +327,6 @@ def main() -> None:
             if p.suffix in (".exe", ".dll"):
                 shutil.copy2(p, glslc / p.name)
         (setup / "lib").mkdir(exist_ok=True)
-        shutil.copy2(ROOT / "build/obj-dist-win/libmkw.dll.a", setup / "lib/libmkw.dll.a")
         windows_crt(setup / "lib/crt")
         for dll in WIN_DLLS:
             shutil.copy2(ROOT / "build/win/deps/bin" / dll, out / dll)

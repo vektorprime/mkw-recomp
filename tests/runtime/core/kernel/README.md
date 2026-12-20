@@ -6,4 +6,6 @@ Tests of [`runtime/core/kernel/`](../../../../runtime/core/kernel/), mirrored fr
 
 | File | What it checks |
 |---|---|
-| `test_kernel_svc.py` | The thread core mask SVCs of runtime/core/kernel/kernel_svc.c (GetThreadCoreMask 0x0E, SetThreadCoreMask 0x0F), cut from the real source with the thread table stubbed, against Atmosphère's kern_svc_thread.cpp checks: |
+| `test_kernel_preempt.py` | Priority inheritance fast path (runtime/core/kernel/kernel_preempt.c eff_prio) and W_LOCK waiter counting (runtime/core/kernel/kernel.c), cut from the real sources: |
+| `test_kernel_svc.py` | Thread SVCs of runtime/core/kernel/kernel_svc.c, cut from the real source with the thread table stubbed, against Atmosphère's kern_svc_thread.cpp and kern_k_thread_context.cpp: |
+| `test_svc.py` | The SVC hot path and per-thread SVC counter (runtime/core/kernel/svc.c rt_svc, rt_stats), cut from the source: |

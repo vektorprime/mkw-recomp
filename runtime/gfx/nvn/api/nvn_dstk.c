@@ -18,7 +18,7 @@
 
 typedef struct { uint64_t key, depth, lr[DEPTH], n; uint32_t frame, nlr; } Slot;
 static Slot slots[NSLOT];
-static volatile int armed;
+int nvn_dstk_armed;
 static uint64_t first, last;   // presented frames counted: [first, last)
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static _Thread_local uint64_t cur_depth;
@@ -28,7 +28,7 @@ void nvn_dstk_request(int frames) {
     memset(slots, 0, sizeof slots);
     first = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1;
     last = first + (uint64_t)(frames > 0 ? frames : 1);
-    __atomic_store_n(&armed, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&nvn_dstk_armed, 1, __ATOMIC_RELEASE);
     plat_mutex_unlock(&lock);
     rt_log("ctl: drawstacks for frames %llu-%llu", (unsigned long long)first, (unsigned long long)last - 1);
 }
@@ -54,7 +54,7 @@ static void flush(void) {   // lock held
 }
 
 void nvn_dstk_draw(const Cpu *c) {
-    if (!__atomic_load_n(&armed, __ATOMIC_ACQUIRE)) return;
+    if (!__atomic_load_n(&nvn_dstk_armed, __ATOMIC_ACQUIRE)) return;
     uint64_t f = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
     if (f < first) return;
     Slot s = {.depth = cur_depth, .lr = {c->x[30]}, .nlr = 1};
@@ -66,9 +66,9 @@ void nvn_dstk_draw(const Cpu *c) {
         fp = rec[0];
     }
     plat_mutex_lock(&lock);
-    if (!armed) goto out;
+    if (!nvn_dstk_armed) goto out;
     if (f >= last) {
-        armed = 0;
+        __atomic_store_n(&nvn_dstk_armed, 0, __ATOMIC_RELEASE);
         flush();
         goto out;
     }

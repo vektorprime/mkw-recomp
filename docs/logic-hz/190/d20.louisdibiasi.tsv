@@ -1,0 +1,33 @@
+site	verdict	const_site	kind	value	note
+main+0x22f5030	UNSURE	-	-	-	+0x38 decrements and the old sign gates an indexed callback at 0x22f5050. The slot-23 feature's active update cadence is unproved.
+main+0x22f5c48	UNSURE	-	-	-	+0x240 advances before a state-dependent flag update at 0x22f5c5c, with a threshold of six. Its unit and active cadence are unresolved.
+main+0x23234b4	OUT	-	-	-	+0x268 advances after appending an entry at 0x23234ac, bounded by capacity +0x26c at 0x23234a0.
+main+0x233c25c	OUT	-	-	-	+0x6c advances on an indexed record at 0x233c254 inside the bounded mutex-protected scan (backedge 0x233c264).
+main+0x23f183c	UNSURE	-	-	-	+8 increments in slot 4 unless the sentinel is set at 0x23f1838. The reset exists at 0xe3b880, but the virtual dispatch cadence is unknown.
+main+0x247d2b0	OUT	-	-	-	+0xa8 increases immediately after linking an entry at 0x247d2a0. The paired removal decreases it at 0x247d318.
+main+0x247d318	OUT	-	-	-	+0xa8 decreases after unlinking the entry at 0x247d2f8-0x247d310. The paired insertion increases it at 0x247d2b0.
+main+0x247d490	UNSURE	-	-	-	+0x578 starts at six (0x247d730). At <=0 the updater clears the active slot at 0x247d4a0. Per-object logic-step cadence is unresolved.
+main+0x247d4ac	UNSURE	-	-	-	+0x584 starts at six (0x247d744). At <=0 the updater clears the active slot at 0x247d4c0. Per-object logic-step cadence is unresolved.
+main+0x247d4cc	UNSURE	-	-	-	+0x590 starts at six (0x247d758). At <=0 the updater clears the active slot at 0x247d4dc. Per-object logic-step cadence is unresolved.
+main+0x247d4e8	UNSURE	-	-	-	+0x59c starts at six (0x247d718). At <=0 the updater clears the active slot at 0x247d4fc. Per-object logic-step cadence is unresolved.
+main+0x2492878	OUT	-	-	-	Displayed number +0x400 advances toward target +0x404 when UI callback permits (0x2492864-0x2492880); helper 0x2492a60 formats the value.
+main+0x2493168	OUT	-	-	-	Displayed number +0x220 advances toward target +0x224 when UI callback permits (0x2493158-0x2493170); helper 0xc34eb0 formats the value.
+main+0x253cb30	OUT	-	-	-	This add supplies the cap comparison at 0x253cb34. The separate conditional increment at 0x253cb38 produces the +0x1d0 store value.
+main+0x26cb908	OUT	-	-	-	Queue index +0x1f4 decreases while removing an indexed entry at 0x26cb910-0x26cb918. The store follows a memory barrier at 0x26cb928.
+main+0x26e1ad4	OUT	-	-	-	Queue index +0x74 decreases while removing an indexed entry at 0x26e1adc-0x26e1ae4. The store follows a memory barrier at 0x26e1af0.
+main+0x26e1bc8	OUT	-	-	-	Queue index +0x12c decreases while removing an indexed entry at 0x26e1bd0-0x26e1bd8. The store follows a memory barrier at 0x26e1be4.
+main+0x26fbac8	OUT	-	-	-	+0x3c4 is the sample position for the copy between indexed buffers at 0x26fbab0-0x26fbabc, bounded by +0x288 at 0x26fbad0.
+main+0x275640c	OUT	-	-	-	+0x16f0 is reduced for a removed element at 0x2756400, whose link is then placed on the list at +0x16f8 (0x2756420-0x2756428).
+main+0x295840c	OUT	-	-	-	+8 advances the destination size after appending the indexed entry at 0x2958404. Capacity is checked at 0x29583f8.
+main+0x29584dc	OUT	-	-	-	+8 advances the destination size after appending the indexed entry at 0x29584d4. Capacity is checked at 0x29584c8.
+main+0x29585ac	OUT	-	-	-	+8 advances the destination size after appending the indexed entry at 0x29585a4. Capacity is checked at 0x2958598.
+main+0x295867c	OUT	-	-	-	+8 advances the destination size after appending the indexed entry at 0x2958674. Capacity is checked at 0x2958668.
+main+0x295874c	OUT	-	-	-	+8 advances the destination size after appending the indexed entry at 0x2958744. Capacity is checked at 0x2958738.
+main+0x29601f4	OUT	-	-	-	This add supplies the comparison at 0x29601f8. Its result is overwritten by one before the conditional increment at 0x2960200.
+main+0x2968f84	OUT	-	-	-	+0x58 decreases per removed record at 0x2968f7c. The same loop puts each record on the list at +0x60 (0x2968f8c-0x2968f94).
+main+0x2969064	UNSURE	-	-	-	+0x89c advances interpolation progress using the +0x898 divisor (0x2969038). The active call cadence from 0x4cdc20 is unproved.
+main+0x29dcff8	OUT	-	-	-	+0x158 drops after unlinking and clearing a record at 0x29dcfd8-0x29dcff0. The record is then linked under +0x160.
+main+0x29dd080	OUT	-	-	-	+0x158 drops on the second removal path after unlinking and clearing a record at 0x29dd060-0x29dd078.
+main+0x2abe6dc	UNSURE	-	-	-	The +8 count gates a state transition at 0x2abe6e8 and clears at 0x2abe718. The unit of the state limit and dispatch cadence are unresolved.
+main+0x2ac9cd8	OUT	-	-	-	+0xd8 counts entries drained by the loop at 0x2ac9c84-0x2ac9ce0, reduced after processing an entry inside the mutex.
+main+0x2b97704	OUT	-	-	-	+0x40 is reduced after unlinking and clearing a work record at 0x2b976e4-0x2b976fc on the event queue path.

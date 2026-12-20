@@ -36,6 +36,7 @@
 #define PRESSURE_EVERY 8
 #define PRESSURE_HIGH 90
 #define PRESSURE_LOW 80
+#define PRESSURE_MIN_NEED (64ull << 20)   // hysteresis: avoid tex_lock + qsort thrashing for 1-5 MiB over PRESSURE_LOW
 #define PRESSURE_RETRY 600   // submits before scanning again after a pass that could not reach PRESSURE_LOW
 #define PRESSURE_SETTLE 64   // after one that did: the images go once the parts sent are done, and VMA counts them
                              // until then (a pass 8 submits later would evict again for the same bytes)
@@ -109,7 +110,7 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 // this switch is still to be made.
 // RP_FIRST_MS after the race ends (the standings still show the course: the purge waits for the menus' textures to be
 // what is on screen), the first pass takes every recreatable texture not looked up in this submission and every
-// released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
+// recreatable released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
 // ones idle for RP_IDLE submits. On by default where tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MKW_AB.
 // The cost is one frame of freed images and the uploads of the textures still in use over the next frames, out of a
 // race only (the mass release that once cost 333-422 ms a frame on a GTX 1050 Ti happened in races, see
@@ -121,11 +122,17 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 
 static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
     int out = 0;
-    while (min_age <= 1 && rel_head) {   // released entries kept for reuse: the first pass takes them all
-        VmaAllocationInfo vi = {0};
-        if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
-        *bytes += vi.size, out++;
-        destroy_idle(rel_head);
+    // Only recreatable released entries go: GPU-written ones hold renders the game may reuse at the same address
+    // (#996 precaution).
+    if (min_age <= 1) {
+        for (Tex *e = rel_head, *next; e; e = next) {
+            next = e->rel_next;
+            if (!tex_recreatable(e)) continue;
+            VmaAllocationInfo vi = {0};
+            if (e->alloc) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
+            *bytes += vi.size, out++;
+            destroy_idle(e);
+        }
     }
     Tex **cand = malloc(sizeof *cand * (size_t)(by_key.n + 1));
     if (!cand) return out;
@@ -182,6 +189,10 @@ static void tex_race_purge(VkCtx *c) {
            (unsigned long long)n_all, (unsigned long long)(bytes_all >> 20));
 }
 
+static int pressure_packed(Heaps s, uint64_t low) {
+    return s.blocks > s.budget / 100 * PRESSURE_HIGH && s.allocs > low + PRESSURE_MIN_NEED;
+}
+
 // The texture lock held (vk_texture_new_submit), on the replay thread: a check of VMA's counters every
 // PRESSURE_EVERY submits; the walk over the textures only past the line.
 void tex_pressure(void) {
@@ -195,7 +206,7 @@ void tex_pressure(void) {
     if (!RT_KNOB_ON(mode) || submit_epoch % PRESSURE_EVERY || (int32_t)(submit_epoch - next_at) < 0) return;
     Heaps s = device_local(c);
     uint64_t low = s.budget / 100 * PRESSURE_LOW;
-    int packed = s.blocks > s.budget / 100 * PRESSURE_HIGH && s.allocs > low, spilled = s.usage > s.budget;
+    int packed = pressure_packed(s, low), spilled = s.usage > s.budget;
     if (!s.budget || (!packed && !spilled)) return;
     Tex **cand = malloc(sizeof *cand * (size_t)(by_key.n + 1));
     if (!cand) return;

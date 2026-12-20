@@ -723,19 +723,21 @@ static void steam_art_draw(void) {
     tool_start(L.exe_dir, JOB_STEAM, "prepare/steam.py", args);
 }
 
-// Add to Steam's result in words ("" while it has none): added, added with Steam to restart, or why it failed.
+// Add to Steam's result in words ("" while it has none): added, or why it failed (Steam open: steam.py writes nothing
+// then, since Steam writes its own list over the file while it runs).
 static void steam_note(const ToolState &job, char *note, size_t cap, bool *failed) {
-    int users = 0, running = 0, skipped = 0;
+    int users = 0, skipped = 0;
     *failed = job.job == JOB_STEAM && job.phase == TOOL_FAILED;
     note[0] = 0;
-    if (job.job == JOB_STEAM && job.phase == TOOL_DONE && sscanf(job.line, "%d %d %d", &users, &running, &skipped) >= 2) {
+    if (job.job == JOB_STEAM && job.phase == TOOL_DONE && sscanf(job.line, "%d %d", &users, &skipped) >= 1) {
         if (skipped) {
             *failed = true;
-            snprintf(note, cap, menu_text(running ? UI_TOOLS_STEAM_PARTIAL_RESTART : UI_TOOLS_STEAM_PARTIAL),
-                     users, users + skipped);
+            snprintf(note, cap, menu_text(UI_TOOLS_STEAM_PARTIAL), users, users + skipped);
         } else {
-            snprintf(note, cap, "%s", menu_text(running ? UI_TOOLS_STEAM_RESTART : UI_TOOLS_STEAM_DONE));
+            snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_DONE));
         }
+    } else if (*failed && !strncmp(job.line, "running", 7)) {
+        snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_RUNNING));
     } else if (*failed) {
         snprintf(note, cap, menu_text(UI_TOOLS_FAILED),
                  !strncmp(job.line, "nosteam", 7) ? menu_text(UI_TOOLS_STEAM_NONE) : job.line);
@@ -1695,11 +1697,14 @@ static void page_mods(float w, float h) {
     static int delete_cooldown = 0;
     if (delete_cooldown > 0) delete_cooldown--;   // no re-arm on the same double-click: rows shift up under a fast cursor
     mods_poll();
-    if (mods_count() == 0) {
+    int listed = 0;   // a theme of the new interface alone does nothing here (mods.cpp theme_only)
+    for (int i = 0; i < mods_count(); i++) listed += !mods_at(i)->theme_only;
+    if (listed == 0) {
         ImGui::TextDisabled("%s", menu_text(UI_LAUNCH_MODS_EMPTY));
     }
     for (int i = 0; i < mods_count(); i++) {
         const Mod *m = mods_at(i);
+        if (m->theme_only) continue;
         ImGui::PushID(i);   // same labels every row (checkbox title can repeat too): unique IDs per row
         bool on = m->enabled;
         if (ImGui::Checkbox(m->title, &on)) mods_toggle(m->name, on);
@@ -1954,6 +1959,14 @@ static void page_tools(float w, float h) {
             tool_start(L.exe_dir, JOB_BACKUP, "prepare/saves.py", args);
         }
         ImGui::EndDisabled();
+        bool bad = false;
+        save_import_note(job, launcher_player_name(), note, sizeof note, &bad);
+        tools_row(menu_text(UI_TOOLS_IMPORT), note, bad);
+        ImGui::BeginDisabled(busy || !player[0]);
+        if (ImGui::Button(menu_text(UI_TOOLS_IMPORT_BUTTON), ImVec2(0, act_h)))
+            save_import_pick(L.win, menu_text(UI_TOOLS_IMPORT));
+        ImGui::EndDisabled();
+        save_import_poll(L.exe_dir, player, backups, launcher_player_name());
         tools_row(menu_text(UI_TOOLS_SAVES_FOLDERS), nullptr);
         ImGui::BeginDisabled(!player[0]);
         if (ImGui::Button(menu_text(UI_TOOLS_OPEN_SAVES), ImVec2(0, act_h))) plat_open_folder(player);
@@ -2375,6 +2388,7 @@ extern "C" int launcher_run(void) {
             SDL_ConvertEventToRenderCoordinates(L.ren, &e);
             ImGui_ImplSDL3_ProcessEvent(&e);
         }
+        input_sdl_screen_keep();
         int pw, ph;
         SDL_GetCurrentRenderOutputSize(L.ren, &pw, &ph);
         restyle(menu_look_scale((uint32_t)ph));

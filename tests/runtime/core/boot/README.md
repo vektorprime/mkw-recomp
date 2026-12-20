@@ -13,11 +13,13 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |
 | `test_gamelib_game_dir.py` | Installation selection survives launcher restarts and isolates settings and prepared-library discovery. |
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
+| `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
 | `test_patches_aspect.py` | Compile the production Window math without a game or GPU: pytest tests/runtime/core/boot/test_patches_aspect.py. |
 | `test_patches_display.py` | 1.8.0's display size (set display): the table's sites and the real hooks of patches.c, without an owned game. |
 | `test_patches_hud.py` | The HUD and the menus' chrome at the screen edges (patches.c, MKW_HUD_POSITION=edges): layout signatures, anchors scoped by layout, offsets and gating, without a game. |
 | `test_patches_hud_layouts.py` | The screen-edge HUD's reviewed layout classes (recomp/hud-classes-180.tsv) against the 1.8.0 layouts' signatures (recomp/hud-layouts-180.tsv) and the anchors in patches.c: every layout classified, anchors only in hud and menu layouts, signatures unambiguous where it matters, and the generated header up to date. |
 | `test_patches_list_masks.py` | The character and kart lists' capture masks on a wider output: the pane-matrix hook's sites and the real host_pane_matrix / host_ui_proj of patches.c over authored pane fixtures (names and numbers of 1.8.0's CharaSelect_00 and MachineSelect_00 layouts only); no game required. |
+| `test_patches_logic.py` | runtime/core/boot/patches.c's logichz hosts (the game logic at N Hz), cut from the source and run without the game: |
 | `test_patches_slots.py` | The patch page's host slots (patches.c, race_scene.c, game.c, graphchk*.c, ov_zstd.c): no two hosts share one. |
 | `test_patches_ui_capture.py` | Compile the real capture-mask classification with authored pane fixtures; no game required. |
 | `test_patches_ui_projection.py` | Regression tests for #197: shared UI projections fitted before all readers, per player viewport. |

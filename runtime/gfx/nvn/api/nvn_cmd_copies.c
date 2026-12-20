@@ -25,18 +25,24 @@
 // about 500 lookups per AddControlMemory under the exclusive lock (1.4.3 field: 53 calls a frame, 2 MiB ranges, 3.7
 // copies per page), and the recording threads waited on it.
 // deferred: 0 unknown, 1 none, 2 some; cap: the block's room behind the prefix when block_get keeps such blocks (else 0)
-typedef struct { uint64_t magic, bytes, made_at, used_at, deferred, cap; } copy_prefix;
+// def_offs / def_n / def_valid: submit-time op byte offsets (owned by this copy; NULL when def_n == 0).
+typedef struct {
+    uint64_t magic, bytes, made_at, used_at, deferred, cap;
+    uint32_t *def_offs;
+    uint32_t def_n, def_valid;
+} copy_prefix;
 _Static_assert(sizeof(copy_prefix) % 8 == 0, "records stay 8-byte aligned");
 typedef struct { uintptr_t lo, hi; uint8_t *copy; } cmd_copy;
 typedef struct { cmd_copy *v; uint32_t n, cap; } copy_bucket;
 static PlatMutex copy_lock = PLAT_MUTEX_INIT;    // guards the two maps, the counters and every prefix
-static nvn_hmap copy_pages = {.klen = 8};   // page -> copy_bucket
+static nvn_hmap64 copy_pages;   // page -> copy_bucket
 // Copies recorded without control memory, by their command memory position instead (released when the game adds that
 // command memory again; their own index, so another buffer sharing that memory keeps its handles): the 1.8.0 buffer
 // recorded each frame with no control memory left its copy live forever, 1-2 MiB a frame at 3940x2216 (wcap3, wcap4:
 // 3 745 copies, 2.5 GB by frame 3 600; #961 #967 #467).
-static nvn_hmap cmd_pages = {.klen = 8};
-static nvn_hmap copy_live = {.klen = 8};    // handle -> copy_prefix of a live copy
+static nvn_hmap64 cmd_pages;
+static nvn_hmap64 copy_live;    // handle -> copy_prefix of a live copy
+static uint32_t copy_pages_n, cmd_pages_n;   // atomic mirrors of copy_pages.n / cmd_pages.n (exclusive copy_lock writes)
 static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
 // MKW_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
 // are kept when they are freed and given to the next one that fits (a block up to half as large again), instead of
@@ -52,14 +58,24 @@ static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
 #define BLOCK_BYTES (64ull << 20)
 static PlatMutex block_lock = PLAT_MUTEX_INIT;
 static copy_prefix *blocks[BLOCK_N];   // block_lock: the kept ones, oldest first
-static int nblocks, block_mode = -1;
+static int nblocks;
 static uint64_t block_bytes, block_hits, block_made;   // block_lock: kept now; taken from the kept ones, made anew
 
+static int copy_cache_mode(void) {
+    static int mode = -1;
+    int m = __atomic_load_n(&mode, __ATOMIC_ACQUIRE);
+    if (m < 0) {
+        int v = rt_knob("COPY_CACHE", "1");
+        if (__atomic_compare_exchange_n(&mode, &m, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) m = v;
+    }
+    return m;
+}
+
 static copy_prefix *block_get(size_t n) {   // a block with room for n bytes behind its prefix; NULL: no memory
-    if (block_mode < 0) block_mode = rt_knob("COPY_CACHE", "1");
-    if (n < BLOCK_MIN || !RT_KNOB_ON(block_mode)) {
+    int bm = copy_cache_mode();
+    if (n < BLOCK_MIN || !RT_KNOB_ON(bm)) {
         copy_prefix *pf = malloc(sizeof *pf + n);
-        if (pf) pf->cap = 0;
+        if (pf) pf->cap = 0, pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
         return pf;
     }
     copy_prefix *pf = NULL;
@@ -74,15 +90,19 @@ static copy_prefix *block_get(size_t n) {   // a block with room for n bytes beh
         block_made++;
     }
     plat_mutex_unlock(&block_lock);
-    if (pf) return pf;
+    if (pf) {
+        pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
+        return pf;
+    }
     size_t cap = (n + n / 8 + 0xffff) & ~(size_t)0xffff;   // some room: a frame's recordings differ a little in size
-    if ((pf = malloc(sizeof *pf + cap))) pf->cap = cap;
+    if ((pf = malloc(sizeof *pf + cap))) pf->cap = cap, pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
     return pf;
 }
 
 static void block_put(copy_prefix *pf) {
+    if (pf->def_offs) { free(pf->def_offs); pf->def_offs = NULL; pf->def_n = 0; pf->def_valid = 0; }
     copy_prefix *old = NULL;
-    if (pf->cap >= BLOCK_MIN && block_mode > 0) {   // ("ab": kept in the A blocks too, where none is taken)
+    if (pf->cap >= BLOCK_MIN && copy_cache_mode() > 0) {   // ("ab": kept in the A blocks too, where none is taken)
         plat_mutex_lock(&block_lock);
         if (nblocks == BLOCK_N || (nblocks && block_bytes + pf->cap > BLOCK_BYTES)) {
             old = blocks[0], block_bytes -= old->cap;
@@ -95,10 +115,86 @@ static void block_put(copy_prefix *pf) {
     free(pf);
 }
 
+// Stack-first list of block_put / free calls deferred until copy_lock is released so block_lock and the heap lock stay
+// outside copy_lock. Spills to the heap past DEFER_INLINE; falls back to freeing immediately on OOM.
+#define DEFER_INLINE 64
+typedef struct {
+    copy_prefix *put_inline[DEFER_INLINE], **puts;
+    uint32_t nputs, cap_puts;
+    void *free_inline[DEFER_INLINE], **frees;
+    uint32_t nfrees, cap_frees;
+} defer_list;
+
+static void defer_init(defer_list *d) {
+    d->puts = d->put_inline;
+    d->cap_puts = DEFER_INLINE;
+    d->nputs = 0;
+    d->frees = d->free_inline;
+    d->cap_frees = DEFER_INLINE;
+    d->nfrees = 0;
+}
+
+static void defer_put(defer_list *d, copy_prefix *pf) {
+    if (d->nputs == d->cap_puts) {
+        if (d->cap_puts > UINT32_MAX / 2) {
+            block_put(pf);
+            return;
+        }
+        uint32_t ncap = d->cap_puts * 2;
+        copy_prefix **p;
+        if (d->puts == d->put_inline) {
+            p = malloc(sizeof *p * ncap);
+            if (p) memcpy(p, d->put_inline, sizeof *p * d->nputs);
+        } else {
+            p = realloc(d->puts, sizeof *p * ncap);
+        }
+        if (!p) {
+            block_put(pf);
+            return;
+        }
+        d->puts = p;
+        d->cap_puts = ncap;
+    }
+    d->puts[d->nputs++] = pf;
+}
+
+static void defer_free(defer_list *d, void *ptr) {
+    if (!ptr) return;
+    if (d->nfrees == d->cap_frees) {
+        if (d->cap_frees > UINT32_MAX / 2) {
+            free(ptr);
+            return;
+        }
+        uint32_t ncap = d->cap_frees * 2;
+        void **p;
+        if (d->frees == d->free_inline) {
+            p = malloc(sizeof *p * ncap);
+            if (p) memcpy(p, d->free_inline, sizeof *p * d->nfrees);
+        } else {
+            p = realloc(d->frees, sizeof *p * ncap);
+        }
+        if (!p) {
+            free(ptr);
+            return;
+        }
+        d->frees = p;
+        d->cap_frees = ncap;
+    }
+    d->frees[d->nfrees++] = ptr;
+}
+
+static void defer_flush(defer_list *d) {
+    for (uint32_t i = 0; i < d->nputs; i++) block_put(d->puts[i]);
+    for (uint32_t i = 0; i < d->nfrees; i++) free(d->frees[i]);
+    if (d->puts != d->put_inline) free(d->puts);
+    if (d->frees != d->free_inline) free(d->frees);
+}
+
 // Asynchronous replay: copies released by the game, and per-submission clones, that a queued submission still reads.
 // Freed once gfx_replayed_submits() reaches their used_at. Empty with synchronous replay.
 static copy_prefix **zombies;
-static uint32_t nzombies, cap_zombies;
+static uint32_t nzombies, cap_zombies, z_count;
+static uint64_t z_min_used = UINT64_MAX, z_min_used_val = UINT64_MAX;
 
 static void zombie_add(copy_prefix *pf) {   // copy_lock held
     if (nzombies == cap_zombies) {
@@ -107,6 +203,9 @@ static void zombie_add(copy_prefix *pf) {   // copy_lock held
         if (!zombies) rt_fatal("nvn: out of memory (released recording copies)");
     }
     zombies[nzombies++] = pf;
+    if (pf->used_at < z_min_used_val) z_min_used_val = pf->used_at;
+    __atomic_store_n(&z_min_used, z_min_used_val, __ATOMIC_RELEASE);
+    __atomic_store_n(&z_count, nzombies, __ATOMIC_RELEASE);
 }
 
 // MKW_COPY_KEEP=<submits> (diagnosis, default 0): released copies and clones are freed that many submits later than
@@ -114,13 +213,21 @@ static void zombie_add(copy_prefix *pf) {   // copy_lock held
 // something still reads (sim2-ahead-crit: with the game a frame ahead of the recording, MKW_FENCE_AHEAD).
 static uint64_t copy_keep(void) {
     static int64_t keep = -1;
-    if (keep < 0) {
+    int64_t k = __atomic_load_n(&keep, __ATOMIC_ACQUIRE);
+    if (k < 0) {
         const char *e = cfg_get("MKW_COPY_KEEP");
-        keep = e ? atoll(e) : 0;
-        if (keep < 0) keep = 0;
-        if (keep) rt_log("nvn: released command copies are kept %lld submits longer (MKW_COPY_KEEP)", (long long)keep);
+        int64_t v = e ? atoll(e) : 0;
+        if (v < 0) v = 0;
+        if (__atomic_compare_exchange_n(&keep, &k, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            k = v;
+            if (k) rt_log("nvn: released command copies are kept %lld submits longer (MKW_COPY_KEEP)", (long long)k);
+        }
     }
-    return (uint64_t)keep;
+    return (uint64_t)k;
+}
+
+static inline int zombie_ready(uint64_t min_used, uint64_t replayed, uint64_t keep) {
+    return min_used != UINT64_MAX && replayed >= keep && min_used <= replayed - keep;
 }
 
 // MKW_COPY_CHECK=1 (diagnosis): a freed copy is zeroed and kept in a ring of the last CHK_RING, so a replay that still
@@ -130,22 +237,42 @@ static uint64_t copy_keep(void) {
 static struct { copy_prefix *pf; uint64_t bytes, used_at, replayed, at; int who; } chk[CHK_RING];
 static uint32_t chk_n;
 
-static void copy_free(copy_prefix *pf, uint64_t replayed, int who) {   // copy_lock held
+static int copy_check_on(void) {
     static int on = -1;
-    if (on < 0) {
+    int cur = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (cur < 0) {
         const char *e = cfg_get("MKW_COPY_CHECK");
-        on = e && atoi(e) > 0;
-        if (on) rt_log("nvn: freed command copies are zeroed and kept for a while (MKW_COPY_CHECK)");
+        int v = e && atoi(e) > 0;
+        if (__atomic_compare_exchange_n(&on, &cur, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            cur = v;
+            if (cur) rt_log("nvn: freed command copies are zeroed and kept for a while (MKW_COPY_CHECK)");
+        }
     }
-    if (!on) {
-        block_put(pf);
+    return cur;
+}
+
+static void copy_free_defer(copy_prefix *pf, uint64_t replayed, int who, defer_list *d) {   // copy_lock held
+    uint32_t *defs = pf->def_offs;
+    pf->def_offs = NULL;
+    pf->def_n = 0;
+    pf->def_valid = 0;
+    if (defs) {
+        if (d) defer_free(d, defs);
+        else free(defs);
+    }
+    if (!copy_check_on()) {
+        if (d) defer_put(d, pf);
+        else block_put(pf);
         return;
     }
     uint32_t i = chk_n++ % CHK_RING;
-    free(chk[i].pf);
+    void *old = chk[i].pf;
     chk[i].pf = pf, chk[i].bytes = pf->bytes, chk[i].used_at = pf->used_at, chk[i].replayed = replayed;
     chk[i].at = __atomic_load_n(&nsubmits, __ATOMIC_RELAXED), chk[i].who = who;
+    // Zero under copy_lock so 4096 subsequent evictions on another thread cannot free pf before memset completes.
     memset(pf + 1, 0, pf->bytes);
+    if (d) defer_free(d, old);
+    else free(old);
 }
 
 void nvn_copy_explain(const void *addr) {   // before a fatal: no lock, the process is ending
@@ -164,20 +291,24 @@ void nvn_copy_explain(const void *addr) {   // before a fatal: no lock, the proc
            (unsigned long long)__atomic_load_n(&nsubmits, __ATOMIC_RELAXED), (unsigned long long)gfx_replayed_submits());
 }
 
-static void zombie_sweep(uint64_t replayed) {   // copy_lock held
-    uint64_t keep = copy_keep();
+static void zombie_sweep(uint64_t replayed, defer_list *d) {   // copy_lock held
+    uint64_t keep = copy_keep(), min_u = UINT64_MAX;
     for (uint32_t i = 0; i < nzombies;) {
-        if (zombies[i]->used_at + keep <= replayed) {
-            copy_free(zombies[i], replayed, 0);
+        if (replayed >= keep && zombies[i]->used_at <= replayed - keep) {
+            copy_free_defer(zombies[i], replayed, 0, d);
             zombies[i] = zombies[--nzombies];
         } else {
+            if (zombies[i]->used_at < min_u) min_u = zombies[i]->used_at;
             i++;
         }
     }
+    z_min_used_val = min_u;
+    __atomic_store_n(&z_min_used, min_u, __ATOMIC_RELEASE);
+    __atomic_store_n(&z_count, nzombies, __ATOMIC_RELEASE);
 }
 
 static copy_prefix *copy_find(uint64_t handle) {   // copy_lock held
-    return nvn_hm_get(&copy_live, &handle);
+    return nvn_hm64_get(&copy_live, handle);
 }
 
 int nvn_handle_live(uint64_t handle) {
@@ -260,7 +391,7 @@ uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
     memcpy(out + sizeof(copy_prefix), p, n);
     check_records(p, n);
     uint64_t cap = ((copy_prefix *)out)->cap;
-    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
+    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};
     return out + sizeof(copy_prefix);
 }
 
@@ -294,13 +425,17 @@ void cmd_seg_free(uint8_t *seg) {
 // rh-s4-abi, rh-s4-ab2, rh-s4-ab2i), one player -0.58 (-0.00, -1.15; rh-gp-ab, rh-gp-abi; 02/12/2026).
 int cmd_copy_takes(size_t n) {
     static int mode = -1;
-    if (mode < 0) {
-        mode = rt_knob("REC_HANDOVER", "1");
-        rt_log("nvn: a large recording's buffer becomes its copy%s (MKW_REC_HANDOVER)",
-               !mode ? ": off" : mode == 2 ? " in the B blocks" : "");
+    int m = __atomic_load_n(&mode, __ATOMIC_ACQUIRE);
+    if (m < 0) {
+        int v = rt_knob("REC_HANDOVER", "1");
+        if (__atomic_compare_exchange_n(&mode, &m, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            m = v;
+            rt_log("nvn: a large recording's buffer becomes its copy%s (MKW_REC_HANDOVER)",
+                   !m ? ": off" : m == 2 ? " in the B blocks" : "");
+        }
     }
-    if (block_mode < 0) block_mode = rt_knob("COPY_CACHE", "1");
-    return n >= BLOCK_MIN && RT_KNOB_ON(mode) && RT_KNOB_ON(block_mode);
+    int bm = copy_cache_mode();
+    return n >= BLOCK_MIN && RT_KNOB_ON(m) && RT_KNOB_ON(bm);
 }
 
 // The recording [seg, seg + n) in a buffer from cmd_seg_resize becomes the copy, checked as cmd_copy_flatten checks
@@ -309,23 +444,49 @@ uint8_t *cmd_copy_take(uint8_t *seg, size_t n) {
     check_records(seg, n);
     copy_prefix *pf = (copy_prefix *)(void *)seg - 1;
     uint64_t cap = pf->cap;
-    *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
+    *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};
     return seg;
 }
 
+// Attach the recording's submit-time op offsets to a freshly created copy (before cmd_copy_add publishes it).
+// Even when n == 0, def_valid becomes 1 so resolve_deferred can skip scanning the copy in O(1).
+void cmd_copy_set_def_offs(uint8_t *copy, const uint32_t *offs, uint32_t n) {
+    copy_prefix *pf = (copy_prefix *)(void *)copy - 1;
+    free(pf->def_offs);
+    pf->def_offs = NULL;
+    pf->def_n = 0;
+    if (n) {
+        uint32_t *d = malloc((size_t)n * sizeof *d);
+        if (!d) rt_fatal("nvn: out of memory (copy deferred op offsets, %u entries)", n);
+        memcpy(d, offs, (size_t)n * sizeof *d);
+        pf->def_offs = d;
+        pf->def_n = n;
+    }
+    pf->def_valid = 1;
+}
+
+int cmd_copy_def_list(uint64_t handle, const uint32_t **offs, uint32_t *n) {
+    const copy_prefix *pf = (const copy_prefix *)(uintptr_t)handle - 1;
+    if (!pf->def_valid) return 0;
+    *offs = pf->def_offs;
+    *n = pf->def_n;
+    return 1;
+}
+
 void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
-    nvn_hmap *pages = by_command ? &cmd_pages : &copy_pages;
+    nvn_hmap64 *pages = by_command ? &cmd_pages : &copy_pages;
     copy_prefix *pf = (copy_prefix *)copy - 1;
     uint64_t handle = (uintptr_t)copy;
-    uintptr_t page = lo >> COPY_PAGE_SHIFT;
+    uint64_t page = lo >> COPY_PAGE_SHIFT;
     plat_mutex_lock(&copy_lock);
     if (hi <= lo) n_noctl++, noctl_bytes += pf->bytes;
     pf->made_at = nsubmits;
-    copy_bucket *b = nvn_hm_get(pages, &page);
+    copy_bucket *b = nvn_hm64_get(pages, page);
     if (!b) {
         b = calloc(1, sizeof *b);
         if (!b) rt_fatal("nvn: command copy index");
-        nvn_hm_put(pages, &page, b);
+        nvn_hm64_put(pages, page, b);
+        __atomic_store_n(by_command ? &cmd_pages_n : &copy_pages_n, pages->n, __ATOMIC_RELEASE);
     }
     if (b->n == b->cap) {
         b->cap = b->cap ? b->cap * 2 : 8;
@@ -333,7 +494,7 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
         if (!b->v) rt_fatal("nvn: command copy index");
     }
     b->v[b->n++] = (cmd_copy){lo, hi, copy};
-    nvn_hm_put(&copy_live, &handle, pf);
+    nvn_hm64_put(&copy_live, handle, pf);
     ncopies++;
     copy_bytes += pf->bytes;
     if (++copies_made % 20000 == 0)
@@ -343,36 +504,85 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
 }
 
 // Adding control memory again retires every recording copy made in it (the driver's handle lived there); adding command
-// memory again, the copies of cmd_pages recorded in it.
+// memory again, the copies of cmd_pages recorded in it. Skips the exclusive lock when the target index has no copies in
+// [lo, hi) and no zombie is ready, and defers block_put/free outside copy_lock: in a 2-player 24-kart GP on Windows 10
+// (Ryzen 5 5600, RX 6600 XT, game 1.8.0; #1185), copy_lock waits dropped from 44-54 ms/60 frames (13,056 contested
+// holds in 20 s) to below the top 10 (<3 ms), with in-run A/B frame delta -0.59 ms mean / +0.15 ms median (plain +
+// inverted).
 void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
-    nvn_hmap *pages = by_command ? &cmd_pages : &copy_pages;
     if (hi <= lo) return;
-    uint64_t replayed = gfx_replayed_submits();
-    plat_mutex_lock(&copy_lock);
-    if (nzombies) zombie_sweep(replayed);
-    for (uintptr_t pg = lo >> COPY_PAGE_SHIFT; pg <= (hi - 1) >> COPY_PAGE_SHIFT; pg++) {
-        copy_bucket *b = nvn_hm_get(pages, &pg);
-        if (!b) continue;
-        for (uint32_t i = 0; i < b->n;) {
-            cmd_copy *k = &b->v[i];
-            if (!(k->lo < hi && lo < k->hi)) { i++; continue; }
-            uint64_t handle = (uintptr_t)k->copy;
-            copy_prefix *pf = (copy_prefix *)k->copy - 1;
-            nvn_hm_del(&copy_live, &handle);
-            ncopies--;
-            copy_bytes -= pf->bytes;
-            pf->magic = 0;
-            if (pf->used_at + copy_keep() > replayed) zombie_add(pf);   // a queued submission still reads it
-            else copy_free(pf, replayed, 1);
-            b->v[i] = b->v[--b->n];
+    nvn_hmap64 *pages = by_command ? &cmd_pages : &copy_pages;
+    uint32_t *pages_cnt = by_command ? &cmd_pages_n : &copy_pages_n;
+    defer_list d;
+    defer_init(&d);
+    uint64_t replayed = 0;
+
+    uint32_t pg_n = __atomic_load_n(pages_cnt, __ATOMIC_ACQUIRE);
+    uint32_t zn = __atomic_load_n(&z_count, __ATOMIC_ACQUIRE);
+    if (!pg_n && !zn) return;
+    if (!pg_n) {
+        uint64_t zmin = __atomic_load_n(&z_min_used, __ATOMIC_ACQUIRE);
+        if (zmin == UINT64_MAX) return;
+        replayed = gfx_replayed_submits();
+        if (!zombie_ready(zmin, replayed, copy_keep())) return;
+    } else {
+        plat_mutex_lock_shared(&copy_lock);
+        int has_hit = 0;
+        if (pages->n) {
+            uint64_t pg0 = lo >> COPY_PAGE_SHIFT, pg1 = (hi - 1) >> COPY_PAGE_SHIFT;
+            for (uint64_t pg = pg0; pg <= pg1 && !has_hit; pg++) {
+                const copy_bucket *b = nvn_hm64_get(pages, pg);
+                if (!b) continue;
+                for (uint32_t i = 0; i < b->n; i++) {
+                    if (b->v[i].lo < hi && lo < b->v[i].hi) { has_hit = 1; break; }
+                }
+            }
         }
-        if (!b->n) {
-            nvn_hm_del(pages, &pg);
-            free(b->v);
-            free(b);
+        uint32_t zn_cur = nzombies;
+        uint64_t zmin_cur = z_min_used_val;
+        plat_mutex_unlock_shared(&copy_lock);
+        if (!has_hit) {
+            if (!zn_cur) return;
+            replayed = gfx_replayed_submits();
+            if (!zombie_ready(zmin_cur, replayed, copy_keep())) return;
+        } else {
+            replayed = gfx_replayed_submits();
         }
     }
+
+    plat_mutex_lock(&copy_lock);
+    if (nzombies && zombie_ready(z_min_used_val, replayed, copy_keep())) zombie_sweep(replayed, &d);
+    int pages_changed = 0;
+    if (pages->n) {
+        uint64_t keep = copy_keep();
+        uint64_t pg0 = lo >> COPY_PAGE_SHIFT, pg1 = (hi - 1) >> COPY_PAGE_SHIFT;
+        for (uint64_t pg = pg0; pg <= pg1; pg++) {
+            copy_bucket *b = nvn_hm64_get(pages, pg);
+            if (!b) continue;
+            for (uint32_t i = 0; i < b->n;) {
+                cmd_copy *k = &b->v[i];
+                if (!(k->lo < hi && lo < k->hi)) { i++; continue; }
+                uint64_t handle = (uintptr_t)k->copy;
+                copy_prefix *pf = (copy_prefix *)k->copy - 1;
+                nvn_hm64_del(&copy_live, handle);
+                ncopies--;
+                copy_bytes -= pf->bytes;
+                pf->magic = 0;
+                if (replayed < keep || pf->used_at > replayed - keep) zombie_add(pf);   // a queued submission still reads it
+                else copy_free_defer(pf, replayed, 1, &d);
+                b->v[i] = b->v[--b->n];
+            }
+            if (!b->n) {
+                nvn_hm64_del(pages, pg);
+                defer_free(&d, b->v);
+                defer_free(&d, b);
+                pages_changed = 1;
+            }
+        }
+    }
+    if (pages_changed) __atomic_store_n(pages_cnt, pages->n, __ATOMIC_RELEASE);
     plat_mutex_unlock(&copy_lock);
+    defer_flush(&d);
 }
 
 
@@ -384,13 +594,16 @@ uint64_t nvn_submit_count(void) { return __atomic_load_n(&nsubmits, __ATOMIC_REL
 // submission's deferred binds, so when it holds deferred binds (or is not known to hold none) this submission gets a
 // clone in out[i], freed after its replay. Otherwise out[i] is the handle itself.
 void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint64_t now) {
+    defer_list d;
+    defer_init(&d);
     uint64_t replayed = gfx_replayed_submits();
     plat_mutex_lock(&copy_lock);
-    if (nzombies) zombie_sweep(replayed);
+    if (nzombies && zombie_ready(z_min_used_val, replayed, copy_keep())) zombie_sweep(replayed, &d);
     for (int i = 0; i < n; i++) {
         copy_prefix *pf = copy_find(handles[i]);
         if (!pf) {
             plat_mutex_unlock(&copy_lock);
+            defer_flush(&d);
             rt_fatal("nvn: QueueSubmitCommands: command handle %#llx is not a live recording (released or never recorded)",
                      (unsigned long long)handles[i]);
         }
@@ -404,6 +617,12 @@ void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint6
             cl->cap = cap;
             cl->magic = 0;   // not a live handle: the game never sees it
             cl->used_at = now;
+            cl->def_offs = NULL;
+            if (pf->def_valid && pf->def_n) {
+                cl->def_offs = malloc((size_t)pf->def_n * sizeof *cl->def_offs);
+                if (!cl->def_offs) rt_fatal("nvn: out of memory (recording clone def_offs, %u entries)", pf->def_n);
+                memcpy(cl->def_offs, pf->def_offs, (size_t)pf->def_n * sizeof *cl->def_offs);
+            }
             zombie_add(cl);
             out[i] = (uintptr_t)(cl + 1);
             __atomic_fetch_add(&n_clones, 1, __ATOMIC_RELAXED);
@@ -411,10 +630,12 @@ void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint6
             pf->used_at = now;
         }
     }
+    uint32_t nz_after = nzombies;
     plat_mutex_unlock(&copy_lock);
+    defer_flush(&d);
     if (now % 7200 == 0)
         rt_log("nvn: asynchronous replay at submit %llu: %llu recording clones so far, %u copies waiting for the replay",
-               (unsigned long long)now, (unsigned long long)__atomic_load_n(&n_clones, __ATOMIC_RELAXED), nzombies);
+               (unsigned long long)now, (unsigned long long)__atomic_load_n(&n_clones, __ATOMIC_RELAXED), nz_after);
 }
 
 // After the submit's walk: whether a live copy holds deferred binds (a later submission then needs no clone of it).
@@ -435,7 +656,7 @@ uint64_t nvn_stream_commit(uint8_t *ops, size_t n) {
     memcpy(p, &b, sizeof b);
     memcpy(ops + n, &e, sizeof e);
     plat_mutex_lock(&copy_lock);
-    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap};
+    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap, NULL, 0, 0};
     zombie_add(pf);
     plat_mutex_unlock(&copy_lock);
     return (uintptr_t)p;

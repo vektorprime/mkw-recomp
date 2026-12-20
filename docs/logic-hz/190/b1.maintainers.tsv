@@ -1,0 +1,59 @@
+site	verdict	const_site	kind	value	note
+main+0x8bb0	OUT	-	-	-	ldr of matrix element +0x48 scaled once by a vcall-returned scale (flag 0x70 bit0 set), f_7000000100.c:420-434; one-shot transform, not a smoothing
+main+0x1533c	OUT	-	-	-	1/(2pi) angle-wrap constant (f_7000014750.c:2462). Angle +0x50 += min(rate*ramp) per step; ramp +0x58 steps +-0.1 per step (loads main+0x19ad0 / main+0x19fa8, data 0x7002d2760c) :566-575
+main+0x56fa8	DATA	-	-	-	ldr obj[+0xb0] is a factor in timer +0x34 -= obj[0xb0]*obj2[0x98] (f_7000054c60.c:1782-1799); both come from object chains, not a constant; check what +0x98 holds (dt?)
+main+0x571fc	DATA	-	-	-	same pattern as 0x56fa8: timer +0x34 -= [obj+0xb0]*[time obj+0x98], f_7000054c60.c:2031-2047
+main+0x58ca0	DATA	-	-	-	same pattern as 0x56fa8 (timer +0x34 -= factor*factor, f_7000054c60.c:3359-3378)
+main+0x5b8c0	DATA	-	-	-	same pattern as 0x56fa8 (f_7000054c60.c:3554-3580)
+main+0x5cac8	DATA	-	-	-	same pattern as 0x56fa8 (f_7000054c60.c:3920-3924 / 4138-4142)
+main+0x60360	DATA	-	-	-	same pattern in f_700005fd30: s8=[obj+0xb0], s9=[chain+0x98], timer +0x34 decreases by s8*s9; factors from object fields
+main+0x60484	DATA	-	-	-	same as 0x60360 (second copy of the +0x34 -= s8*s9 timer in f_700005fd30)
+main+0xa4f50	TICK	-	-	-	state 2 wait: +0x44 +1 per step, at >=8 calls f_70004dd580 (f_70000a3c00.c:510-516); UI/sequence state machine at +0x10
+main+0xa4fbc	TICK	-	-	-	state 8 wait: +0x44 +1 per step, at >0x13 (20) goes to state 9 (f_70000a3c00.c:696-699)
+main+0xa50c4	TICK	-	-	-	state 9: +0x44 +1 per step, acts when >1 (f_70000a3c00.c:744-750); 2-step delay
+main+0xaa7a8	LERP	main+0xaa7a8	load	0.1	x44 += (x54-x44)*0.1 (f_70000aa700.c:545-553; fmadd main+0xaad30 uses s8). Data word 0x7002d2760c (page 0x7002d27000 +0x60c), shared with main+0x19ad0 and 0xda164: patch by use not by data
+main+0xae54c	TICK	-	-	-	+0x1f4 +1 per step, one-shot at ==5 (f_70000adaa0.c:208-213), reset 0 at :601; startup delay, low impact
+main+0xae6c8	TICK	-	-	-	idle timer +0x318 +1 per step, fires at >0xe10 (3601 steps = 60 s), reset on input (f_70000adaa0.c:709-725)
+main+0xda164	LERP	main+0xda164	load	0.1	x168 += (x16c-x168)*0.1 (f_70000da130.c:49-51) and same s8 also passed as k to f_7000448d50 (dir lerp, :19); same data word as main+0xaa7a8
+main+0x152400	LERP	main+0x152400	load	0.02	s10 loaded from page 0x7002d27 +0x71c; x+0xc += (target x+8 - x+0xc)*0.02 (f_7000151e20.c:240), then field +4 integrates it (:242)
+main+0x1563f8	OUT	-	-	-	array count: element removed with memmove then count 0xb68 -1 (f_7000155fa0.c:315-325)
+main+0x158dfc	OUT	-	-	-	0.5 is half-sum in a bounding-sphere merge r=(d+a+b)/2 (f_7000158d00.c:329), geometry not time
+main+0x1a280c	OUT	-	-	-	push to a 16-byte-entry queue, +0x430 is entry count (main+0x1a27f8..0x1a2810)
+main+0x1a29b0	OUT	-	-	-	push to queue, +0x220 entry count
+main+0x1a29f0	OUT	-	-	-	push to queue, +0x538 entry count
+main+0x1a2c44	OUT	-	-	-	push to queue, +0x328 entry count
+main+0x1c10d8	TICK	-	-	-	age counter +0x12c4: min(x,9)+1 per step, 0 when inactive (f_70001c1000.c:151-191); readers elsewhere not found, saturation 10 steps; medium doubt
+main+0x1df30c	OUT	-	-	-	+0x328 counts remaining pulses (n shots); pacing is +0x324 countdown from 1 (f_70001de2e0.c:82-96), so the fix belongs on the +0x324 -1 at line 82, not here
+main+0x1e0148	OUT	-	-	-	spring x394 += dt*v, v += dt*(...) with param_1=dt (f_70001de2e0.c:1466-1479); 3.0e-39 is a denormal artifact of loaded fields
+main+0x1e02c8	TICK	-	-	-	random blink countdown +0x348 -1 per step, reloaded to rand in [15..40) or [10..20) steps (f_70001de2e0.c:1508-1521)
+main+0x1e5464	OUT	-	-	-	fmov 0.25 is a weight in suspension geometry (+0xc0*0.25), f_70001e53e0.c:608-611, not a smoothing
+main+0x1e6024	DATA	-	-	-	+0x120 += [[lVar29+0xa8]+0x34]*[+0xd4] per step (f_70001e53e0.c:1042-1044); factor from an object field, check whether it is a per-step time (dt) value
+main+0x1e6398	OUT	-	-	-	spring v += (force)*s8, s8=param_1 dt (main+0x1e5430 fmov s8,s0); ldr s2 is a field load, not a constant
+main+0x1e63e4	TICK	-	-	-	+0x1d8 +1 per step, clears flag 0x1c5 when >4 (f_70001e53e0.c:354-358), reset to 0 at :577
+main+0x1ef7b8	DATA	-	-	-	v *= powf(f,[this+0xd8]): decay exponent is time-scale field +0xd8 (1.0 normal), amounts also *0x74*+0xd8 (f_70001ee520.c:242-292); fix: set +0xd8 = 60/N where written
+main+0x1ef838	DATA	-	-	-	same powf decay with exponent +0xd8 (f_70001ee520.c:253-255)
+main+0x1ef8c4	DATA	-	-	-	same powf decay with exponent +0xd8 (f_70001ee520.c:284-287)
+main+0x1fa038	OUT	-	-	-	ring buffer (512 slots) element count +0x1180c -1 when slot <2.0 (f_70001f9f30.c:72-82), buffer bookkeeping
+main+0x1faa40	TICK	-	-	-	phase counter +0xc 0..5 then toggles +8 (blink period 6 steps), f_70001fa9a0.c:73-79; +0x14 is a second countdown from 5 (:85-92)
+main+0x205e50	DECAY	main+0x205e50	load	0.7	block of 24x6 floats *0.7 per step when entry state==2 (f_7000205a20.c:476-520); s0 loaded from [x14+0x8c0]
+main+0x20a3a0	TICK	-	-	-	countdown +0x390 -1 per step from n+0x31, adds [0x394]*ramp to +0x310 each step (f_7000209c80.c:393-438); amount add must follow the same gate
+main+0x20db24	TICK	-	-	-	+0x140 +1 per step while condition holds, flag set at >3, reset 0 at f_700020ab90.c:473/577 (:569-570)
+main+0x20f02c	OUT	-	-	-	ring index +0x2ac of 3 entries (x%3), f_700020ab90.c:4137-4160; history sample buffer
+main+0x2113c8	TICK	-	-	-	+0x288 +1 per step, flag +0x28c at >0xb4 (181 steps, 3 s) and compared with 0x3c elsewhere (f_700020ab90.c:5083-5181)
+main+0x212538	TICK	-	-	-	+0x188 +1 per step; (x&0x3f)==0 every 64 steps (f_700020ab90.c:1011-1018)
+main+0x2126d8	TICK	-	-	-	+0x184 +1 per step, action (call 8a19c0 w/ 5) at >0x13 (f_700020ab90.c:1027-1034)
+main+0x24a85c	OUT	-	-	-	event array count +0x103c, 20 entries of 10 floats (f_70002497f0.c:1238-1277), push
+main+0x24af60	OUT	-	-	-	ldr s1 is epsilon (1e-5) compared with vector length before normalising (main+0x24af68 fcmp), not smoothing
+main+0x24b87c	OUT	-	-	-	event array count +0x1040 push (20 entries), main+0x24b864-0x24b880
+main+0x24ba8c	OUT	-	-	-	same 1e-5 epsilon length test as 0x24af60
+main+0x256de4	OUT	-	-	-	builds a per-frame parameter buffer ([+0xea0]+0x80..0x9c) from fields +0xad0..0xaec; fmadd with s0=0 (movi d0), no timing (f_7000253730.c:1684-1760)
+main+0x256e0c	OUT	-	-	-	same parameter-buffer accumulation, no time
+main+0x256e34	OUT	-	-	-	same parameter-buffer accumulation, no time
+main+0x256f38	OUT	-	-	-	same parameter-buffer accumulation, no time
+main+0x256f74	OUT	-	-	-	same parameter-buffer accumulation, no time
+main+0x256f88	OUT	-	-	-	same parameter-buffer accumulation, no time
+main+0x266908	OUT	-	-	-	loop counters w22,w21 adjusted when an entry is removed during iteration, not a timer
+main+0x279b80	TICK	-	-	-	+0xc88 +1 per step, clears flag +0xc84 when >2 (f_70002795f0.c:454-457)
+main+0x2b2a24	TICK	-	-	-	state 3 wait +0x39c +1 per step until >=10 (f_70002b2860.c:123-125); state 4 uses same counter at :198 (another add, not in list)
+main+0x2c6e4c	TICK	-	-	-	+0x22c +1 per step, flag cleared when >2 (f_70002c6d40.c:48), reset :126
+main+0x2c6e78	TICK	-	-	-	+0x238 +1 per step, flag cleared when >9 (f_70002c6d40.c:57), reset :44

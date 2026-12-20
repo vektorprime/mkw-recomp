@@ -37,7 +37,8 @@ typedef int VkFormat;
 enum { VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_R8G8B8A8_SRGB = 43, VK_FORMAT_A2B10G10R10_SINT_PACK32 = 69,
        VK_FORMAT_R16G16_UNORM = 77, VK_FORMAT_R16G16_SFLOAT = 83, VK_FORMAT_R16G16B16A16_SFLOAT = 97,
        VK_FORMAT_R32_UINT = 98, VK_FORMAT_R32_SFLOAT = 100, VK_FORMAT_B10G11R11_UFLOAT_PACK32 = 122,
-       VK_FORMAT_E5B9G9R9_UFLOAT_PACK32 = 123 };
+       VK_FORMAT_E5B9G9R9_UFLOAT_PACK32 = 123, VK_FORMAT_BC1_RGB_SRGB_BLOCK = 132,
+       VK_FORMAT_BC7_SRGB_BLOCK = 146 };
 typedef int VkImageViewType, VkImageType, VkComponentSwizzle, VkResult;
 enum { VK_IMAGE_VIEW_TYPE_1D, VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_VIEW_TYPE_3D, VK_IMAGE_VIEW_TYPE_CUBE,
        VK_IMAGE_VIEW_TYPE_1D_ARRAY, VK_IMAGE_VIEW_TYPE_2D_ARRAY, VK_IMAGE_VIEW_TYPE_CUBE_ARRAY };
@@ -63,7 +64,7 @@ enum { NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH, NVN_TEXTURE_DEPTH_STENCIL_MODE_STEN
 typedef struct {
     VkImage image; VkFormat format; VkImageType type; VkImageViewType view_type; VkImageUsageFlags usage;
     uint32_t samples, levels, layers, width, height, drop, aspect;
-    uint8_t swz[4], chan[4], alpha_one, listed, block_views;
+    uint8_t swz[4], chan[4], alpha_one, listed, block_views, astc_store;
 } VkTexImage;
 typedef struct {
     uint8_t set_levels, set_layers, set_swizzle, set_format, set_dsmode;
@@ -76,10 +77,16 @@ static int tex_vk_format(int f, TexVkFormat *o) { o->vk = f; return 1; }   // th
 static VkFormat vk_srgb_twin(VkFormat f) {
     return f == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_R8G8B8A8_SRGB : f == VK_FORMAT_R8G8B8A8_SRGB ? VK_FORMAT_R8G8B8A8_UNORM : 0;
 }
-typedef struct { uint32_t klen; } nvn_hmap;
-static void nvn_hm_init(nvn_hmap *m, uint32_t k) { m->klen = k; }
-static void *nvn_hm_get(nvn_hmap *m, const void *k) { (void)m, (void)k; return NULL; }
-static void nvn_hm_put(nvn_hmap *m, const void *k, void *v) { (void)m, (void)k, (void)v; }
+typedef struct { uint32_t klen; int n; uint8_t keys[8][64]; void *vals[8]; } nvn_hmap;
+static void nvn_hm_init(nvn_hmap *m, uint32_t k) { m->klen = k, m->n = 0; }
+static void *nvn_hm_get(nvn_hmap *m, const void *k) {
+    for (int i = 0; i < m->n; i++)
+        if (!memcmp(m->keys[i], k, m->klen)) return m->vals[i];
+    return NULL;
+}
+static void nvn_hm_put(nvn_hmap *m, const void *k, void *v) {
+    if (m->n < 8) memcpy(m->keys[m->n], k, m->klen), m->vals[m->n++] = v;
+}
 typedef int PlatMutex;
 #define PLAT_MUTEX_INIT 0
 static void plat_mutex_lock(PlatMutex *m) { (void)m; }
@@ -92,11 +99,12 @@ static struct { int device; } ctx;
 static typeof(ctx) *vk_ctx(void) { return &ctx; }
 static VkResult vkCreateImageView(int dev, const VkImageViewCreateInfo *ci, const void *a, VkImageView *out) {
     (void)dev, (void)a;
+    static VkImageView next = 1;
     const VkImageViewUsageCreateInfo *u = ci->pNext;
     printf("view format %d type %d levels %u+%u layers %u+%u usage %s\n", ci->format, ci->viewType,
            ci->subresourceRange.baseMipLevel, ci->subresourceRange.levelCount, ci->subresourceRange.baseArrayLayer,
            ci->subresourceRange.layerCount, !u ? "image's" : u->usage == VK_IMAGE_USAGE_STORAGE_BIT ? "storage" : "sampled");
-    *out = 1;
+    *out = next++;
     return VK_SUCCESS;
 }
 typedef struct VkExec VkExec;
@@ -108,9 +116,9 @@ int main(int argc, char **argv) {
     // a 512x512 RGBA8 2D image of 10 levels, sampled and storage
     VkTexImage img = {1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D,
                       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, 1, 10, 1, 512, 512, 0,
-                      VK_IMAGE_ASPECT_COLOR_BIT, {2, 3, 4, 5}, {0}, 0, 0, 0};
+                      VK_IMAGE_ASPECT_COLOR_BIT, {2, 3, 4, 5}, {0}, 0, 0, 0, 0};
     view_t v = {0};
-    int hv = 0, storage = 0;
+    int hv = 0, storage = 0, both = 0;
     uint16_t rtype = 3;   // 2D
     uint8_t res_format = 0;
     for (int i = 2; argv[1][0] && i < argc; i++) {
@@ -118,6 +126,7 @@ int main(int argc, char **argv) {
         if (!strncmp(a, "drop=", 5)) img.drop = (uint32_t)atoi(a + 5), img.levels = 10 - img.drop;
         else if (!strncmp(a, "levels=", 7)) hv = 1, v.set_levels = 1, sscanf(a + 7, "%u+%u", &v.base_level, &v.nlevels);
         else if (!strcmp(a, "storage")) storage = 1;
+        else if (!strcmp(a, "both")) both = 1, img.levels = 1, img.astc_store = 1;
         else if (!strcmp(a, "r32")) res_format = 11;
         else if (!strcmp(a, "listed")) img.listed = 1;
         else if (!strcmp(a, "srgb")) hv = 1, v.set_format = 1, v.format = VK_FORMAT_R8G8B8A8_SRGB;
@@ -125,6 +134,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "target")) img.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         else if (!strcmp(a, "cube")) img.view_type = VK_IMAGE_VIEW_TYPE_CUBE, img.layers = 6, rtype = 5;
         else if (!strcmp(a, "ms")) img.samples = 4;
+        else if (!strcmp(a, "astc-bc1")) img.format = VK_FORMAT_BC1_RGB_SRGB_BLOCK, img.astc_store = 1;
+        else if (!strcmp(a, "astc-bc7")) img.format = VK_FORMAT_BC7_SRGB_BLOCK, img.astc_store = 1;
+        else if (!strcmp(a, "astc-srgb")) img.format = VK_FORMAT_R8G8B8A8_SRGB, img.astc_store = 1;
+    }
+    if (both) {
+        VkImageView sv = get_view(NULL, &img, &v, hv, rtype, 1, res_format);
+        VkImageView tv = get_view(NULL, &img, &v, hv, rtype, 0, res_format);
+        printf("handles %llu %llu\n", (unsigned long long)sv, (unsigned long long)tv);
+        return 0;
     }
     VkImageView view = get_view(NULL, &img, &v, hv, rtype, storage, res_format);
     if (!view) printf("none\n");
@@ -162,7 +180,7 @@ def view(exe: Path, *args: str, quality: str = "") -> str:
     return r.stdout.strip()
 
 
-RGBA8, SRGB, R32UI = 37, 43, 98
+RGBA8, SRGB, R32UI, BC1_SRGB, BC7_SRGB = 37, 43, 98, 132, 146
 
 
 @pytest.mark.parametrize(
@@ -205,3 +223,17 @@ def test_storage_views(exe: Path) -> None:
 def test_half_texture_quality(exe: Path, args: tuple[str, ...], levels: str) -> None:
     # a level down; not again for a level dropped at creation, a render target or a view that narrowed its levels
     assert f"levels {levels} " in view(exe, *args, quality="half")
+
+
+@pytest.mark.parametrize(("flag", "fmt"), [("astc-bc1", BC1_SRGB), ("astc-bc7", BC7_SRGB), ("astc-srgb", SRGB)])
+def test_astc_direct_store_sampled_view_narrows_usage(exe: Path, flag: str, fmt: int) -> None:
+    assert view(exe, flag) == f"view format {fmt} type 1 levels 0+10 layers 0+1 usage sampled"
+
+
+def test_storage_and_sampled_views_do_not_share_cache_entry(exe: Path) -> None:
+    out = view(exe, "both").splitlines()
+    assert out == [
+        f"view format {RGBA8} type 1 levels 0+1 layers 0+1 usage storage",
+        f"view format {RGBA8} type 1 levels 0+1 layers 0+1 usage sampled",
+        "handles 1 2",
+    ]

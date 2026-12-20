@@ -273,6 +273,8 @@ void workers_drain(void);
 VkPipeline pipe_graphics(const VkPipeState *s, const VkPipeInfo **info, int async, int *pending, uint32_t wait_ms,
                            int low);
 void prebuild_start(void);
+void prewarm_progress_set(VkPrewarmPhase phase, uint32_t done, uint32_t total);
+void prewarm_progress_inc(VkPrewarmPhase phase);
 // vk_pipe_pairs.c: the shader libraries of every program pair in pipeline-pairs.bin, at boot
 void pairs_prewarm(void);
 int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first);   // caller holds P.lock (released while it builds)

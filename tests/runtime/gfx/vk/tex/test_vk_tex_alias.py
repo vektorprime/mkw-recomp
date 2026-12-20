@@ -72,7 +72,7 @@ typedef struct { int sType; const void *pNext; uint32_t dependencyFlags, memoryB
                  uint32_t imageMemoryBarrierCount; const VkImageMemoryBarrier2 *pImageMemoryBarriers; } VkDependencyInfo;
 
 // the texture records, with the fields the cut reads
-typedef struct { uint32_t format, width, height, depth, flags; uint8_t swizzle_r, swizzle_g, swizzle_b, swizzle_a; } nvn_texdesc;
+typedef struct { uint32_t format, width, height, depth, flags, target, levels; uint8_t swizzle_r, swizzle_g, swizzle_b, swizzle_a; } nvn_texdesc;
 typedef struct { void *mem; nvn_texdesc d; struct { uint64_t size; } L; } tex_t;
 typedef struct { uint64_t addr; nvn_texdesc d; } TexKey;
 typedef struct {
@@ -89,7 +89,7 @@ typedef struct Tex {
     tex_t t;
     TexVkFormat f;
     VmaAllocation bound_to;
-    uint32_t wgen, n_up, gpu_gen;
+    uint32_t wgen, n_up, gpu_gen, seen;
     uint64_t texpre_ticket, gpu_seq, gpu_fence, wr_fence;
     int uploaded, released;
     struct Tex *next_at;
@@ -189,22 +189,24 @@ static void unlink_tex(Tex *e) {
         if (*p) *p = e->next_at;
     }
 }
-static void destroy_idle(Tex *e) { printf("destroy_idle %d\n", e->id); unlink_tex(e); }
+static uint32_t submit_epoch = 1000;
+static void destroy_idle(Tex *e) { printf("destroy_idle %d%s\n", e->id, e->seen == submit_epoch ? " seen" : ""); unlink_tex(e); }
 static void destroy_tex(Tex *e) { printf("destroy_tex %d\n", e->id); unlink_tex(e); }
 
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
 static void perf_count(int c) { (void)c; }
+static uint64_t gfx_frame_next(void) { return 0; }
 static void tex_gen_bump(uint64_t a) { (void)a; }
 static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
 static void rel_unlink(Tex *e) { (void)e; }
 static int nreleased, tex_alias = -1, n_alias_copied, n_alias_upload, n_alias_uninit;
 static void make_key(const tex_t *t, TexKey *k) { memset(k, 0, sizeof *k); k->addr = (uintptr_t)t->mem, k->d = t->d; }
-static int next_id = 10;
+static int next_id = 10, gpu_only;
 static Tex *create_tex(const tex_t *t, const TexKey *k, int alias) {
     (void)alias;
     Tex *e = calloc(1, sizeof *e);
     e->key = *k, e->t = *t, e->id = next_id++;
-    e->pub.image = (VkImage)(uintptr_t)e->id, e->pub.addr = k->addr, e->pub.mirrored = 1;
+    e->pub.image = (VkImage)(uintptr_t)e->id, e->pub.addr = k->addr, e->pub.mirrored = !gpu_only;
     e->pub.width = t->d.width, e->pub.height = t->d.height, e->pub.depth = 1, e->pub.levels = e->pub.layers = 1;
     return e;
 }
@@ -307,6 +309,7 @@ int main(int argc, char **argv) {
         rel->released = 1, nreleased = 1, rel->key.d.width = 32;   // another descriptor
         twin->key.d.swizzle_r = twin->t.d.swizzle_r = 3;
         gpu(other), gpu(twin);
+        if (!strcmp(w, "live-drop")) twin->pub.drop = 1;
         if (!strcmp(w, "cpu-only")) other->pub.gpu_owned = twin->pub.gpu_owned = 0;
         put(twin), put(other), put(rel);   // chain: rel, other, twin
         tex_t t = {(void *)(uintptr_t)GUEST, {1, 64, 64, 0, 0, 0, 0, 0, 0}, {16384}};
@@ -315,6 +318,52 @@ int main(int argc, char **argv) {
                e->uploaded, n_alias_copied, n_alias_upload, n_alias_uninit);
         for (Tex *p = nvn_hm_get(&by_addr, &e->key.addr); p; p = p->next_at) printf(" %d", p->id);
         printf("\nagain %d\n", entry_of(&t) == e);
+    }
+    if (!strcmp(s, "entry-rel")) {   // #996: only a released GPU-written entry at the address: copy before destroying it
+        Tex *rel = mk(1, 1, GUEST, 16384);
+        rel->released = 1, nreleased = 1;
+        rel->key.d.swizzle_r = rel->t.d.swizzle_r = 3;
+        gpu(rel);
+        put(rel);
+        tex_t t = {(void *)(uintptr_t)GUEST, {1, 64, 64, 0, 0, 0, 0, 0, 0}, {16384}};
+        Tex *e = entry_of(&t);
+        printf("new %d gpu_owned %d copied %d\n", e->id, e->pub.gpu_owned, n_alias_copied);
+    }
+    if (!strcmp(s, "chain")) {
+        const char *mode = argv[2];
+        gpu_only = !strcmp(mode, "gpu");
+        Tex *a = mk(1, 1, GUEST, 16384);
+        a->released = 1, nreleased = 1;
+        a->key.d.swizzle_r = a->t.d.swizzle_r = 3;
+        gpu(a);
+        a->pub.mirrored = !gpu_only;
+        a->gpu_gen = 4, a->gpu_seq = 9;
+        int shared = !strcmp(mode, "neighbour") || !strcmp(mode, "own");
+        if (shared) {
+            a->t.L.size = 128;
+            gpu_base_note(a);
+        }
+        if (!strcmp(mode, "drop")) a->pub.drop = 1;
+        if (!strcmp(mode, "levels")) a->pub.levels = 2;
+        if (!strcmp(mode, "mixed")) a->pub.mirrored = 0;
+        if (!strcmp(mode, "layers")) a->pub.layers = 2;
+        if (!strcmp(mode, "no-cb")) no_cb = 1;
+        if (!strcmp(mode, "no-buffer")) no_buf = 1;
+        put(a);
+        tex_t t = {(void *)(uintptr_t)GUEST, {1, 64, 64, 0, 0, 0, 0, 0, 0}, {16384}};
+        if (shared) t.L.size = 128;
+        Tex *b = entry_of(&t);
+        if (shared && (a->gpu_base || !b->gpu_base || !small_pending || b->gpu_fence != recording)) return 2;
+        printf("B owned %d dirty %d gen %u seq %llu fence %llu copies %d\n", b->pub.gpu_owned, b->gpu_dirty,
+               b->gpu_gen, (unsigned long long)b->gpu_seq, (unsigned long long)b->wr_fence, n_alias_copied);
+        b->released = 1;
+        changed = shared || !strcmp(mode, "cpu");
+        if (shared) guest[!strcmp(mode, "own") ? 1 : 256] = 1;
+        t.d.swizzle_r = 2;
+        recording++;
+        Tex *c = entry_of(&t);
+        printf("C owned %d dirty %d fence %llu copies %d\n", c->pub.gpu_owned, c->gpu_dirty,
+               (unsigned long long)c->wr_fence, n_alias_copied);
     }
     if (!strcmp(s, "reuse")) {   // a released entry looked up again comes back
         Tex *e = mk(1, 1, GUEST, 16384);
@@ -453,8 +502,8 @@ def test_alias_copy_goes_through_a_buffer_per_level_and_layer(exe: Path) -> None
 
 
 def test_alias_copy_skips_images_with_different_dropped_levels(exe: Path) -> None:
-    # Adreno: the levels do not line up; reported as done so the new image is not initialised over the alias
-    assert out(exe, "copy", "drop") == ["result 1"]
+    # Adreno: distinguish a protected live alias from a successful copy and the normal init fallback.
+    assert out(exe, "copy", "drop") == ["result -1"]
 
 
 def test_alias_copy_without_a_replay_or_a_buffer_is_not_done(exe: Path) -> None:
@@ -473,6 +522,14 @@ def test_new_entry_takes_the_swizzle_twin_and_released_ones_go(exe: Path) -> Non
         "image 10 from layout 0",
         "to 10 regions 1",
         "new 10 gpu_owned 1 uploaded 1 copied 1 upload 0 uninit 0 chain 10 2 3",
+        "again 1",
+    ]
+
+
+def test_live_drop_mismatch_neither_initialises_over_the_alias_nor_claims_a_copy(exe: Path) -> None:
+    assert out(exe, "entry", "live-drop", MKW_TEX_ALIAS="1") == [
+        "destroy_idle 1",
+        "new 10 gpu_owned 0 uploaded 0 copied 0 upload 0 uninit 0 chain 10 2 3",
         "again 1",
     ]
 
@@ -498,6 +555,19 @@ def test_aliases_off_start_the_new_entry_empty(exe: Path) -> None:
 
 def test_a_released_entry_looked_up_again_comes_back(exe: Path) -> None:
     assert out(exe, "reuse") == ["same 1 released 0 nreleased 0"]
+
+
+def test_new_entry_copies_from_released_gpu_alias_before_destroying_it(exe: Path) -> None:
+    lines = out(exe, "entry-rel", MKW_TEX_ALIAS="1")
+    assert lines == [
+        "buffer 16384",
+        "from 1 level 0 layer 0 at 0 64x64x1",
+        "image 10 from layout 0",
+        "to 10 regions 1",
+        "owned 10",
+        "destroy_idle 1 seen",
+        "new 10 gpu_owned 1 copied 1",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -564,3 +634,42 @@ def test_a_pool_going_away_destroys_through_destroy_idle(exe: Path) -> None:
 def test_host_rewrite_takes_back_gpu_written_mirrors(exe: Path) -> None:
     # the live mirrored one gives up its GPU render; not mirrored and released ones keep theirs
     assert out(exe, "host") == ["00 11 11"]
+
+
+@pytest.mark.parametrize("mode", ["mirror", "gpu"])
+def test_released_content_survives_two_descriptor_changes(exe: Path, mode: str) -> None:
+    lines = out(exe, "chain", mode, MKW_TEX_ALIAS="1")
+    assert "to 10 regions 1" in lines and "to 11 regions 1" in lines
+    assert "destroy_idle 10 seen" in lines
+    if mode == "mirror":
+        assert "B owned 1 dirty 1 gen 4 seq 9 fence 40 copies 1" in lines
+        assert "owned 10" in lines and "owned 11" in lines
+    else:
+        assert "B owned 1 dirty 0 gen 0 seq 0 fence 40 copies 1" in lines
+        assert not any(line.startswith("owned ") for line in lines)
+    assert lines[-1] == f"C owned 1 dirty {int(mode == 'mirror')} fence 41 copies 2"
+
+
+def test_shared_page_after_released_copy(exe: Path) -> None:
+    # The original bytes follow the owner. Only a write inside them supersedes the GPU image.
+    assert out(exe, "chain", "neighbour", MKW_TEX_ALIAS="1", MKW_TEX_WB_BYTES="1")[-1] == (
+        "C owned 1 dirty 1 fence 41 copies 2"
+    )
+    assert out(exe, "chain", "own", MKW_TEX_ALIAS="1", MKW_TEX_WB_BYTES="1")[-1] == (
+        "C owned 0 dirty 0 fence 0 copies 1"
+    )
+
+
+def test_cpu_rewrite_between_released_copies_wins(exe: Path) -> None:
+    lines = out(exe, "chain", "cpu", MKW_TEX_ALIAS="1")
+    assert "B owned 1 dirty 1 gen 4 seq 9 fence 40 copies 1" in lines
+    assert "init 11" in lines
+    assert lines[-1] == "C owned 0 dirty 0 fence 0 copies 1"
+
+
+@pytest.mark.parametrize("mode", ["drop", "levels", "layers", "mixed", "no-cb", "no-buffer"])
+def test_released_alias_without_a_full_copy_does_not_claim_ownership(exe: Path, mode: str) -> None:
+    lines = out(exe, "chain", mode, MKW_TEX_ALIAS="1")
+    assert "init 10" in lines
+    assert "B owned 0 dirty 0 gen 0 seq 0 fence 0 copies 0" in lines
+    assert "destroy_idle 1" in lines

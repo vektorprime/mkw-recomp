@@ -13,6 +13,36 @@ I18N = ROOT / "i18n" / "ui"
 
 # msgctxt -> {lang: text}. % conversions match the English msgid exactly.
 T = {
+    "UI_MENU_ANTILAG": {
+        lang: "AMD Anti-Lag 2"
+        for lang in "ar ca de es es-419 eu fr gl hi id it ja ko nl pl pt pt-BR ru th tr uk vi zh-Hans zh-Hant".split()
+    },
+    "UI_MENU_ANTILAG_DESC": {
+        "ar": "يؤخر بدء كل إطار قدر ما يسمح به معالج الرسوميات، فيصل ما تضغطه إلى الشاشة أسرع. لبطاقات AMD Radeon فقط.",
+        "ca": "Comença cada fotograma tan tard com la GPU ho permet, perquè el que prems arribi abans a la pantalla. Només GPU AMD Radeon.",
+        "de": "Startet jedes Bild so spät, wie die GPU es zulässt, damit deine Eingaben früher auf dem Bildschirm sind. Nur AMD-Radeon-GPUs.",
+        "es": "Empieza cada fotograma tan tarde como la GPU lo permite, para que lo que pulsas llegue antes a la pantalla. Solo GPU AMD Radeon.",
+        "es-419": "Empieza cada cuadro tan tarde como la GPU lo permite, para que lo que presionas llegue antes a la pantalla. Solo GPU AMD Radeon.",
+        "eu": "Fotograma bakoitza GPUak uzten duen beranduen hasten du, sakatzen duzuna lehenago iris dadin pantailara. AMD Radeon GPUak soilik.",
+        "fr": "Démarre chaque image aussi tard que le GPU le permet, pour que vos actions arrivent plus vite à l'écran. GPU AMD Radeon uniquement.",
+        "gl": "Comeza cada fotograma tan tarde como a GPU o permite, para que o que premes chegue antes á pantalla. Só GPU AMD Radeon.",
+        "hi": "हर फ़्रेम को उतनी देर से शुरू करता है जितना GPU अनुमति दे, ताकि आपका दबाया बटन स्क्रीन पर जल्दी दिखे। केवल AMD Radeon GPU।",
+        "id": "Memulai setiap frame selambat yang diizinkan GPU, agar tombol yang kamu tekan lebih cepat sampai ke layar. Hanya GPU AMD Radeon.",
+        "it": "Avvia ogni fotogramma il più tardi che la GPU consente, così ciò che premi arriva prima sullo schermo. Solo GPU AMD Radeon.",
+        "ja": "GPUが許す限り遅く各フレームを開始し、入力をより早く画面に反映します。AMD Radeon GPUのみ。",
+        "ko": "GPU가 허용하는 한 늦게 각 프레임을 시작해 입력이 화면에 더 빨리 반영됩니다. AMD Radeon GPU 전용.",
+        "nl": "Start elk beeld zo laat als de GPU toestaat, zodat wat je indrukt sneller op het scherm staat. Alleen AMD Radeon-GPU's.",
+        "pl": "Zaczyna każdą klatkę tak późno, jak pozwala GPU, by to, co naciskasz, szybciej trafiało na ekran. Tylko GPU AMD Radeon.",
+        "pt": "Começa cada fotograma o mais tarde que a GPU permite, para que o que carregas chegue mais cedo ao ecrã. Apenas GPU AMD Radeon.",
+        "pt-BR": "Começa cada quadro o mais tarde que a GPU permite, para que o que você aperta chegue antes à tela. Apenas GPU AMD Radeon.",
+        "ru": "Начинает каждый кадр так поздно, как позволяет GPU, чтобы нажатия быстрее доходили до экрана. Только GPU AMD Radeon.",
+        "th": "เริ่มแต่ละเฟรมให้ช้าที่สุดเท่าที่ GPU ยอม เพื่อให้สิ่งที่คุณกดขึ้นจอเร็วขึ้น เฉพาะ GPU AMD Radeon",
+        "tr": "Her kareyi GPU'nun izin verdiği kadar geç başlatır, böylece bastığınız şey ekrana daha erken ulaşır. Yalnızca AMD Radeon GPU'lar.",
+        "uk": "Починає кожен кадр так пізно, як дозволяє GPU, щоб натискання швидше з'являлися на екрані. Лише GPU AMD Radeon.",
+        "vi": "Bắt đầu mỗi khung hình muộn nhất GPU cho phép, để thao tác của bạn lên màn hình sớm hơn. Chỉ GPU AMD Radeon.",
+        "zh-Hans": "在 GPU 允许的范围内尽量晚地开始每一帧，让你的操作更快显示到屏幕上。仅限 AMD Radeon GPU。",
+        "zh-Hant": "在 GPU 允許的範圍內盡量晚地開始每一幀，讓你的操作更快顯示到螢幕上。僅限 AMD Radeon GPU。",
+    },
     "UI_MENU_HACKS_LOCKED": {
         "ar": "متوقف ما دام تعديل يقفله.", "ca": "Desactivat mentre un mod el bloqueja.",
         "de": "Aus, solange ein Mod es sperrt.", "es": "Desactivado mientras un mod lo bloquee.",
@@ -1182,28 +1212,33 @@ T.setdefault("UI_TOOLS_STEAM_PARTIAL", {}).update({
     "pl": "Zaktualizowano %d z %d profili Steam", "tr": "%d / %d Steam profili güncellendi",
     "uk": "Оновлено профілів Steam: %d з %d", "th": "อัปเดตโปรไฟล์ Steam แล้ว %d จาก %d",
 })
-T.setdefault("UI_TOOLS_STEAM_PARTIAL_RESTART", {}).update({
-    "ca": "S'han actualitzat %d de %d perfils de Steam. Reinicia Steam per veure l'accés directe.",
-    "de": "%d von %d Steam-Profilen aktualisiert. Starte Steam neu, um die Verknüpfung zu sehen.",
-    "fr": "%d profils Steam sur %d mis à jour. Redémarrez Steam pour voir le raccourci.",
-    "es": "Actualizados %d de %d perfiles de Steam. Reinicia Steam para ver el acceso directo.",
-    "es-419": "Se actualizaron %d de %d perfiles de Steam. Reinicia Steam para ver el acceso directo.",
-    "it": "Aggiornati %d profili Steam su %d. Riavvia Steam per vedere il collegamento.",
-    "pt": "Atualizados %d de %d perfis do Steam. Reinicia o Steam para ver o atalho.",
-    "pt-BR": "%d de %d perfis do Steam atualizados. Reinicie o Steam para ver o atalho.",
-    "nl": "%d van %d Steam-profielen bijgewerkt. Herstart Steam om de snelkoppeling te zien.",
-    "ru": "Обновлено профилей Steam: %d из %d. Перезапустите Steam, чтобы увидеть ярлык.",
-    "ja": "Steam プロフィールを %d/%d 件更新しました。ショートカットを表示するには Steam を再起動してください。",
-    "ko": "Steam 프로필 %d/%d개 업데이트됨. 바로가기를 보려면 Steam을 다시 시작하세요.",
-    "zh-Hans": "已更新 %d/%d 个 Steam 用户配置。请重启 Steam 以查看快捷方式。",
-    "zh-Hant": "已更新 %d/%d 個 Steam 使用者設定檔。請重新啟動 Steam 以查看捷徑。",
-    "gl": "Actualizados %d de %d perfís de Steam. Reinicia Steam para ver o atallo.",
-    "eu": "Steam-en %d profil eguneratu dira %d-tik. Berrabiarazi Steam lasterbidea ikusteko.",
-    "pl": "Zaktualizowano %d z %d profili Steam. Uruchom Steam ponownie, aby zobaczyć skrót.",
-    "tr": "%d / %d Steam profili güncellendi. Kısayolu görmek için Steam'i yeniden başlatın.",
-    "uk": "Оновлено профілів Steam: %d з %d. Перезапустіть Steam, щоб побачити ярлик.",
-    "th": "อัปเดตโปรไฟล์ Steam แล้ว %d จาก %d รีสตาร์ท Steam เพื่อดูทางลัด",
-})
+# Add to Steam with Steam open: it writes its own list of games over the file while it runs, so nothing is written.
+T["UI_TOOLS_STEAM_RUNNING"] = {
+    "ar": "Steam مفتوح: أغلقه ثم أضف اللعبة مرة أخرى",
+    "ca": "Steam és obert: tanca'l i torna a afegir el joc",
+    "de": "Steam ist geöffnet: Schließe es und füge das Spiel dann erneut hinzu",
+    "es": "Steam está abierto: ciérralo y vuelve a añadir el juego",
+    "es-419": "Steam está abierto: ciérralo y vuelve a agregar el juego",
+    "eu": "Steam irekita dago: itxi eta gehitu jokoa berriro",
+    "fr": "Steam est ouvert : fermez-le, puis ajoutez le jeu à nouveau",
+    "gl": "Steam está aberto: péchao e volve engadir o xogo",
+    "hi": "Steam खुला है: इसे बंद करें, फिर गेम को दोबारा जोड़ें",
+    "id": "Steam sedang terbuka: tutup dulu, lalu tambahkan game lagi",
+    "it": "Steam è aperto: chiudilo, poi aggiungi di nuovo il gioco",
+    "ja": "Steam が開いています。Steam を閉じてから、もう一度ゲームを追加してください",
+    "ko": "Steam이 열려 있습니다. Steam을 닫은 뒤 게임을 다시 추가하세요",
+    "nl": "Steam is geopend: sluit het en voeg de game daarna opnieuw toe",
+    "pl": "Steam jest otwarty: zamknij go, a potem dodaj grę ponownie",
+    "pt": "O Steam está aberto: fecha-o e volta a adicionar o jogo",
+    "pt-BR": "O Steam está aberto: feche-o e adicione o jogo de novo",
+    "ru": "Steam открыт: закройте его и добавьте игру снова",
+    "th": "Steam เปิดอยู่: ปิด Steam ก่อน แล้วเพิ่มเกมอีกครั้ง",
+    "tr": "Steam açık: kapatın, ardından oyunu yeniden ekleyin",
+    "uk": "Steam відкритий: закрийте його й додайте гру знову",
+    "vi": "Steam đang mở: hãy đóng Steam rồi thêm trò chơi lại",
+    "zh-Hans": "Steam 正在运行：请先关闭 Steam，再重新添加游戏",
+    "zh-Hant": "Steam 正在執行：請先關閉 Steam，再重新加入遊戲",
+}
 
 # The HDR tone mapper rows of the Screen tab (#580). "Vanilla" and "PsychoV35" are names, kept as they are.
 _HDR_LANGS = ("fr de es es-419 it pt pt-BR nl ru ja ko zh-Hans zh-Hant ca gl eu pl tr uk th").split()
@@ -3807,6 +3842,339 @@ _SOUNDS = {
                              "无法播放试听", "無法播放試聽"),
 }
 T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _SOUNDS.items()})
+
+# FSR 4 as a temporal upscaler (#1173, 09/12/2026); the file name stays as is in every language
+_FSR4_LIB = "amd_fidelityfx_upscaler_vk.so"
+_FSR4 = {
+    "UI_MENU_TQ_NATIVE_AA": ("AA أصلي", "AA nadiu", "Natives AA", "AA nativo", "AA nativo", "Jatorrizko AA",
+                             "AA natif", "AA nativo", "नेटिव AA", "AA native", "AA nativo", "ネイティブAA",
+                             "네이티브 AA", "Native AA", "Natywne AA", "AA nativo", "AA nativo", "Нативное сглаживание",
+                             "AA แบบเนทีฟ", "Yerel AA", "Нативне згладжування", "AA gốc", "原生抗锯齿", "原生抗鋸齒"),
+    "UI_MENU_FSR4_LINUX_LIBRARY": (
+        f"لا تنشر AMD نسخة FSR 4 لنظام Linux. ضع نسخة Vulkan من مكتبتها باسم {_FSR4_LIB} في مجلد اللعبة لتُستخدم "
+        "من التشغيل التالي؛ وحتى ذلك الحين يعمل FSR 3.1 مكانها.",
+        f"AMD no publica FSR 4 per a Linux. Una versió Vulkan de la seva biblioteca anomenada {_FSR4_LIB} va a la "
+        "carpeta del joc i s'usa des del proper inici; fins llavors FSR 3.1 funciona en el seu lloc.",
+        f"AMD veröffentlicht kein FSR 4 für Linux. Ein Vulkan-Build seiner Bibliothek namens {_FSR4_LIB} kommt in "
+        "den Spielordner und wird ab dem nächsten Start verwendet; bis dahin läuft FSR 3.1 an seiner Stelle.",
+        f"AMD no publica FSR 4 para Linux. Una versión Vulkan de su biblioteca llamada {_FSR4_LIB} va en la carpeta "
+        "del juego y se usa desde el próximo inicio; hasta entonces, FSR 3.1 funciona en su lugar.",
+        f"AMD no publica FSR 4 para Linux. Una versión Vulkan de su biblioteca llamada {_FSR4_LIB} va en la carpeta "
+        "del juego y se usa desde el próximo inicio; hasta entonces, FSR 3.1 funciona en su lugar.",
+        f"AMDk ez du FSR 4 argitaratzen Linuxerako. Bere liburutegiaren Vulkan bertsio bat, {_FSR4_LIB} izenekoa, "
+        "jokoaren karpetan jartzen da eta hurrengo abiaraztetik erabiltzen da; bitartean FSR 3.1 dabil haren ordez.",
+        f"AMD ne publie pas FSR 4 pour Linux. Une version Vulkan de sa bibliothèque nommée {_FSR4_LIB} se place dans "
+        "le dossier du jeu et sert dès le prochain démarrage ; d'ici là, FSR 3.1 tourne à sa place.",
+        f"AMD non publica FSR 4 para Linux. Unha versión Vulkan da súa biblioteca chamada {_FSR4_LIB} vai no cartafol "
+        "do xogo e úsase desde o seguinte inicio; ata entón, FSR 3.1 funciona no seu lugar.",
+        f"AMD Linux के लिए FSR 4 जारी नहीं करता। उसकी लाइब्रेरी का Vulkan बिल्ड {_FSR4_LIB} नाम से गेम फ़ोल्डर में "
+        "रखें, वह अगली शुरुआत से उपयोग होगा; तब तक उसकी जगह FSR 3.1 चलता है।",
+        f"AMD tidak merilis FSR 4 untuk Linux. Build Vulkan dari pustakanya bernama {_FSR4_LIB} ditaruh di folder "
+        "game dan dipakai sejak mulai berikutnya; sampai itu, FSR 3.1 berjalan sebagai gantinya.",
+        f"AMD non pubblica FSR 4 per Linux. Una build Vulkan della sua libreria chiamata {_FSR4_LIB} va nella "
+        "cartella del gioco e si usa dal prossimo avvio; fino ad allora al suo posto funziona FSR 3.1.",
+        f"AMDはLinux向けのFSR 4を公開していません。{_FSR4_LIB} という名前のVulkan版ライブラリをゲームフォルダに"
+        "置くと次回の起動から使われます。それまではFSR 3.1が代わりに動作します。",
+        f"AMD는 Linux용 FSR 4를 배포하지 않습니다. {_FSR4_LIB} 이름의 Vulkan 빌드 라이브러리를 게임 폴더에 넣으면 "
+        "다음 실행부터 사용됩니다. 그 전까지는 FSR 3.1이 대신 동작합니다.",
+        f"AMD publiceert geen FSR 4 voor Linux. Een Vulkan-build van de bibliotheek met de naam {_FSR4_LIB} hoort in "
+        "de spelmap en wordt vanaf de volgende start gebruikt; tot dan draait FSR 3.1 in de plaats.",
+        f"AMD nie publikuje FSR 4 dla Linuksa. Kompilacja Vulkan jego biblioteki o nazwie {_FSR4_LIB} trafia do "
+        "folderu gry i działa od następnego uruchomienia; do tego czasu zamiast niej działa FSR 3.1.",
+        f"A AMD não publica o FSR 4 para Linux. Uma versão Vulkan da sua biblioteca chamada {_FSR4_LIB} vai na pasta "
+        "do jogo e é usada a partir do próximo arranque; até lá, o FSR 3.1 funciona no seu lugar.",
+        f"A AMD não publica o FSR 4 para Linux. Uma versão Vulkan da biblioteca chamada {_FSR4_LIB} vai na pasta do "
+        "jogo e é usada a partir da próxima inicialização; até lá, o FSR 3.1 roda no lugar dele.",
+        f"AMD не выпускает FSR 4 для Linux. Сборка её библиотеки для Vulkan с именем {_FSR4_LIB} кладётся в папку "
+        "игры и используется со следующего запуска; до тех пор вместо неё работает FSR 3.1.",
+        f"AMD ไม่ได้เผยแพร่ FSR 4 สำหรับ Linux ให้วางไลบรารีบิลด์ Vulkan ชื่อ {_FSR4_LIB} ไว้ในโฟลเดอร์เกม "
+        "แล้วจะใช้ตั้งแต่การเปิดครั้งถัดไป ระหว่างนี้ FSR 3.1 จะทำงานแทน",
+        f"AMD, Linux için FSR 4 yayımlamıyor. Kütüphanesinin {_FSR4_LIB} adlı Vulkan derlemesi oyun klasörüne konur "
+        "ve sonraki açılıştan itibaren kullanılır; o zamana kadar yerine FSR 3.1 çalışır.",
+        f"AMD не випускає FSR 4 для Linux. Збірка її бібліотеки для Vulkan з назвою {_FSR4_LIB} кладеться в теку гри "
+        "й використовується з наступного запуску; доти замість неї працює FSR 3.1.",
+        f"AMD không phát hành FSR 4 cho Linux. Bản dựng Vulkan của thư viện tên {_FSR4_LIB} đặt vào thư mục game và "
+        "được dùng từ lần khởi động sau; trước đó FSR 3.1 chạy thay thế.",
+        f"AMD 未发布 Linux 版 FSR 4。将其库的 Vulkan 版本（文件名 {_FSR4_LIB}）放入游戏文件夹，下次启动时生效；"
+        "在此之前由 FSR 3.1 代替运行。",
+        f"AMD 未發布 Linux 版 FSR 4。將其函式庫的 Vulkan 版本（檔名 {_FSR4_LIB}）放入遊戲資料夾，下次啟動時生效；"
+        "在此之前由 FSR 3.1 代替執行。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _FSR4.items()})
+
+# The title screen's music, original or random (discussion #790, 09/12/2026)
+_TITLE_MUSIC = {
+    "UI_MENU_TITLE_MUSIC": ("موسيقى شاشة العنوان", "Música de la pantalla de títol", "Musik des Titelbildschirms",
+                            "Música de la pantalla de título", "Música de la pantalla de título",
+                            "Izenburu-pantailako musika", "Musique de l'écran titre", "Música da pantalla de título",
+                            "शीर्षक स्क्रीन का संगीत", "Musik layar judul", "Musica della schermata del titolo",
+                            "タイトル画面の音楽", "타이틀 화면 음악", "Muziek van het titelscherm", "Muzyka ekranu tytułowego",
+                            "Música do ecrã de título", "Música da tela de título", "Музыка титульного экрана",
+                            "เพลงหน้าจอเริ่มเกม", "Başlık ekranı müziği", "Музика титульного екрана",
+                            "Nhạc màn hình tiêu đề", "标题画面音乐", "標題畫面音樂"),
+    "UI_MENU_TITLE_MUSIC_ORIGINAL": ("الأصلية", "Original", "Original", "Original", "Original", "Jatorrizkoa",
+                                     "Originale", "Orixinal", "मूल", "Asli", "Originale", "オリジナル", "원본",
+                                     "Origineel", "Oryginalna", "Original", "Original", "Оригинальная", "ต้นฉบับ",
+                                     "Orijinal", "Оригінальна", "Gốc", "原版", "原版"),
+    "UI_MENU_TITLE_MUSIC_RANDOM": ("عشوائية", "Aleatòria", "Zufällig", "Aleatoria", "Aleatoria", "Ausazkoa",
+                                   "Aléatoire", "Aleatoria", "यादृच्छिक", "Acak", "Casuale", "ランダム", "무작위",
+                                   "Willekeurig", "Losowa", "Aleatória", "Aleatória", "Случайная", "สุ่ม", "Rastgele",
+                                   "Випадкова", "Ngẫu nhiên", "随机", "隨機"),
+    "UI_MENU_TITLE_MUSIC_DESC": (
+        "الأصلية تشغّل لحن العنوان في اللعبة. العشوائية تختار في كل تشغيل أحد ألحان القوائم (لحن العنوان، ونسخته "
+        "بلا افتتاحية النحاسيات، واختيار الحلبة، والمشاهدة والإعادة). يُطبَّق في التشغيل التالي.",
+        "Original fa sonar el tema del títol del joc. Aleatòria tria a cada inici un dels temes dels menús (el del "
+        "títol, el mateix sense l'obertura de metalls, la selecció de circuit, l'observació i la repetició). "
+        "S'aplica al proper inici.",
+        "Original spielt das Titelthema des Spiels. Zufällig wählt bei jedem Start eines der Menüthemen (das des "
+        "Titels, dasselbe ohne die Bläsereröffnung, Streckenauswahl, Zuschauen und Wiederholung). Gilt ab dem "
+        "nächsten Start.",
+        "Original reproduce el tema del título del juego. Aleatoria elige en cada inicio uno de los temas de los "
+        "menús (el del título, el mismo sin la entrada de metales, la selección de circuito, la observación y la "
+        "repetición). Se aplica en el próximo inicio.",
+        "Original reproduce el tema del título del juego. Aleatoria elige en cada inicio uno de los temas de los "
+        "menús (el del título, el mismo sin la entrada de metales, la selección de pista, la observación y la "
+        "repetición). Se aplica en el próximo inicio.",
+        "Jatorrizkoak jokoaren izenburuko gaia jotzen du. Ausazkoak abiarazte bakoitzean menuetako gai bat "
+        "aukeratzen du (izenburukoa, metal-sarrerarik gabekoa, zirkuitu-hautaketa, ikusketa eta errepikapena). "
+        "Hurrengo abiaraztean aplikatzen da.",
+        "Originale joue le thème de l'écran titre du jeu. Aléatoire choisit à chaque démarrage l'un des thèmes des "
+        "menus (celui du titre, le même sans l'ouverture aux cuivres, la sélection de circuit, le visionnage et le "
+        "replay). S'applique au prochain démarrage.",
+        "Orixinal reproduce o tema do título do xogo. Aleatoria escolle en cada inicio un dos temas dos menús (o do "
+        "título, o mesmo sen a entrada de metais, a selección de circuíto, a observación e a repetición). Aplícase "
+        "no seguinte inicio.",
+        "मूल गेम की शीर्षक धुन बजाता है। यादृच्छिक हर शुरुआत में मेनू की कोई एक धुन चुनता है (शीर्षक की, पीतल "
+        "वाद्यों की शुरुआत के बिना वही, ट्रैक चयन, देखना और रीप्ले)। अगली शुरुआत से लागू।",
+        "Asli memutar tema judul game. Acak memilih salah satu tema menu di setiap mulai (tema judul, versi tanpa "
+        "pembuka brass, pemilihan sirkuit, menonton, dan replay). Berlaku pada mulai berikutnya.",
+        "Originale riproduce il tema del titolo del gioco. Casuale sceglie a ogni avvio uno dei temi dei menu "
+        "(quello del titolo, lo stesso senza l'apertura degli ottoni, la selezione del circuito, la visione e il "
+        "replay). Si applica al prossimo avvio.",
+        "オリジナルはゲームのタイトル曲を流します。ランダムは起動するたびにメニューの曲(タイトル曲、金管の"
+        "イントロなしの同曲、コース選択、観戦、リプレイ)から1つを選びます。次回の起動から適用されます。",
+        "원본은 게임의 타이틀 테마를 재생합니다. 무작위는 실행할 때마다 메뉴 테마(타이틀, 금관 도입부가 없는 "
+        "타이틀, 코스 선택, 관전, 리플레이) 중 하나를 고릅니다. 다음 실행부터 적용됩니다.",
+        "Origineel speelt het titelthema van het spel. Willekeurig kiest bij elke start een van de menuthema's (dat "
+        "van de titel, hetzelfde zonder de koperopening, baankeuze, kijken en herhaling). Geldt vanaf de volgende "
+        "start.",
+        "Oryginalna odtwarza motyw tytułowy gry. Losowa przy każdym uruchomieniu wybiera jeden z motywów menu "
+        "(tytułowy, ten sam bez wstępu dętych, wybór toru, oglądanie i powtórka). Działa od następnego uruchomienia.",
+        "Original toca o tema do título do jogo. Aleatória escolhe em cada arranque um dos temas dos menus (o do "
+        "título, o mesmo sem a abertura de metais, a seleção de circuito, a observação e a repetição). Aplica-se no "
+        "próximo arranque.",
+        "Original toca o tema da tela de título do jogo. Aleatória escolhe a cada inicialização um dos temas dos "
+        "menus (o do título, o mesmo sem a abertura de metais, a seleção de pista, a observação e o replay). Vale a "
+        "partir da próxima inicialização.",
+        "Оригинальная играет тему титульного экрана. Случайная при каждом запуске выбирает одну из тем меню "
+        "(титульную, её же без вступления медных, выбор трассы, просмотр и повтор). Применяется при следующем "
+        "запуске.",
+        "ต้นฉบับเล่นเพลงหน้าจอเริ่มของเกม สุ่มจะเลือกเพลงเมนูหนึ่งเพลงทุกครั้งที่เปิดเกม (เพลงหน้าจอเริ่ม "
+        "แบบไม่มีท่อนเปิดเครื่องทองเหลือง เลือกสนาม ชม และรีเพลย์) มีผลเมื่อเปิดครั้งถัดไป",
+        "Orijinal oyunun başlık müziğini çalar. Rastgele her açılışta menü müziklerinden birini seçer (başlık müziği, "
+        "bakır girişi olmayan hali, pist seçimi, izleme ve tekrar). Sonraki açılışta uygulanır.",
+        "Оригінальна грає тему титульного екрана. Випадкова під час кожного запуску вибирає одну з тем меню "
+        "(титульну, її ж без вступу мідних, вибір траси, перегляд і повтор). Застосовується з наступного запуску.",
+        "Gốc phát nhạc chủ đề màn hình tiêu đề. Ngẫu nhiên chọn một bản nhạc menu mỗi lần khởi động (bản tiêu đề, "
+        "bản không có đoạn mở đầu kèn đồng, chọn đường đua, xem và phát lại). Áp dụng từ lần khởi động sau.",
+        "原版播放游戏的标题曲。随机会在每次启动时从菜单曲目中选一首(标题曲、去掉铜管前奏的标题曲、选择赛道、"
+        "观战和回放)。下次启动时生效。",
+        "原版播放遊戲的標題曲。隨機會在每次啟動時從選單曲目中選一首(標題曲、去掉銅管前奏的標題曲、選擇賽道、"
+        "觀戰和重播)。下次啟動時生效。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TITLE_MUSIC.items()})
+
+# The touch screen rows (Controls: MKW_TOUCH, MKW_MOUSE_TOUCH), in _LANGS order
+_TOUCH = {
+    "UI_MENU_TOUCH": (
+        "شاشة اللمس", "Pantalla tàctil", "Touchscreen", "Pantalla táctil", "Pantalla táctil", "Ukipen pantaila",
+        "Écran tactile", "Pantalla táctil", "टचस्क्रीन", "Layar sentuh", "Touchscreen", "タッチスクリーン",
+        "터치스크린", "Aanraakscherm", "Ekran dotykowy", "Ecrã tátil", "Tela sensível ao toque", "Сенсорный экран",
+        "หน้าจอสัมผัส", "Dokunmatik ekran", "Сенсорний екран", "Màn hình cảm ứng", "触摸屏", "觸控螢幕",
+    ),
+    "UI_MENU_TOUCH_DESC": (
+        "تعمل شاشة اللمس (Steam Deck والحواسيب المحمولة) مثل شاشة الجهاز: ترى اللعبة أصابعك على صورتها.",
+        "Una pantalla tàctil (Steam Deck, portàtils) funciona com la de la consola: el joc veu els teus dits sobre la seva imatge.",
+        "Ein Touchscreen (Steam Deck, Laptops) funktioniert wie der der Konsole: Das Spiel sieht deine Finger auf seinem Bild.",
+        "Una pantalla táctil (Steam Deck, portátiles) funciona como la de la consola: el juego ve tus dedos sobre su imagen.",
+        "Una pantalla táctil (Steam Deck, laptops) funciona como la de la consola: el juego ve tus dedos sobre su imagen.",
+        "Ukipen pantaila batek (Steam Deck, eramangarriak) kontsolarenak bezala funtzionatzen du: jokoak zure hatzak ikusten ditu bere irudian.",
+        "Un écran tactile (Steam Deck, portables) fonctionne comme celui de la console : le jeu voit vos doigts sur son image.",
+        "Unha pantalla táctil (Steam Deck, portátiles) funciona coma a da consola: o xogo ve os teus dedos sobre a súa imaxe.",
+        "टचस्क्रीन (Steam Deck, लैपटॉप) कंसोल की तरह काम करती है: गेम अपनी तस्वीर पर आपकी उंगलियाँ देखता है।",
+        "Layar sentuh (Steam Deck, laptop) berfungsi seperti milik konsol: game melihat jarimu di gambarnya.",
+        "Un touchscreen (Steam Deck, portatili) funziona come quello della console: il gioco vede le tue dita sulla sua immagine.",
+        "タッチスクリーン(Steam Deck、ノートPC)が本体の画面と同じように使えます。ゲームは画面上の指を認識します。",
+        "터치스크린(Steam Deck, 노트북)이 본체 화면처럼 작동합니다. 게임이 화면 위의 손가락을 인식합니다.",
+        "Een aanraakscherm (Steam Deck, laptops) werkt zoals dat van de console: het spel ziet je vingers op zijn beeld.",
+        "Ekran dotykowy (Steam Deck, laptopy) działa jak ten w konsoli: gra widzi twoje palce na swoim obrazie.",
+        "Um ecrã tátil (Steam Deck, portáteis) funciona como o da consola: o jogo vê os teus dedos sobre a imagem.",
+        "Uma tela sensível ao toque (Steam Deck, notebooks) funciona como a do console: o jogo vê seus dedos na imagem.",
+        "Сенсорный экран (Steam Deck, ноутбуки) работает как экран консоли: игра видит ваши пальцы на своём изображении.",
+        "หน้าจอสัมผัส (Steam Deck, แล็ปท็อป) ใช้ได้เหมือนของเครื่องเกม: เกมจะเห็นนิ้วของคุณบนภาพ",
+        "Dokunmatik ekran (Steam Deck, dizüstüler) konsolunki gibi çalışır: oyun parmaklarınızı görüntüsü üzerinde görür.",
+        "Сенсорний екран (Steam Deck, ноутбуки) працює як екран консолі: гра бачить ваші пальці на своєму зображенні.",
+        "Màn hình cảm ứng (Steam Deck, laptop) hoạt động như của máy: trò chơi nhận ngón tay của bạn trên hình.",
+        "触摸屏(Steam Deck、笔记本电脑)可像主机屏幕一样使用:游戏会识别你在画面上的手指。",
+        "觸控螢幕(Steam Deck、筆記型電腦)可像主機螢幕一樣使用:遊戲會辨識你在畫面上的手指。",
+    ),
+    "UI_MENU_MOUSE_TOUCH": (
+        "الفأرة كشاشة لمس", "Ratolí com a pantalla tàctil", "Maus als Touchscreen", "Ratón como pantalla táctil",
+        "Mouse como pantalla táctil", "Sagua ukipen pantaila gisa", "Souris comme écran tactile",
+        "Rato como pantalla táctil", "माउस को टचस्क्रीन बनाएँ", "Mouse sebagai layar sentuh",
+        "Mouse come touchscreen", "マウスをタッチスクリーンに", "마우스를 터치스크린으로", "Muis als aanraakscherm",
+        "Mysz jako ekran dotykowy", "Rato como ecrã tátil", "Mouse como tela sensível ao toque",
+        "Мышь как сенсорный экран", "ใช้เมาส์เป็นหน้าจอสัมผัส", "Fare dokunmatik ekran olarak",
+        "Миша як сенсорний екран", "Chuột làm màn hình cảm ứng", "鼠标作为触摸屏", "滑鼠作為觸控螢幕",
+    ),
+    "UI_MENU_MOUSE_TOUCH_DESC": (
+        "يلمس زر الفأرة الأيسر الشاشة حيث يوجد المؤشر. تتوقف كاميرا الفأرة ما دام هذا مفعّلًا.",
+        "El botó esquerre del ratolí toca la pantalla on és el cursor. La càmera amb el ratolí s'apaga mentre això estigui activat.",
+        "Die linke Maustaste berührt den Bildschirm dort, wo der Zeiger ist. Die Mauskamera ist aus, solange dies an ist.",
+        "El botón izquierdo del ratón toca la pantalla donde está el cursor. La cámara con el ratón se apaga mientras esto esté activado.",
+        "El botón izquierdo del mouse toca la pantalla donde está el cursor. La cámara con el mouse se apaga mientras esto esté activado.",
+        "Saguaren ezkerreko botoiak kurtsorea dagoen lekuan ukitzen du pantaila. Saguaren kamera itzalita dago hau aktibatuta dagoen bitartean.",
+        "Le bouton gauche de la souris touche l'écran là où se trouve le curseur. La caméra à la souris est désactivée tant que ceci est activé.",
+        "O botón esquerdo do rato toca a pantalla onde está o cursor. A cámara co rato apágase mentres isto estea activado.",
+        "माउस का बायाँ बटन वहाँ स्क्रीन छूता है जहाँ कर्सर है। यह चालू रहने तक माउस कैमरा बंद रहता है।",
+        "Tombol kiri mouse menyentuh layar di posisi kursor. Kamera mouse mati selama ini aktif.",
+        "Il tasto sinistro del mouse tocca lo schermo dove si trova il cursore. La telecamera con il mouse è disattivata finché questa opzione è attiva.",
+        "マウスの左ボタンでカーソルの位置をタッチします。オンの間はマウスカメラが無効になります。",
+        "마우스 왼쪽 버튼이 커서 위치의 화면을 터치합니다. 켜져 있는 동안 마우스 카메라는 꺼집니다.",
+        "De linkermuisknop raakt het scherm aan waar de cursor staat. De muiscamera staat uit zolang dit aan staat.",
+        "Lewy przycisk myszy dotyka ekranu w miejscu kursora. Kamera sterowana myszą jest wyłączona, dopóki ta opcja jest włączona.",
+        "O botão esquerdo do rato toca o ecrã onde está o cursor. A câmara com o rato fica desligada enquanto isto estiver ativo.",
+        "O botão esquerdo do mouse toca a tela onde está o cursor. A câmera com o mouse fica desligada enquanto isto estiver ativo.",
+        "Левая кнопка мыши касается экрана там, где курсор. Пока это включено, камера мышью отключена.",
+        "ปุ่มซ้ายของเมาส์จะแตะหน้าจอตรงตำแหน่งเคอร์เซอร์ กล้องด้วยเมาส์จะปิดระหว่างที่เปิดตัวเลือกนี้",
+        "Farenin sol tuşu ekrana imlecin olduğu yerden dokunur. Bu açıkken fare kamerası kapalıdır.",
+        "Ліва кнопка миші торкається екрана там, де курсор. Поки це ввімкнено, камера мишею вимкнена.",
+        "Nút chuột trái chạm vào màn hình tại vị trí con trỏ. Camera bằng chuột tắt khi tùy chọn này bật.",
+        "鼠标左键会在光标所在位置触摸屏幕。开启时鼠标镜头关闭。",
+        "滑鼠左鍵會在游標所在位置觸控螢幕。開啟時滑鼠鏡頭關閉。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TOUCH.items()})
+
+
+# Tools page: Import a save from an emulator or a backup tool (discussion #984, 13/12/2026)
+_SAVE_IMPORT = {
+    "UI_TOOLS_IMPORT": (
+        "استيراد ملف حفظ", "Importa una partida", "Spielstand importieren", "Importar una partida",
+        "Importar una partida", "Inportatu partida bat", "Importer une sauvegarde", "Importar unha partida",
+        "सेव इम्पोर्ट करें", "Impor data simpanan", "Importa un salvataggio", "セーブデータを取り込む",
+        "세이브 가져오기", "Spelstand importeren", "Importuj zapis", "Importar uma partida", "Importar um save",
+        "Импортировать сохранение", "นำเข้าเซฟ", "Kayıt içe aktar", "Імпортувати збереження", "Nhập bản lưu",
+        "导入存档", "匯入存檔",
+    ),
+    "UI_TOOLS_IMPORT_NOTE": (
+        "يستبدل ملف حفظ %s بآخر من محاكي أو أداة نسخ احتياطي: اختر المجلد الذي بداخله Play. يُنسخ ملف الحفظ الحالي احتياطيًا أولًا",
+        "Substitueix la partida de %s per una d'un emulador o d'una eina de còpies: tria la carpeta que té Play a dins. Primer es fa una còpia de la partida actual",
+        "Ersetzt den Spielstand von %s durch einen aus einem Emulator oder Backup-Tool: wähle den Ordner, in dem Play liegt. Der aktuelle Spielstand wird vorher gesichert",
+        "Sustituye la partida de %s por una de un emulador o una herramienta de copias: elige la carpeta que tiene Play dentro. Antes se hace una copia de la partida actual",
+        "Reemplaza la partida de %s por una de un emulador o una herramienta de respaldo: elige la carpeta que tiene Play adentro. Antes se hace una copia de la partida actual",
+        "%s(r)en partida emuladore edo babeskopia-tresna bateko batekin ordezkatzen du: aukeratu barruan Play duen karpeta. Lehenik, uneko partidaren babeskopia egiten da",
+        "Remplace la sauvegarde de %s par une autre venant d'un émulateur ou d'un outil de sauvegarde : choisissez le dossier qui contient Play. La sauvegarde actuelle est copiée avant",
+        "Substitúe a partida de %s por unha dun emulador ou dunha ferramenta de copias: escolle o cartafol que ten Play dentro. Antes faise unha copia da partida actual",
+        "%s के सेव को किसी एमुलेटर या बैकअप टूल के सेव से बदलता है: वह फ़ोल्डर चुनें जिसके अंदर Play है। पहले मौजूदा सेव का बैकअप बनता है",
+        "Mengganti data simpanan %s dengan data dari emulator atau alat cadangan: pilih folder yang berisi Play. Data simpanan saat ini dicadangkan lebih dulu",
+        "Sostituisce il salvataggio di %s con uno di un emulatore o di uno strumento di backup: scegli la cartella che contiene Play. Prima viene fatto un backup del salvataggio attuale",
+        "%s のセーブデータを、エミュレーターやバックアップツールのものに置き換えます。中に Play があるフォルダーを選んでください。今のセーブデータは先にバックアップされます",
+        "%s의 세이브를 에뮬레이터나 백업 도구의 세이브로 바꿉니다. 안에 Play가 있는 폴더를 고르세요. 지금 세이브는 먼저 백업됩니다",
+        "Vervangt de spelstand van %s door een uit een emulator of back-uptool: kies de map met Play erin. Er wordt eerst een back-up van de huidige spelstand gemaakt",
+        "Zastępuje zapis %s zapisem z emulatora lub narzędzia do kopii: wybierz folder, w którym jest Play. Obecny zapis zostanie najpierw skopiowany",
+        "Substitui a partida de %s por uma de um emulador ou de uma ferramenta de cópias: escolha a pasta que tem Play lá dentro. Antes é feita uma cópia da partida atual",
+        "Substitui o save de %s por um de um emulador ou de uma ferramenta de backup: escolha a pasta que tem Play dentro. Antes é feito um backup do save atual",
+        "Заменяет сохранение %s сохранением из эмулятора или программы резервного копирования: выберите папку, внутри которой есть Play. Текущее сохранение сначала копируется",
+        "แทนที่เซฟของ %s ด้วยเซฟจากอีมูเลเตอร์หรือเครื่องมือสำรองข้อมูล: เลือกโฟลเดอร์ที่มี Play อยู่ข้างใน ระบบจะสำรองเซฟปัจจุบันไว้ก่อน",
+        "%s kullanıcısının kaydını bir emülatörden veya yedekleme aracından gelen bir kayıtla değiştirir: içinde Play olan klasörü seçin. Önce mevcut kaydın yedeği alınır",
+        "Замінює збереження %s збереженням з емулятора чи програми резервного копіювання: виберіть теку, у якій є Play. Поточне збереження спершу копіюється",
+        "Thay bản lưu của %s bằng bản lưu từ trình giả lập hoặc công cụ sao lưu: chọn thư mục có Play bên trong. Bản lưu hiện tại được sao lưu trước",
+        "用模拟器或备份工具的存档替换 %s 的存档：请选择里面有 Play 的文件夹。会先备份当前存档",
+        "用模擬器或備份工具的存檔取代 %s 的存檔：請選擇裡面有 Play 的資料夾。會先備份目前的存檔",
+    ),
+    "UI_TOOLS_IMPORT_BUTTON": (
+        "اختيار مجلد", "Tria la carpeta", "Ordner wählen", "Elegir carpeta", "Elegir carpeta", "Aukeratu karpeta",
+        "Choisir le dossier", "Escoller cartafol", "फ़ोल्डर चुनें", "Pilih folder", "Scegli cartella", "フォルダーを選ぶ",
+        "폴더 선택", "Map kiezen", "Wybierz folder", "Escolher pasta", "Escolher pasta", "Выбрать папку",
+        "เลือกโฟลเดอร์", "Klasör seç", "Вибрати теку", "Chọn thư mục", "选择文件夹", "選擇資料夾",
+    ),
+    "UI_TOOLS_IMPORT_DONE": (
+        "تم الاستيراد. ملف الحفظ السابق في النسخ الاحتياطية: %s",
+        "Importada. La partida anterior és a les còpies: %s",
+        "Importiert. Der vorherige Spielstand ist in den Backups: %s",
+        "Importada. La partida anterior está en las copias: %s",
+        "Importada. La partida anterior está en las copias: %s",
+        "Inportatuta. Aurreko partida babeskopietan dago: %s",
+        "Importée. La sauvegarde précédente est dans les sauvegardes : %s",
+        "Importada. A partida anterior está nas copias: %s",
+        "इम्पोर्ट हो गया। पिछला सेव बैकअप में है: %s",
+        "Diimpor. Data simpanan sebelumnya ada di cadangan: %s",
+        "Importato. Il salvataggio precedente è nei backup: %s",
+        "取り込みました。前のセーブデータはバックアップにあります: %s",
+        "가져왔습니다. 이전 세이브는 백업에 있습니다: %s",
+        "Geïmporteerd. De vorige spelstand staat in de back-ups: %s",
+        "Zaimportowano. Poprzedni zapis jest w kopiach zapasowych: %s",
+        "Importada. A partida anterior está nas cópias: %s",
+        "Importado. O save anterior está nos backups: %s",
+        "Импортировано. Прежнее сохранение в копиях: %s",
+        "นำเข้าแล้ว เซฟเดิมอยู่ในการสำรอง: %s",
+        "İçe aktarıldı. Önceki kayıt yedeklerde: %s",
+        "Імпортовано. Попереднє збереження в копіях: %s",
+        "Đã nhập. Bản lưu trước nằm trong các bản sao lưu: %s",
+        "已导入。之前的存档在备份中：%s",
+        "已匯入。之前的存檔在備份中：%s",
+    ),
+    "UI_TOOLS_IMPORT_DONE_FIRST": (
+        "تم الاستيراد", "Importada", "Importiert", "Importada", "Importada", "Inportatuta", "Importée", "Importada",
+        "इम्पोर्ट हो गया", "Diimpor", "Importato", "取り込みました", "가져왔습니다", "Geïmporteerd", "Zaimportowano",
+        "Importada", "Importado", "Импортировано", "นำเข้าแล้ว", "İçe aktarıldı", "Імпортовано", "Đã nhập", "已导入",
+        "已匯入",
+    ),
+    "UI_TOOLS_IMPORT_NOSAVE": (
+        "لا يوجد ملف حفظ في %s: اختر المجلد الذي بداخله مجلد Play",
+        "No hi ha cap partida a %s: tria la carpeta que té la carpeta Play a dins",
+        "Kein Spielstand in %s: wähle den Ordner, in dem der Ordner Play liegt",
+        "No hay ninguna partida en %s: elige la carpeta que tiene la carpeta Play dentro",
+        "No hay ninguna partida en %s: elige la carpeta que tiene la carpeta Play adentro",
+        "Ez dago partidarik %s karpetan: aukeratu barruan Play karpeta duena",
+        "Aucune sauvegarde dans %s : choisissez le dossier qui contient le dossier Play",
+        "Non hai ningunha partida en %s: escolle o cartafol que ten o cartafol Play dentro",
+        "%s में कोई सेव नहीं: वह फ़ोल्डर चुनें जिसके अंदर Play फ़ोल्डर है",
+        "Tidak ada data simpanan di %s: pilih folder yang berisi folder Play",
+        "Nessun salvataggio in %s: scegli la cartella che contiene la cartella Play",
+        "%s にセーブデータがありません。中に Play フォルダーがあるフォルダーを選んでください",
+        "%s에 세이브가 없습니다. 안에 Play 폴더가 있는 폴더를 고르세요",
+        "Geen spelstand in %s: kies de map met de map Play erin",
+        "Brak zapisu w %s: wybierz folder, w którym jest folder Play",
+        "Não há nenhuma partida em %s: escolha a pasta que tem a pasta Play lá dentro",
+        "Nenhum save em %s: escolha a pasta que tem a pasta Play dentro",
+        "В %s нет сохранения: выберите папку, внутри которой есть папка Play",
+        "ไม่มีเซฟใน %s: เลือกโฟลเดอร์ที่มีโฟลเดอร์ Play อยู่ข้างใน",
+        "%s içinde kayıt yok: içinde Play klasörü olan klasörü seçin",
+        "У %s немає збереження: виберіть теку, у якій є тека Play",
+        "Không có bản lưu trong %s: chọn thư mục có thư mục Play bên trong",
+        "%s 中没有存档：请选择里面有 Play 文件夹的文件夹",
+        "%s 中沒有存檔：請選擇裡面有 Play 資料夾的資料夾",
+    ),
+    "UI_TOOLS_IMPORT_SAME": (
+        "هذا المجلد هو بالفعل ملف حفظ هذا اللاعب", "Aquesta carpeta ja és la partida d'aquest jugador",
+        "Dieser Ordner ist schon der Spielstand dieses Spielers", "Esa carpeta ya es la partida de este jugador",
+        "Esa carpeta ya es la partida de este jugador", "Karpeta hori jokalari honen partida da dagoeneko",
+        "Ce dossier est déjà la sauvegarde de ce joueur", "Ese cartafol xa é a partida deste xogador",
+        "यह फ़ोल्डर पहले से इस खिलाड़ी का सेव है", "Folder itu sudah merupakan data simpanan pemain ini",
+        "Quella cartella è già il salvataggio di questo giocatore", "そのフォルダーはすでにこのプレイヤーのセーブデータです",
+        "그 폴더는 이미 이 플레이어의 세이브입니다", "Die map is al de spelstand van deze speler",
+        "Ten folder to już zapis tego gracza", "Essa pasta já é a partida deste jogador",
+        "Essa pasta já é o save deste jogador", "Эта папка уже является сохранением этого игрока",
+        "โฟลเดอร์นั้นเป็นเซฟของผู้เล่นนี้อยู่แล้ว", "Bu klasör zaten bu oyuncunun kaydı",
+        "Ця тека вже є збереженням цього гравця", "Thư mục đó đã là bản lưu của người chơi này",
+        "该文件夹已经是这位玩家的存档", "該資料夾已經是這位玩家的存檔",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _SAVE_IMPORT.items()})
 
 
 def main():

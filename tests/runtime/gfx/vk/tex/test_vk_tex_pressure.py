@@ -67,9 +67,19 @@ static void vk_headroom_drop(void) { printf("headroom drop\n"); }
 
 #include "pressure.inc"
 
-int main(int argc, char **argv) {   // null | DISCRETE HEAP0_MIB [HEAP2_MIB] [race]
+int main(int argc, char **argv) {   // null | packed BLOCKS_MIB ALLOCS_MIB BUDGET_MIB | DISCRETE HEAP0_MIB [HEAP2_MIB] [race]
     if (argv[1][0] == 'n') {
         printf("%d\n", tight_discrete(NULL));
+        return 0;
+    }
+    if (argv[1][0] == 'p') {
+        Heaps s = {
+            .blocks = strtoull(argv[2], NULL, 10) << 20,
+            .allocs = strtoull(argv[3], NULL, 10) << 20,
+            .budget = strtoull(argv[4], NULL, 10) << 20,
+        };
+        uint64_t low = s.budget / 100 * PRESSURE_LOW;
+        printf("%d\n", pressure_packed(s, low));
         return 0;
     }
     VkCtx c = {0};
@@ -99,11 +109,14 @@ int main(int argc, char **argv) {   // null | DISCRETE HEAP0_MIB [HEAP2_MIB] [ra
 
 def _cut() -> str:
     text = SOURCE.read_text(encoding="utf-8")
-    defines = "".join(m.group(0) + "\n" for m in re.finditer(r"^#define (?:RP_|TIGHT_NOTE)[^\n]*", text, re.M))
+    defines = "".join(
+        m.group(0) + "\n" for m in re.finditer(r"^#define (?:RP_|TIGHT_NOTE|PRESSURE_)[^\n]*", text, re.M)
+    )
     return (
         defines
         + srccut.function(SOURCE, "static int tight_discrete(")
         + srccut.function(SOURCE, "static void tex_race_purge(")
+        + srccut.function(SOURCE, "static int pressure_packed(")
     )
 
 
@@ -116,6 +129,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ("args", "expected"),
     [
         (["null"], "0"),
+        (["packed", "5818", "5056", "6314"], "0"),  # +5 MiB over PRESSURE_LOW: hysteresis prevents thrashing
+        (["packed", "5818", "5328", "6314"], "1"),  # +277 MiB over PRESSURE_LOW: triggers eviction pass
         (["0", "7765"], "0"),  # Iris Xe / UMA 16 GB
         (["1", "4035"], "0"),  # GTX 1050 Ti 4 GB
         (["1", "4096"], "0"),  # 4 GiB boundary
@@ -167,3 +182,100 @@ def test_race_purge_set_by_the_player(
     assert r.returncode == 0, r.stderr
     assert bool(_drops(r.stdout)) == purges
     assert "(default" not in r.stdout
+
+
+DROP_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { void *vma; } VkCtx;
+typedef void *VmaAllocation;
+typedef struct { uint64_t size; } VmaAllocationInfo;
+typedef struct Tex {
+    struct { uint8_t mirrored, gpu_owned; } pub;
+    VmaAllocation alloc;
+    uint32_t seen;
+    int released;
+    uint8_t gpu_dirty;
+    struct Tex *rel_prev, *rel_next;
+    int id;
+    uint64_t size;
+} Tex;
+
+static struct { uint32_t cap, n; Tex **vals; } by_key;
+static Tex *slots[16];
+static Tex *rel_head, *rel_tail;
+static uint32_t submit_epoch = 100;
+
+static void vmaGetAllocationInfo(void *vma, VmaAllocation a, VmaAllocationInfo *vi) {
+    (void)vma;
+    vi->size = ((Tex *)a)->size;
+}
+static void destroy_idle(Tex *e) {
+    printf("drop %d\n", e->id);
+    if (e->released) {
+        if (e->rel_prev) e->rel_prev->rel_next = e->rel_next;
+        else rel_head = e->rel_next;
+        if (e->rel_next) e->rel_next->rel_prev = e->rel_prev;
+        else rel_tail = e->rel_prev;
+    }
+    for (uint32_t i = 0; i < by_key.cap; i++)
+        if (slots[i] == e) slots[i] = NULL;
+}
+
+#include "age.inc"
+#include "recreatable.inc"
+#include "drop.inc"
+
+static Tex *mk(int id, int mirrored, int gpu_owned, int gpu_dirty, int released, uint32_t seen) {
+    Tex *e = calloc(1, sizeof *e);
+    e->id = id, e->alloc = e, e->size = 4ull << 20;
+    e->pub.mirrored = (uint8_t)mirrored, e->pub.gpu_owned = (uint8_t)gpu_owned;
+    e->gpu_dirty = (uint8_t)gpu_dirty, e->released = released, e->seen = seen;
+    slots[id] = e, by_key.n++;
+    if (released) {
+        e->rel_prev = rel_tail;
+        if (rel_tail) rel_tail->rel_next = e;
+        else rel_head = e;
+        rel_tail = e;
+    }
+    return e;
+}
+
+int main(void) {
+    by_key.cap = 16, by_key.vals = slots;
+    mk(0, 1, 0, 0, 1, 10);   // released recreatable: goes
+    mk(1, 0, 1, 0, 1, 10);   // released GPU-only render target: stays (#996)
+    mk(2, 1, 1, 1, 1, 10);   // released mirrored GPU-written: stays (#996)
+    mk(3, 1, 0, 0, 1, 10);   // released recreatable: goes
+    mk(4, 1, 0, 0, 0, 90);   // live recreatable idle >= 1: goes
+    mk(5, 1, 0, 0, 0, 100);  // live recreatable used in this submit: stays
+    mk(6, 0, 1, 0, 0, 10);   // live GPU-only: stays
+    VkCtx c = {0};
+    uint64_t bytes = 0;
+    int out = drop_textures(&c, 1, &bytes);
+    printf("out %d mib %llu\n", out, (unsigned long long)(bytes >> 20));
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def drop_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    evict = ROOT / "runtime/gfx/vk/tex/vk_tex_evict.c"
+    cuts = {
+        "age.inc": srccut.function(SOURCE, "static uint32_t age_of("),
+        "recreatable.inc": srccut.function(evict, "int tex_recreatable("),
+        "drop.inc": srccut.function(SOURCE, "static int drop_textures("),
+    }
+    return srccut.build(
+        tmp_path_factory.mktemp("pressure_drop"), DROP_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror")
+    )
+
+
+def test_race_purge_keeps_gpu_written_released_textures(drop_exe: Path) -> None:
+    r = srccut.run(drop_exe)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["drop 0", "drop 3", "drop 4", "out 3 mib 12"]

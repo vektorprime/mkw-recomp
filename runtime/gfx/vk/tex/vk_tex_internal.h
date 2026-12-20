@@ -80,8 +80,9 @@ typedef struct { samp_par p; VkSampler s, sp; uint8_t used; } SampSlot;   // s: 
 // slots_lock alone for register / sampler-slot / token-facing table work; when both tex and slots are needed
 // (by_id_locked: resolve + freshness), take tex_lock first then slots_lock (vk_texture_lock does that).
 #define AGEN_N 4096
-extern PlatRMutex tex_lock;     // by_key / by_addr / Tex lifetime / uploads / release / evict / tex_gen / agen / submit_epoch
+extern PlatMutex tex_lock;      // by_key / by_addr / Tex lifetime / uploads / release / evict / tex_gen / agen / submit_epoch
 extern PlatMutex slots_lock;    // tslots / sslots / slots_gen / samp_gen / reg_serial / sinfo / schk / samplers hashmap
+extern _Thread_local int tex_excl_depth, tex_shared_depth;
 extern PlatOnce tex_once;
 extern volatile int32_t tex_ready;
 extern nvn_hmap by_key, by_addr, samplers;
@@ -115,15 +116,46 @@ void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 sa, V
 
 static inline void lock(void) {
     if (!__atomic_load_n(&tex_ready, __ATOMIC_ACQUIRE)) plat_once(&tex_once, tex_init, NULL);
-    plat_rmutex_lock(&tex_lock);
+    if (tex_excl_depth++) return;
+    // PlatMutex has no shared -> exclusive upgrade: taking it here while this thread holds it shared would wait on
+    // itself forever. Nothing does today; a change that nests stops here instead of hanging.
+    if (tex_shared_depth) rt_fatal("vk: the texture lock taken exclusive by a thread that holds it shared");
+    plat_mutex_lock(&tex_lock);
 }
-static inline void unlock(void) { plat_rmutex_unlock(&tex_lock); }
+static inline void unlock(void) {
+    if (--tex_excl_depth) return;
+    plat_mutex_unlock(&tex_lock);
+}
+static inline void lock_shared(void) {
+    if (!__atomic_load_n(&tex_ready, __ATOMIC_ACQUIRE)) plat_once(&tex_once, tex_init, NULL);
+    if (tex_excl_depth) return;
+    if (tex_shared_depth++) return;
+    plat_mutex_lock_shared(&tex_lock);
+}
+static inline void unlock_shared(void) {
+    if (tex_excl_depth) return;
+    if (--tex_shared_depth) return;
+    plat_mutex_unlock_shared(&tex_lock);
+}
+static inline int trylock_excl(void) {
+    if (!__atomic_load_n(&tex_ready, __ATOMIC_ACQUIRE)) plat_once(&tex_once, tex_init, NULL);
+    if (tex_excl_depth) { tex_excl_depth++; return 1; }
+    if (tex_shared_depth) return 0;   // never deadlock upgrading shared -> exclusive
+    if (!plat_mutex_trylock(&tex_lock)) return 0;
+    tex_excl_depth = 1;
+    return 1;
+}
 
 static inline void lock_slots(void) {
     if (!__atomic_load_n(&tex_ready, __ATOMIC_ACQUIRE)) plat_once(&tex_once, tex_init, NULL);
     plat_mutex_lock(&slots_lock);
 }
 static inline void unlock_slots(void) { plat_mutex_unlock(&slots_lock); }
+static inline void lock_slots_shared(void) {
+    if (!__atomic_load_n(&tex_ready, __ATOMIC_ACQUIRE)) plat_once(&tex_once, tex_init, NULL);
+    plat_mutex_lock_shared(&slots_lock);
+}
+static inline void unlock_slots_shared(void) { plat_mutex_unlock_shared(&slots_lock); }
 
 static inline uint32_t umax(uint32_t a, uint32_t b) { return a > b ? a : b; }
 static inline uint32_t mip(uint32_t v, unsigned lv) { return umax(v >> lv, 1); }
@@ -163,6 +195,7 @@ void own_add(Tex *e);
 int owned_lower(uint64_t a);
 void rel_append(Tex *e);
 void rel_unlink(Tex *e);
+int tex_recreatable(const Tex *e);
 void sweep_released(void);
 
 // vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)

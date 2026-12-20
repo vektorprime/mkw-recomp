@@ -1,0 +1,37 @@
+site	verdict	const_site	kind	value	note
+main+0x6ce098	OUT	-	-	-	Load of field 0x128 (collision/scale ratio fVar26/len) in contact pushout; geometry, no per-step smoothing (f_70006cd690.c:308,430-439). Sweep false positive.
+main+0x6ce170	OUT	-	-	-	Load of field 0x120 (contact length) in pushout; geometry, not a rate (f_70006cd690.c:468-473).
+main+0x6ce2a0	OUT	-	-	-	fmov 0.5 is a half-extent (len*0.5) in the same pushout geometry, not a smoothing (f_70006cd690.c:469,499).
+main+0x6e6a20	TICK	-	-	-	+1 of field 0x654 while flag 0xcb==1; fires when old value>9 (10 steps) then resets it to 0 (f_70006e63f0.c:217-222). Compared in same fn; per-kart.
+main+0x6e7d10	TICK	-	-	-	State-age counter 0x3f8 +1 every step (f_70006e7ce0.c:86), reset to 0 on leaving state 3 (:136), <0 disables. Compare against it NOT found (other readers of 0x3f8 not located): doubtful.
+main+0x6e8020	TICK	-	-	-	State 5 wait: 0x400 +1 per step, leaves state when old value>0x3a (59 steps) (f_70006e7ce0.c:149-156). Same function.
+main+0x7194e4	OUT	-	-	-	Array push: count at +0x70 of 128-byte group, capacity +0x74, element stored first (f_7000718e30.c:410-413).
+main+0x71afc8	OUT	-	-	-	Same array push (count +0x70, cap +0x74, store x24 then count+1) in sibling fn; disasm 0x71afac-0x71afc8.
+main+0x71bf3c	OUT	-	-	-	Same array push (count +0x70, cap +0x74) in sibling fn; disasm 0x71bf20-0x71bf3c.
+main+0x72518c	OUT	-	-	-	Array push: count +0x188, cap +0x18c, ptr +0x190, appended inside a loop over entries (f_7000725040.c:34-40).
+main+0x73d18c	OUT	-	-	-	Red-black tree rebalance: depth counter of a bit-path stack (param_3[1]-1), not time (f_700073d170.c:20-27).
+main+0x762210	OUT	-	-	-	Array push: count +0x20, cap +0x24, ptr +0x28 (disasm 0x7621f4-0x762214; f_7000761f30.c:177-201).
+main+0x76500c	SCALE	main+0x76500c	load	0.2	Progress accum puVar39[0x15] (+0x54) += (2*[scene+0x68bb0]) * 0.2 per call; const loaded from data 0x2d27118=0.2 (f_7000764bc0.c:111,123). Other branch uses 1.333/1.0 x table (other sites).
+main+0x76bb24	TICK	-	-	-	State 3 countdown: field 0x58 -1 per step; advance when <0 and f_7000768a00 true (f_700076b1a0.c:300-311). Initial value set elsewhere.
+main+0x76d26c	TICK	-	-	-	State-age counter 0x14 +1 per step, reset to 0 on state change (f_700076c790.c:142,333,530-540); state 9 times out at >900 (:365). Same function.
+main+0x7cd6b0	OUT	-	-	-	Ring/queue count at +0x104 of 0x108-byte slot, capacity 0x80 (cmp #0x80), head +0x100; the add at site is a processed counter (f_70007cc020.c:1596-1616).
+main+0x7ce7cc	OUT	-	-	-	Same ring queue (count +0x104, cap 128) at second copy (f_70007cc020.c:2985-3005).
+main+0x7cf530	OUT	-	-	-	Same ring queue (count +0x104, cap 128) at third copy (f_70007cc020.c:4358-4378).
+main+0x7f8f3c	OUT	-	-	-	Vector length/normalize of (0x130,0x134,0x138): fmul/fmadd/fsqrt/fdiv (disasm 0x7f8f2c-0x7f8f60); not smoothing.
+main+0x809f54	OUT	-	-	-	Array push: count +0x10, cap +0x14, ptr +0x18 (disasm 0x809f38-0x809f58).
+main+0x889f7c	OUT	-	-	-	Red-black tree bit-path depth, same code as f_700073d170 (disasm 0x889f60-0x889f80).
+main+0x88bba8	OUT	-	-	-	Hash-table insert: stores (key,val) pair then entry count +0x20 +1 (disasm 0x88bb9c-0x88bbac).
+main+0x897058	TICK	-	-	-	Ramp 0x198 -1 here (site is the sub) and +1 at 0x897998, clamped 0..60, used as n/60.0 blend weight (f_7000896ec0.c:280-292,332). Both +1/-1 need frames60; up arm at 0x897998.
+main+0x8970c4	TICK	-	-	-	Ramp 0x2c8 clamped 0..90, used as n/90.0 (f_7000896ec0.c:390-397,495); -1 is the sub at site, +1 is the csinc at 0x8970d4 (same instruction group).
+main+0x8975f4	TICK	-	-	-	Debounce 0x2cc +1 per step while condition holds, reset to 0 otherwise; acts for old value<4 (f_7000896ec0.c:601-605; asm 0x8975f0-0x897600).
+main+0x8b98c8	TICK	-	-	-	State 1 wait: counter param_1+0x2c(byte 0x160) +1 per step, moves to state 2 after 3 (old>2) (f_70008b9710.c:26-30). Low importance (loader/UI state machine).
+main+0x8dc138	TICK	-	-	-	Countdown 0x18 -1 per step in state 3, finishes when <1 (f_70008dc0f0.c: 'param_1+0x18 + -1' then '<1'). Per object.
+main+0x8eaf54	OUT	-	-	-	Smoothed profiler/timing stat: global fb5d8 += (ticks-to-ms - x)*0.05 from GetSystemTick wall time (f_70008eadd0.c, last lines); real time measurement, not game sim.
+main+0x995094	OUT	-	-	-	Array push: count +0x198, cap +0x19c, ptr +0x1a0 (disasm 0x995078-0x995098).
+main+0xa2f4c8	DECAY	main+0xa2f4c8	fmov	0.75	Per-step decay of velocity field 0x30: *=0.75 (f_7000a2f310.c:391; disasm a2f4c8 fmov s1,#0.75, a2f4d4 fmul). Motion/angle filter, ~243 frames.
+main+0xa2f528	SCALE	main+0xa2f528	load	0.014	Amount added per step to 0x30: += device[0x128]*0.014 (f_7000a2f310.c:406-407); const loaded from data 0x2d2795c=0.014 (ldr s2,[x9,#0x95c] at site).
+main+0xa2f7f8	SCALE	main+0xa2f7f8	load	0.2	Per-step +-0.2 added to 0x30 (accel toward target): fmadd s3,s1,s4,s3 with s4 from data 0x2d27118=0.2 (f_7000a2f310.c:481,501). Also fmov 0.2 sibling at 0x2d27118 shared with f_7000764bc0.
+main+0xb7a09c	OUT	-	-	-	Hash-table insert: (key,val) pair store then entry count +0x20 +1 (disasm 0xb7a090-0xb7a0a0).
+main+0xbcd248	OUT	-	-	-	Array push: count +0x20, cap +0x24, ptr +0x28 (disasm 0xbcd230-0xbcd24c).
+main+0xbcf2e0	OUT	-	-	-	Intrusive list insert: node linked then param_1+0x18 +1 = element count (f_7000bcefb0.c:196-208); one-shot (census 1 call).
+main+0xc3e554	TICK	-	-	-	State 4 timeout: 0x34 +1 per step, gives up at >=0xe10=3600 steps (60 s at 60Hz) (f_7000c3e180.c:155-164); waiting on an async/service op, should be real time.

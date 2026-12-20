@@ -52,6 +52,7 @@ void prof_start(void) {
 void prof_write(void) {   // everything a run writes at exit for its diagnostics
     perf_summary_flush();
     impcensus_write();
+    fncensus_write();
     prof_sampler_write();
 }
 
@@ -64,11 +65,16 @@ uint64_t perf_begin(void) { return kern_now_ns(); }
 void perf_replay_thread(void) { prof_replay_tid = plat_thread_id(); }
 void perf_main_thread(void) { prof_main_tid = plat_thread_id(); }
 
+static volatile int64_t fence_total_ns;   // PERF_FENCE since the start, never reset (perf_fence_total)
+
+uint64_t perf_fence_total(void) { return (uint64_t)__atomic_load_n(&fence_total_ns, __ATOMIC_RELAXED); }
+
 void perf_end(int kind, uint64_t t0) {
     if (!t0) return;
     uint32_t tid = plat_thread_id();
     if (tid != prof_render_tid && tid != prof_replay_tid) return;
     uint64_t d = kern_now_ns() - t0;
+    if (kind == PERF_FENCE) plat_add64(&fence_total_ns, (int64_t)d);
     if (tid == prof_render_tid && !prof_replay_tid) {   // one thread adds: no atomics on the synchronous path
         wait_ns[kind] += d;
         frame_ns[kind] += d;

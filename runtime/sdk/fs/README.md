@@ -11,4 +11,5 @@ Files, saves and RomFS, and the RomFS overlay with the internal resolution.
 | `nx.cpp` | `.nx` packages (NXFormat) through its reader (`third_party/nxformat`): any range of a file, decoding only its blocks |
 | `pack_unpack.c` | `mkw --unpack PACKAGE DEST [PREFIX...]`: a package's files written out, for the setup (exefs, the shader archives, a copied RomFS) |
 | `pack_verify.c` | `mkw --verify PACKAGE`: every file read back and each `.zs` decompressed, so the setup stops a damaged copy (#684, #404) |
+| `romfs_music.c` | The title screen's music (`MKW_TITLE_MUSIC`, Sound tab): `random` serves one of the menu themes, picked once per start, where the game opens its title theme |
 | `romfs_res.c` | Internal resolution (`MKW_RESOLUTION`, the original by default): at boot writes the RomFS overlay with the chosen lines to `cache/resolution-<lines>/`, as `tools/romfs/resolution.py` does |

@@ -1,0 +1,37 @@
+site	verdict	const_site	kind	value	note
+main+0xa76a8	OUT	-	-	-	fmov 0.5 averaging two bounding spheres (centre+radius merge), f_70000a7510.c:50-57; one-shot geometry, not a smoothing
+main+0xa920c	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70000a91f0.c:15-21); not time
+main+0xe0cbc	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70000e0ca0.c:15-21); not time
+main+0xe5924	OUT	-	-	-	index of a 96-entry ring of bools (+0x390, wraps at 0x5f) logging name-filter matches, f_70000e57e0.c:127-133; array cursor
+main+0xe5a9c	OUT	-	-	-	index of a 96-entry ring of bools (+0x390, wraps at 0x5f) logging name-filter matches, f_70000e57e0.c:127-133; array cursor
+main+0xe5c14	OUT	-	-	-	index of a 96-entry ring of bools (+0x390, wraps at 0x5f) logging name-filter matches, f_70000e57e0.c:127-133; array cursor
+main+0x15f15c	OUT	-	-	-	append to an array count (+0x38 vs capacity +0x3c), f_700015f0c0.c:61-65; list cursor, not time
+main+0x198138	OUT	-	-	-	count of a 16-entry hit/record array (+0x430, wraps at 0x10) reset to 0 on entry, f_7000197f60.c:23; array cursor
+main+0x198b88	OUT	-	-	-	same 16-entry record array count (param_2[0x10c]) reset on entry, f_7000198a00.c:23,52; array cursor
+main+0x1d94d4	TICK	-	-	-	+0x250 countdown set to 3 (f_70001d9440.c:41-44,60), -1 per step floored at 0; with +0x24c (set 9, :90-95) and +0x2c4 +1 vs +0x298 (:99-102). Same fn
+main+0x23af70	OUT	-	-	-	count (+0x1088) of a 20-entry list of collision/plane hits built in f_7000239d60.c:1048, capped at 0x14 (:923); list cursor, not time
+main+0x2b8c4c	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70002b8c30.c:15-21); not time
+main+0x2c2b3c	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70002c2b20.c:15-21); not time
+main+0x3055bc	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70003055a0.c:15-21); not time
+main+0x3334fc	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70003334e0.c:15-21); not time
+main+0x42bc28	OUT	-	-	-	ldr of vector z (+0x20) scaled by a value returned by f_7001dbeb20, in particle spawn init f_700042b4c0.c:89-93; one-shot init, 6.4e-37 is junk
+main+0x44ef38	TICK	-	-	-	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044ebb0.c:227-228); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
+main+0x450170	TICK	-	-	-	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044fe80.c:same pattern); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
+main+0x4742fc	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70004742e0.c:15-21); not time
+main+0x4bc68c	OUT	-	-	-	ldr of 9.09e-14 = vector-length epsilon before normalize (fcmp s4,s3; f_70004bc590.c:35,61); not a smoothing
+main+0x4e941c	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70004e9400.c:15-21); not time
+main+0x56b428	OUT	-	-	-	fmov 0.25 in matrix-to-quaternion (trace+1)*0.25 and 0.25/w, f_700056b330.c:81-126; one-shot conversion
+main+0x582730	OUT	-	-	-	size 0x40 ring of visited ids (+0x80 wraps at 0x3f), graph DFS f_70005826e0.c:23-31; cursor
+main+0x5b8d44	TICK	-	-	-	param_1[0x49] (+0x248) countdown, -1 per step, ends the effect at <2 (f_70005b8c70.c:98-102, then virt 0x260); disasm 0x5b8d44 sub w9,w8,#1. Same fn
+main+0x5bf1d8	DATA	-	-	-	site is 1e-5 min-length epsilon (f_70005bef10.c:452,503), not k. Real k of camera dir lerp x+=k*(t-x) is *f_7001f76e60() (:435-450) / camera-comp +0x54 (:477-480): parameter data, not a constant
+main+0x5bf59c	DATA	-	-	-	same as 0x5bf1d8: site is the 1e-5 epsilon (second branch); k comes from component data f_7001f76e60 / [obj+0x54] (f_70005bef10.c:435,477)
+main+0x5c2368	DATA	-	-	-	site is a plain ldr of +0x530 (7.4e-37 is junk). Camera vector lerp x+=k*(t-x) in f_70005c1ba0.c:116-121: k=*f_7001f776c0() (:114); same fn :82 uses [comp+0x38]: component data
+main+0x614c68	OUT	-	-	-	decrement of a linked-list element count (+0x238) when unlinking a node, f_7000614be0.c:22-34; not time
+main+0x655404	TICK	-	-	-	+0x11e0 steps with kart within 7 units of last pos (49.0 sq-dist), fires f_7002566b60 when >0x18 (f_7000654fa0.c:584-596); reset :584,596. Same fn
+main+0x655870	TICK	-	-	-	+0x48 state-2 ramp: +1/step, alpha=(n)/12 clamped, cmp 10 (f_7000654fa0.c:233-245); fixed 12-step fade
+main+0x655b8c	TICK	-	-	-	+0x44 steps while lateral offset outside +-2..limit, >0x95 (149) ends state (f_7000654fa0.c:377-379); reset :372. Same fn
+main+0x6567f8	TICK	-	-	-	+0x1124 ramp capped at 25: this sub is the -1 per step (f_7000654fa0.c:2816-2827); the +1 is add w19,w8,#1 at main+0x656d50 (:2658); read <10 at :3193
+main+0x65899c	TICK	-	-	-	+0x40 steps with speed <0.2, >0x3b (59) sets bVar12 -> state off (f_7000654fa0.c:351-353); reset :346. Same fn
+main+0x6591a8	TICK	-	-	-	+0x1140 saturating up count (min(x,3)+1) while condition holds, -1 per step at main+0x655be4 (f_7000654fa0.c:634-640,622-627); ==4 triggers (:648). Both sites need frames60
+main+0x6a6e4c	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70006a6e30.c:15-21); not time
+main+0x6a7eec	OUT	-	-	-	red-black tree insert rebalance: path bits param_3[0]>>=1, depth param_3[1] -=1 (f_70006a7ed0.c:15-21); not time

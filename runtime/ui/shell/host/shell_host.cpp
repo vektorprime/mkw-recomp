@@ -391,6 +391,7 @@ int shell_run(void) {
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (!browsing) input.Event(e);
         }
+        input_sdl_screen_keep();
         int pw = 0, ph = 0;
         SDL_GetCurrentRenderOutputSize(H.ren, &pw, &ph);
         if (pw < 1 || ph < 1) pw = 1280, ph = 720; // minimised

@@ -275,6 +275,43 @@ static int bc7_case(VkCtx *c, uint32_t bw, uint32_t bh, uint32_t nx, uint32_t ny
     return bad;
 }
 
+// The direct store (vk_astc.c, MKW_ASTC_STORE, #1128): the BC encoder writes its blocks straight into the image, through
+// an uncompressed view of each level over all its layers, for an image made as vk_tex_image.c makes it (STORAGE,
+// MUTABLE_FORMAT, BLOCK_TEXEL_VIEW_COMPATIBLE, EXTENDED_USAGE) and an array's layers merged into one region a level as
+// vk_tex_upload.c upload_ records them; ASTC kept as RGBA8, the decoder through an R32_UINT view. Its blocks must be the
+// copy's, bit for bit, in every layer and level: on an RTX 3080 Ti (NVIDIA 616.56) the race's ground came out as strips,
+// a mosaic and multicoloured garbage with it on and clean with MKW_ASTC_STORE=0 (issue #1188, 09/12/2026). Each layer
+// and level is one constant colour of its own (void extent blocks), so a block in the wrong place names the layer and
+// level it belongs to. levels 0: the whole chain. Every shape is stored into, also those the runtime keeps as a copy on
+// this driver (its check at start, vk_astc_check.c): there a difference is what the driver does, reported, not a failure.
+static void say_line(void *ctx, const char *line) {
+    int *n = ctx;
+    if ((*n)++ < 12) printf("probe-astc: %s\n", line);
+}
+
+static int store_case(VkCtx *c, uint32_t bw, uint32_t bh, uint32_t w0, uint32_t h0, uint32_t layers, uint32_t levels,
+                      int kind) {   // kind 0: RGBA8 (sRGB), 1: BC7 (sRGB, as the terrain's arrays), 2: BC1
+    (void)c, (void)bh;
+    const char *name = kind == 2 ? "BC1" : kind ? "BC7" : "RGBA8";
+    vk_astc_store_check_wait();   // the runtime's own check at start (vk_astc_check.c) decides what it stores into
+    int used = kind ? vk_astc_store_bc_ok(levels ? levels : 2, layers) : vk_astc_store_ok();
+    VkAstcStoreResult r;
+    int said = 0;
+    if (!vk_astc_store_compare(bw, w0, h0, layers, levels, kind, &r, used ? say_line : NULL, &said))
+        return printf("probe-astc: FAIL store %s: %s\n", name, r.why), 1;
+    if (!used)   // what the driver does with a shape the runtime does not store into
+        printf("probe-astc: store %s %ux%ux%u, %u levels: kept as a copy on this driver (its check at start); stored "
+               "into anyway, %u of %u layers and levels differ from the copy%s\n", name, w0, h0, layers, r.levels, r.bad,
+               r.subs, r.bad ? "" : " (none: this driver may take the store again)");
+    else if (r.bad)
+        return printf("probe-astc: FAIL store %s %ux%ux%u, %u levels, %ux%u footprint: %u of %u layers and levels differ "
+                      "from the copy\n", name, w0, h0, layers, r.levels, bw, bw, r.bad, r.subs), 1;
+    else
+        printf("probe-astc: store %s %ux%ux%u, %u levels: %u layers and levels as the copy's\n", name, w0, h0, layers,
+               r.levels, r.subs);
+    return 0;
+}
+
 // One 2048 x 2048 texture of valid blocks: the CPU worker-pool decode against the GPU time of the dispatches alone
 // (vk_astc.c timestamps, MKW_ASTC_TIME) and the wall time of the upload batch.
 static void timing(VkCtx *c, uint32_t bw, uint32_t bh) {
@@ -324,6 +361,21 @@ int probe_astc(void) {
               bc7_case(c, 8, 8, 37, 23, 3);
     } else if (!bad) {
         printf("probe-astc: BC7 re-encoding off (MKW_ASTC_BC7=1 tests it)\n");
+    }
+    // The direct store against the copy (issue #1188): one layer, then arrays, the whole chain and parts of it, BC7, BC1
+    // and RGBA8 (under 256x256, as the runtime keeps small ASTC). All cases run, so one log shows every shape.
+    if (!bad && vk_astc_bc7() && vk_astc_store_on()) {
+        static const struct { uint32_t bw, w, h, layers, levels; int kind; } sc[] = {
+            {8, 64, 64, 1, 0, 1},   {8, 64, 64, 3, 0, 1},   {8, 256, 128, 6, 0, 1}, {8, 1024, 1024, 4, 0, 1},
+            {4, 256, 256, 4, 1, 1}, {4, 256, 256, 4, 4, 1}, {8, 256, 256, 4, 0, 2}, {8, 512, 512, 2, 0, 1},
+            {8, 64, 64, 3, 0, 0},   {8, 128, 64, 5, 0, 0},  {4, 32, 32, 16, 0, 0}};
+        int sbad = 0;
+        for (size_t i = 0; i < sizeof sc / sizeof *sc; i++)
+            sbad |= store_case(c, sc[i].bw, sc[i].bw, sc[i].w, sc[i].h, sc[i].layers, sc[i].levels, sc[i].kind);
+        bad |= sbad;
+    } else if (!bad) {
+        printf("probe-astc: direct store not tested (BC7 re-encoding %d, MKW_ASTC_STORE or maintenance6's "
+               "block-texel views over layers %d)\n", vk_astc_bc7(), vk_astc_store_on());
     }
     for (int b = 0; b < NB && !bad; b++)
         if (!g_bucket[b]) { printf("probe-astc: FAIL no valid %s block was generated\n", bucket_name[b]); bad = 1; }

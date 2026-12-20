@@ -22,10 +22,12 @@ struct ToolsView {
     std::string version;           // the version in use
     LastRun last = {};             // how the last game ended
     bool setup_tools = true;       // the package's Python is there (the backup needs it)
+    std::string import_note;       // Import a save: what it does or its last result (save_import_note)
+    bool import_bad = false;       // that result is a failure
 };
 
 struct ToolsOut {
-    bool backup = false, open_saves = false, open_backups = false;
+    bool backup = false, import_save = false, open_saves = false, open_backups = false;
     bool shortcut = false;
     bool updates = false;      // the update page
     bool report = false, open_log = false;

@@ -228,3 +228,76 @@ def verify_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_verify_compares_only_pools_still_mirrored(verify_exe: Path, case: str, want: list[str]) -> None:
     assert out(verify_exe, case) == want
+
+
+USE_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef int PlatMutex;
+typedef int VkBuffer;
+enum { MS_NONE = 0, MS_ON = 1, MS_REFUSED = 2 };
+typedef struct PoolRec { uint8_t mstate; VkBuffer mbuf; uint32_t acc_sub; } PoolRec;
+typedef struct { PoolRec *pool; VkBuffer buffer; } VkMemSpan;
+
+static PlatMutex use_lock;
+static uint32_t msub = 7;
+static int use_locks, stripe_locks, create_calls, sync_calls;
+static int create_ok = 1;
+
+static void plat_mutex_lock(PlatMutex *m) {
+    if (m == &use_lock) use_locks++;
+    else stripe_locks++;
+}
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static void mirror_create(PoolRec *r) {
+    create_calls++;
+    r->acc_sub = msub;
+    r->mstate = create_ok ? MS_ON : MS_REFUSED;
+}
+static void mirror_sync(PoolRec *r) {
+    sync_calls++;
+    r->acc_sub = msub;
+}
+
+#include "use.inc"
+
+int main(void) {
+    // 1. MS_REFUSED pool returns immediately without touching use_lock or sync_stripes
+    PoolRec ref = {MS_REFUSED, 0, 0};
+    VkMemSpan sp = {&ref, 99};
+    vk_mem_use(&sp);
+    if (sp.buffer != 99 || use_locks != 0 || stripe_locks != 0) return 1;
+
+    // 2. MS_ON pool already synced in msub takes no locks
+    PoolRec hot = {MS_ON, 42, 7};
+    sp = (VkMemSpan){&hot, 0};
+    vk_mem_use(&sp);
+    if (sp.buffer != 42 || use_locks != 0 || stripe_locks != 0 || sync_calls != 0) return 2;
+
+    // 3. MS_ON pool needing sync takes sync_stripe, NOT use_lock
+    PoolRec stale = {MS_ON, 55, 6};
+    sp = (VkMemSpan){&stale, 0};
+    vk_mem_use(&sp);
+    if (sp.buffer != 55 || use_locks != 0 || stripe_locks != 1 || sync_calls != 1) return 3;
+
+    // 4. MS_NONE pool takes use_lock to create, then no stripe lock since acc_sub == msub
+    PoolRec fresh = {MS_NONE, 77, 0};
+    sp = (VkMemSpan){&fresh, 0};
+    vk_mem_use(&sp);
+    if (sp.buffer != 77 || use_locks != 1 || stripe_locks != 1 || create_calls != 1) return 4;
+    return 0;
+}
+"""
+
+
+def test_vk_mem_use_refused_and_striped_sync_fast_paths(tmp_path: Path) -> None:
+    cuts = {
+        "use.inc": srccut.between(SOURCE, "#define SYNC_STRIPES", "static PlatMutex use_lock")
+        + srccut.function(SOURCE, "static void mirror_sync_locked(")
+        + srccut.function(SOURCE, "void vk_mem_use(")
+        + srccut.function(SOURCE, "void vk_mem_pick(")
+    }
+    exe = srccut.build(tmp_path, USE_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))
+    assert out(exe) == []

@@ -40,6 +40,7 @@
 #include "vk_temporal.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "ui/menu/menu.h"
 
 #define SLOTS 4
 #define GAP_NS 100000000ull
@@ -1364,7 +1365,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
     // A menu over the upscaled scene (vk_temporal.c vk_tmp_fg_ui_frame): its picture shown for every refresh of the
     // game frame, as a movie's. The next frame with a picture without the HUD starts over (have_prev 0; DLSS-G resets
     // on the skipped frame numbers).
-    if (vk_tmp_fg_ui_frame(vk_fg_game_frame)) {
+    if (vk_tmp_fg_ui_frame(vk_fg_game_frame) || menu_fps_pauses_fg()) {
         bypass_order();
         if (!F.ui_paused && F.ui_logged < 20)
             F.ui_logged++, rt_log("vk: frame generation paused at game frame %llu (a menu: no picture without the HUD)",

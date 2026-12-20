@@ -83,6 +83,9 @@ class View {
     bool Moving() const { return moving_; }
     // The height of the picture's tile in stage units while the Game tab shows it, 0 when no picture is shown.
     float Tile() const { return tile_h_; }
+    // True when the overlay currently covers the stage opaquely (with_picture_) and, if closing, has not reached the
+    // end of its return animation yet (so a menu-only redraw tick will not flash black).
+    bool OpaqueAt(uint64_t now) const;
 
     // The key of the tab shown: "game", "settings", "mods", "tab:<owner>:<id>".
     const std::string &Shown() const { return selected_; }

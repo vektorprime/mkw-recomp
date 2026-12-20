@@ -134,11 +134,13 @@ static void pairs_worker(void *arg) {
             if (PJ.low) {
                 lib_drop(j->b);
                 plat_inc64(&PJ.done);
+                prewarm_progress_inc(VK_PREWARM_PAIRS);
                 continue;
             }
             lib_build(j->b, j->kind, &j->s, &j->k, j->l);   // releases P.lock
         }
         plat_inc64(&PJ.done);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);
     }
     plat_mutex_unlock(&P.lock);
 }
@@ -392,6 +394,7 @@ void pairs_prewarm(void) {
     free(ids), free(sh), free(r), free(var), free(mesh_cs);
 
     PJ.j = jobs, PJ.n = nj, PJ.next = PJ.done = PJ.cs_failed = 0;
+    if (nj) prewarm_progress_set(VK_PREWARM_PAIRS, 0, (uint32_t)nj);
     PlatThread *t[64];
     int nt = 0, cpus = (int)plat_cpu_count();
     const char *pt = cfg_get("MKW_PAIRS_THREADS");   // diagnosis: 1 makes the last MKW_PIPE_TRACE line a crash's library

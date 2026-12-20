@@ -91,4 +91,4 @@ id = "upscalers"
 seen = 0
 faq = "dlss-fsr-34-xess"
 any = ["\\b(dlss|xess|fsr ?[234](\\.\\d)?)\\b"]
-reply = "DLSS and FSR 3.1 (upscaling and frame generation) and NVIDIA Reflex are in from v0.1.17, off by default: turn them on in **Graphics > Resolution** in the F1 menu; on Windows their libraries download when you pick them. DLSS on Linux is in `main` for the next release. FSR 4 and XeSS are not there."
+reply = "DLSS and FSR 3.1 (upscaling and frame generation) and NVIDIA Reflex are in from v0.1.17, off by default: turn them on in **Graphics > Resolution** in the F1 menu; on Windows their libraries download when you pick them. DLSS on Linux is in from v0.1.19. FSR 4 upscaling is in `main` for the next release; it was tested on Linux, with a community Vulkan build of the library (fsr4-vk) that you put in the game folder yourself: the project ships none. On Windows it uses AMD's own library where that lists an FSR 4 for your GPU, and FSR 3.1 runs in its place otherwise; that was not run on AMD's Windows driver. XeSS is not there."

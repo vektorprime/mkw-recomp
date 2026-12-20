@@ -113,8 +113,16 @@ static int mm_active, mm_inited;       // replay: this submission's write-backs 
 static int merged(const PoolRec *r) { return mm_active && (!r->smap || mmerge_all); }
 static uint32_t mepoch;                // replay: its write-watch snapshot epoch (vk_texture_epoch)
 typedef struct { PoolRec *r; uint64_t off, size; } MRange;
-// The replay's chunks record on several threads (MKW_REPLAY_PAR): a pool's first access of the submission (creation,
-// sync) and the lists go under use_lock; a pool already synced in this submission is read without it.
+// The replay's chunks record on several threads (MKW_REPLAY_PAR): mirror creation and pend swaps go under use_lock;
+// per-pool first-use syncs parallelize across sync_stripes (lock order: sync_stripes[i] -> gen_lock / flush_lock /
+// use_lock) and hold use_lock only to append their collected ranges to pend. A pool already synced in this submission,
+// or permanently refused (MS_REFUSED), returns without any lock.
+#define SYNC_STRIPES 64
+static struct {
+    _Alignas(64) PlatMutex m;   // one stripe per cache line: the array itself starts on one
+    char pad[64 - sizeof(PlatMutex)];
+} sync_stripes[SYNC_STRIPES];
+static inline PlatMutex *sync_stripe(const PoolRec *r) { return &sync_stripes[((uintptr_t)r >> 7) & (SYNC_STRIPES - 1)].m; }
 static PlatMutex use_lock = PLAT_MUTEX_INIT;
 static MRange *pend, *wbl;             // use_lock: copies for the next prologue; GPU writes into mirrors this submission
 static int npend, cpend, nwbl, cwbl;
@@ -202,8 +210,27 @@ static void mbarrier(VkCommandBuffer cb, VkPipelineStageFlags2 ss, VkAccessFlags
     vkCmdPipelineBarrier2(cb, &di);
 }
 
+static void local_range_add(MRange **a, int *n, int *cap, int *heap, PoolRec *r, uint64_t off, uint64_t size) {
+    if (*n && (*a)[*n - 1].r == r && (*a)[*n - 1].off + (*a)[*n - 1].size == off) {
+        (*a)[*n - 1].size += size;
+        return;
+    }
+    if (*n == *cap) {
+        int nc = *cap * 2;
+        if (!*heap) {
+            MRange *p = malloc(sizeof *p * (size_t)nc);
+            if (!p) rt_fatal("vk: out of memory (mirror sync)");
+            memcpy(p, *a, sizeof *p * (size_t)*n);
+            *a = p, *cap = nc, *heap = 1;
+        } else {
+            vk_mem_grow((void **)a, cap, sizeof **a);
+        }
+    }
+    (*a)[(*n)++] = (MRange){r, off, size};
+}
+
 static void refuse(PoolRec *r, int why, const char *what) {
-    r->mstate = MS_REFUSED;
+    __atomic_store_n(&r->mstate, MS_REFUSED, __ATOMIC_RELEASE);
     uint64_t n = r->import_hi - r->import_lo;
     if (plat_inc64(&m_refused_n[why]) <= 4) {
         char f[160];
@@ -214,20 +241,26 @@ static void refuse(PoolRec *r, int why, const char *what) {
     plat_add64(&m_refused_bytes[why], (int64_t)n);
 }
 
-// Replay thread: the pool's mirror on its first buffer use.
+// Replay thread: the pool's mirror on its first buffer use. Keeps mstate == MS_NONE until creation either succeeds
+// (MS_ON) or fails (MS_REFUSED), so MS_REFUSED is terminal and vk_mem_use can skip use_lock on refused pools.
 static void mirror_create(PoolRec *r) {
     VkCtx *c = vk_ctx();
     uint64_t n = r->import_hi - r->import_lo;
-    r->mstate = MS_REFUSED;
     __atomic_add_fetch(&mirror_gen, 1, __ATOMIC_RELEASE);
-    if (r->kind != POOL_IMPORT || !r->buf || !n) return;
+    if (r->kind != POOL_IMPORT || !r->buf || !n) {
+        __atomic_store_n(&r->mstate, MS_REFUSED, __ATOMIC_RELEASE);
+        return;
+    }
     plat_mutex_lock_shared(&pool_lock);
     int i = pidx_upper(&pool_index, r->lo) - 1;
     while (i >= 0 && pool_index.e[i].buf != r) i--;
     int alone = i >= 0 && (i == 0 || pool_index.maxhi[i - 1] <= pool_index.e[i].lo) &&
                 (i + 1 == pool_index.n || pool_index.e[i + 1].lo >= pool_index.e[i].hi);
     plat_mutex_unlock_shared(&pool_lock);
-    if (i < 0) return;   // finalized meanwhile
+    if (i < 0) {   // finalized meanwhile
+        __atomic_store_n(&r->mstate, MS_REFUSED, __ATOMIC_RELEASE);
+        return;
+    }
     if (!alone) return refuse(r, MR_OVERLAP, "it overlaps another pool");
     uint64_t r0 = r->import_lo >> SNAP_SHIFT, r1 = (r->import_hi - 1) >> SNAP_SHIFT;
     if (r1 >= SNAP_REGIONS) return refuse(r, MR_UNTRACKED, "outside the write-watched address space");
@@ -340,11 +373,14 @@ void mirror_reset(VkCtx *c) {
     nretiring = 0;
 }
 
-// Replay thread, the first access of this submission: queues the copies of the pages written since the last sync.
+// Replay thread (sync_stripe(r) held, use_lock NOT held): queues the copies of the pages written since the last sync.
 static void mirror_sync(PoolRec *r) {
     uint64_t t0 = qpc();
     uint64_t lo = r->import_lo, hi = r->import_hi;
     uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+    MRange lbuf[64], *lr = lbuf;
+    int nl = 0, cl = 64, lheap = 0;
+    uint64_t nq = 0, gpu_kept = 0, reup = 0;
     int excl = 0;
     gen_lock_s();
     for (uint64_t k = r0; k <= r1; k++)
@@ -353,8 +389,8 @@ static void mirror_sync(PoolRec *r) {
         plat_mutex_unlock_shared(&gen_lock);
         gen_lock_x();
         ww_who = WW_MSYNC;
-        uint64_t nq = snap_regions(r0, r1, mepoch);
-        mrep.sync_queries += nq, sync_q_tot += nq;
+        nq = snap_regions(r0, r1, mepoch);
+        sync_q_tot += nq;
     }
     uint32_t since = r->mgen;
     for (uint64_t k = r0; k <= r1; k++) {
@@ -370,17 +406,20 @@ static void mirror_sync(PoolRec *r) {
         for (uint64_t x = a; x < b; x += 1ull << GEN_PAGE_SHIFT)
             if (ch[(x >> GEN_PAGE_SHIFT) & (GEN_PER_CHUNK - 1)] > since) {
                 if (!cc || cc[(x >> GEN_PAGE_SHIFT) & (GEN_PER_CHUNK - 1)] <= since) {
-                    mrep.gpu_kept_bytes += 1ull << GEN_PAGE_SHIFT;
+                    gpu_kept += 1ull << GEN_PAGE_SHIFT;
                     continue;
                 }
-                range_add(&pend, &npend, &cpend, r, x - lo, 1ull << GEN_PAGE_SHIFT);
-                if (reup_diag > 0)
+                local_range_add(&lr, &nl, &cl, &lheap, r, x - lo, 1ull << GEN_PAGE_SHIFT);
+                if (reup_diag > 0) {   // MKW_MIRROR_REUP only: wbprev is written under use_lock (vk_mem_mirror_end)
+                    plat_mutex_lock(&use_lock);
                     for (int i = 0; i < nwbprev; i++)
                         if (wbprev[i].r == r && wbprev[i].off < x - lo + (1ull << GEN_PAGE_SHIFT) &&
                             wbprev[i].off + wbprev[i].size > x - lo) {
-                            mrep.reup_bytes += 1ull << GEN_PAGE_SHIFT;
+                            reup += 1ull << GEN_PAGE_SHIFT;
                             break;
                         }
+                    plat_mutex_unlock(&use_lock);
+                }
             }
     }
     r->mgen = gen_now;
@@ -393,37 +432,51 @@ static void mirror_sync(PoolRec *r) {
         plat_mutex_unlock(&flush_lock);
         a = a > lo ? a & ~0xfffull : lo;
         b = b < hi ? (b + 0xfff) & ~0xfffull : hi;
-        if (a < b) range_add(&pend, &npend, &cpend, r, a - lo, b - a);
+        if (a < b) local_range_add(&lr, &nl, &cl, &lheap, r, a - lo, b - a);
     }
+    uint64_t dt = qpc() - t0;
+    plat_mutex_lock(&use_lock);
+    for (int i = 0; i < nl; i++) range_add(&pend, &npend, &cpend, lr[i].r, lr[i].off, lr[i].size);
+    mrep.sync_queries += nq;
+    mrep.gpu_kept_bytes += gpu_kept;
+    mrep.reup_bytes += reup;
     mrep.syncs++;
-    mrep.sync_t += qpc() - t0;
+    mrep.sync_t += dt;
+    plat_mutex_unlock(&use_lock);
+    if (lheap) free(lr);
     __atomic_store_n(&r->acc_prev, r->acc_sub, __ATOMIC_RELAXED);   // the sync period vk_mem_mirror_begin reads
-    // Last: a thread that finds it set uses the mirror without use_lock, and its chunk may be sent at once, so the copies
+    // Last: a thread that finds it set uses the mirror without locking, and its chunk may be sent at once, so the copies
     // are in pend by then. Set first, a chunk used a mirror whose copies were not queued yet, ~900 times every 600
     // frames of a four-player race.
     __atomic_store_n(&r->acc_sub, msub, __ATOMIC_RELEASE);
 }
 
+static void mirror_sync_locked(PoolRec *r) {
+    PlatMutex *st = sync_stripe(r);
+    plat_mutex_lock(st);
+    if (__atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) mirror_sync(r);
+    plat_mutex_unlock(st);
+}
+
 void vk_mem_use(VkMemSpan *sp) {
     PoolRec *r = sp->pool;
-    if (__atomic_load_n(&r->mstate, __ATOMIC_ACQUIRE) != MS_ON || __atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) {
+    uint8_t st = __atomic_load_n(&r->mstate, __ATOMIC_ACQUIRE);
+    if (st == MS_REFUSED) return;
+    if (st == MS_NONE) {
         plat_mutex_lock(&use_lock);
         if (r->mstate == MS_NONE) mirror_create(r);
-        if (r->mstate == MS_ON && r->acc_sub != msub) mirror_sync(r);
+        st = r->mstate;
         plat_mutex_unlock(&use_lock);
-        if (r->mstate != MS_ON) return;
+        if (st != MS_ON) return;
     }
+    if (__atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) mirror_sync_locked(r);
     sp->buffer = r->mbuf;
 }
 
 void vk_mem_pick(VkMemSpan *sp) {
     PoolRec *r = sp->pool;
     if (!r || __atomic_load_n(&r->mstate, __ATOMIC_ACQUIRE) != MS_ON) return;
-    if (__atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) {
-        plat_mutex_lock(&use_lock);
-        if (r->acc_sub != msub) mirror_sync(r);
-        plat_mutex_unlock(&use_lock);
-    }
+    if (__atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) mirror_sync_locked(r);
     sp->buffer = r->mbuf;
 }
 
@@ -703,10 +756,12 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
             const char *e = cfg_get("MKW_MIRROR_REUP");
             reup_diag = e && *e && strcmp(e, "0") != 0;
         }
-        if (reup_diag) {
+        if (reup_diag) {   // read by mirror_sync on the chunk threads under use_lock
+            plat_mutex_lock(&use_lock);
             while (cwbprev < nwbl) vk_mem_grow((void **)&wbprev, &cwbprev, sizeof *wbprev);
             memcpy(wbprev, wbl, (size_t)nwbl * sizeof *wbl);
             nwbprev = nwbl;
+            plat_mutex_unlock(&use_lock);
         }
         if (ncopy)
             mbarrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,

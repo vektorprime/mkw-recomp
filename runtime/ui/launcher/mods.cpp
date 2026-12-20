@@ -233,6 +233,25 @@ static void json_switches(const char *json, Mod *m) {
     }
 }
 
+// A mod that is only a theme of the new interface (theme.ini or theme.yaml: ui/shell/host/shell_themes.cpp) and brings
+// nothing the game loads: the classic page leaves it out (launcher.cpp), since turning it on there did nothing; the new
+// interface's Mods page (ui/pages/mods) shows it with its colours. dir: the mod's folder.
+static int theme_only(const char *dir, const Mod *m) {
+    char p[PLAT_PATH_MAX * 2 + 48];
+    int theme = 0;
+    static const char *const themes[] = {"theme.ini", "theme.yaml"}, *const loaded[] = {"romfs", "exefs", "plugin"};
+    for (const char *f : themes) {
+        snprintf(p, sizeof p, "%s/%s", dir, f);
+        theme |= plat_file_exists(p);
+    }
+    if (!theme || m->has_romfs || m->has_exefs || m->has_plugin || m->nswitches || m->code) return 0;
+    for (const char *d : loaded) {   // copied in by hand: no mod.json says what it holds
+        snprintf(p, sizeof p, "%s/%s", dir, d);
+        if (plat_dir_exists(p)) return 0;
+    }
+    return 1;
+}
+
 static int list_cb(const char *name, int kind, uint64_t, void *) {
     if (name[0] == '.') return 1;   // .merged and the like are the menu's own, not mods
     if (kind != PLAT_FS_DIR || G.n >= MODS_MAX) return 1;
@@ -279,6 +298,9 @@ static int list_cb(const char *name, int kind, uint64_t, void *) {
         snprintf(plugin, sizeof plugin, "%s/mods/%s/plugin", cfg_game_dir(), name);
         m->has_plugin = plat_dir_exists(plugin);
     }
+    char dir[PLAT_PATH_MAX * 2 + 16];
+    snprintf(dir, sizeof dir, "%s/mods/%s", cfg_game_dir(), name);
+    m->theme_only = theme_only(dir, m);
     G.n++;
     return 1;
 }

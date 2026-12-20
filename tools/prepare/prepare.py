@@ -67,6 +67,7 @@ _LOGGED = _early_log()
 
 import argparse  # noqa: E402
 import hashlib  # noqa: E402
+import http.client
 import json
 import os
 import shutil
@@ -84,7 +85,17 @@ from gamecode import DamagedSource, compile_game, cpu_level
 from gamesource import check, is_nx, loose_romfs, package_key, unpack, verify_package
 from warmstep import gpu_key, warm
 import seqnodes  # (the phase table Straight to presses through the menus by)
-from gamecopy import BUILD_BYTES, check_space, clear_dir, copy_tree, own_dir, remove_stale, romfs_bytes, tree_bytes
+from gamecopy import (
+    BUILD_BYTES,
+    check_space,
+    clear_dir,
+    copy_tree,
+    host_path,
+    own_dir,
+    remove_stale,
+    romfs_bytes,
+    tree_bytes,
+)
 from nup import Nup
 from machine import (
     ZIG_CACHE,
@@ -93,6 +104,7 @@ from machine import (
     default_glslc,
     emit,
     environment,
+    hold_awake,
     hold_lock,
     mem_available_gb,
     mem_gb,
@@ -117,6 +129,7 @@ from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_
     translator_key,
 )
 import update  # (ca_file)
+import libs  # (refresh: the community's gamepad mappings)
 
 PREP_VERSION = 1  # bump when a step's output changes meaning: every step runs again
 # (build.py put recomp/ on the path)
@@ -246,6 +259,16 @@ GENERATOR = [
 COMPILER = [*GENERATOR, ROOT / "tools/build/build.py", ROOT / "tools/prepare/gamecode.py"]
 
 
+def gamepad_mappings(game: Path) -> None:
+    """The community's gamepad mappings into the game folder as libs.tsv pins them (input/wheel.c reads them when the
+    player has no gamecontrollerdb.txt of their own); offline or failed, the setup goes on without them."""
+    try:
+        if got := libs.refresh("gamepads", game, libs.this_os()):
+            print(f"gamepads: {', '.join(got)} fetched", file=sys.stderr)
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print(f"warning: gamepad mappings not fetched: {e}", file=sys.stderr)
+
+
 def clear_work(work: Path) -> None:
     """setup-work emptied but its obj/ and zig-cache/ (the next update compiles only the chunks whose C changed) and
     shaders/ (extract.py's output, named by content: the next update's extract.py writes only new programs, and
@@ -279,7 +302,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
         "--source",
-        type=Path,
+        type=host_path,  # the start screens pass the recorded one, a Wine Z:\ path after a setup under Proton
         help="the folder with the player's exefs/ and romfs/, or their .nup package (default: the last's)",
     )
     ap.add_argument("--game", type=Path, required=True, help="the game installation folder")
@@ -303,6 +326,7 @@ def main() -> None:
         ap.error("--recomplauncher requires --romfs copy and cannot be used with --next")
     machine.stdout_event = recomplauncher_progress() if args.recomplauncher else None
     own_children()
+    hold_awake()
     if ca := update.ca_file():  # spec.py downloads NVIDIA's redistributables with this Python (issue #102, NixOS)
         os.environ["SSL_CERT_FILE"] = ca
     # Keep the launcher's accepted spelling: resolving a short symlink/junction can expand beyond the runtime's
@@ -324,6 +348,7 @@ def main() -> None:
         sys.exit(1)
     # the played version's outputs promote set aside, deleted beside this run's steps (joined at its end)
     removing = Beside("remove-old", lambda _: nextsetup.remove_old(game)) if not args.next else None
+    mappings = Beside("gamepads", lambda _: gamepad_mappings(game))  # a download beside the steps, joined at the end
     state = load_state(game)
     dest = game  # where the outputs the game reads, and the state, are written
     if args.next:  # beside the played version's, the state with them (nextsetup.py)
@@ -336,12 +361,12 @@ def main() -> None:
         if not last:
             emit("error", "source", "no earlier setup in this folder")
             sys.exit(2)
-        args.source = Path(last)
+        args.source = host_path(last)
         args.romfs = args.romfs or state.get("romfs_mode") or state["done"].get("romfs", "copy").split(" ", 1)[0]
         if not args.source.exists():
             # a copy keeps the whole game in this folder: once the player deleted the original files, this folder is
             # the source (#501: "choose it again" was impossible after an update, and choosing the game folder worked)
-            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", Path(last)):
+            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", args.source):
                 print(f"setup: {last} is gone; the copy in {game} is the source", file=sys.stderr)
                 args.source = game
             else:
@@ -526,8 +551,8 @@ def main() -> None:
                     nup.extract("exefs", game / "exefs", lambda d, t: emit("progress", d, t), verify_existing=True)
                     remove_stale(game / "exefs", exefs_src, set(nup.files("exefs")), version.name)
                 else:
-                    copy_tree(exefs_src, game / "exefs", sum(1 for p in exefs_src.iterdir() if p.is_file()),
-                              version.name)
+                    files = sum(1 for p in exefs_src.iterdir() if p.is_file() and not p.name.startswith("."))
+                    copy_tree(exefs_src, game / "exefs", files, version.name)
             elif step == "romfs":
                 if args.romfs == "copy" and is_nx(romfs_src):
                     clear_dir(romfs, romfs_src)
@@ -592,7 +617,7 @@ def main() -> None:
             save_state(dest, state)
             cpu = children_cpu() - c_step  # the CPU of its tools: whether a step leaves cores idle (H1, build/updates)
             print(f"time: {step} {time.monotonic() - t_step:.1f} s, cpu {cpu:.1f} s", file=sys.stderr)
-        for b in (seeding, removing, tidying):
+        for b in (seeding, removing, tidying, mappings):
             if b:
                 b.join()
         print(f"time: setup {time.monotonic() - t_all:.1f} s", file=sys.stderr)

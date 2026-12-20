@@ -1,0 +1,77 @@
+site	verdict	const_site	kind	value	note
+main+0x3423ec	OUT	-	-	-	ring/cyclic index +1 mod 4 (add, negs/and #3/csneg signed mod, disasm 0x3423ec-0x342400 pattern); cursor, not time
+main+0x3424a0	OUT	-	-	-	ring/cyclic index +1 mod 4 (add, negs/and #3/csneg signed mod, disasm 0x3423ec-0x342400 pattern); cursor, not time
+main+0x342550	OUT	-	-	-	ring/cyclic index +1 mod 4 (add, negs/and #3/csneg signed mod, disasm 0x3423ec-0x342400 pattern); cursor, not time
+main+0x342604	OUT	-	-	-	ring/cyclic index +1 mod 4 (add, negs/and #3/csneg signed mod, disasm 0x3423ec-0x342400 pattern); cursor, not time
+main+0x347180	OUT	-	-	-	pass-generation counter max(1,x+1) of the updater obj (+0xc8), once per update pass (f_7000346ff0.c:445-449); no threshold compare; id stamp not time
+main+0x347964	OUT	-	-	-	event counter of a state-graph node (+0x28): reset 0 at f_7000346ff0.c:160, +1 at :223 per transition event, compared with **(+0x20) at :269; event count not steps
+main+0x347f9c	OUT	-	-	-	pass-generation counter max(1,x+1) of the updater obj (+0xc8), once per update pass (f_7000346ff0.c:445-449); no threshold compare; id stamp not time
+main+0x348c80	OUT	-	-	-	event counter of a state-graph node (+0x28): reset 0 at f_7000346ff0.c:160, +1 at :223 per transition event, compared with **(+0x20) at :269; event count not steps
+main+0x348ed8	OUT	-	-	-	visit/sequence counter of the updater (+0xd0) +1 per visited node (f_7000348e40.c:98-99), reset to 0 at f_7000346ff0.c (lVar11+0xd0=0); id stamp
+main+0x34cdd8	TICK	-	-	-	state 0xe wait counter (+0x28, f_700034cc60.c:454, init 0 at :87/:299) compared >0x96 at 0x34cfc8 / <0x97 at :518 (150 steps); test: order; repeats: no (state moves to 0xf)
+main+0x34cf04	OUT	-	-	-	iterator cursor (obj+8) +1 right after the vtable-compare of a container iterator, then vcall [vt+0x10]; same pattern as f_700035a0a0.c:75-95; not time
+main+0x34d130	TICK	-	-	-	state 0xc countdown (+0x28, init 5 at f_700034cc60.c:250, -1 at :305) `subs; cmp w8,#0; b.gt`; test: order; repeats: yes (keeps passing while f_43fb10 not ready)
+main+0x355600	UNSURE	-	-	-	entity age counter (+0x6c): ==0 means first step (f_7000355300.c:169), +1 at :681, passed as arg to vcall +0xd8 at 0x355c34 (:1224); no threshold found; reader of the arg not decompiled
+main+0x356660	TICK	-	-	-	step counter +0x394 compared (b.le at 0x3566b4) with an int from param table f_1fa64a0(obj+0x150); > fires vcall [vt+0x320] and resets to 0 (0x3566c8); test: order; repeats: no
+main+0x35a1f8	OUT	-	-	-	iterator cursor (obj+8) +1/-1 after vtable compare in container iteration (f_700035a0a0.c:49-96); not time
+main+0x35a29c	OUT	-	-	-	iterator cursor (obj+8) +1/-1 after vtable compare in container iteration (f_700035a0a0.c:49-96); not time
+main+0x35a418	OUT	-	-	-	iterator cursor (obj+8) +1/-1 after vtable compare in container iteration (f_700035a0a0.c:49-96); not time
+main+0x35a518	OUT	-	-	-	iterator cursor (obj+8) +1/-1 after vtable compare in container iteration (f_700035a0a0.c:49-96); not time
+main+0x35a694	OUT	-	-	-	iterator cursor (obj+8) +1/-1 after vtable compare in container iteration (f_700035a0a0.c:49-96); not time
+main+0x35c5a4	UNSURE	-	-	-	saturating (999999) step-age counter +0xc0 of the racer, only while state +0x40 not 0/3 (f_700035c0e0.c:946-949); no reader of this field of this object found (reads at 0x35d2f0/0x35e194 are another class: player count)
+main+0x35d17c	OUT	-	-	-	cyclic index mod 3 (umull 0xaaaaaaab magic, 0x35d17c-0x35d194); cursor, not time
+main+0x35d4c8	OUT	-	-	-	cyclic index mod 3 (umull 0xaaaaaaab magic, 0x35d17c-0x35d194); cursor, not time
+main+0x35e23c	OUT	-	-	-	one-shot event counter +0xe0 after a posted event (bl 0x9d9ff0); only read as ==0 test at 0x35c660; not time
+main+0x35f02c	TICK	-	-	-	steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f028-0x35f038); compared >0x78 (0x35efd8,0x35f008,0x35f04c), >=0x19 (0x35eef4), >=0x1e (0x35f730); test: order; repeats: no (state change resets to 0)
+main+0x363d6c	OUT	-	-	-	pooled-object list count (+0x38/+0x5b8): -1 on free-list unlink, +1 on alloc (disasm 0x363d50-0x363d70, 0x364228); not time
+main+0x363dcc	OUT	-	-	-	pooled-object list count (+0x38/+0x5b8): -1 on free-list unlink, +1 on alloc (disasm 0x363d50-0x363d70, 0x364228); not time
+main+0x36423c	OUT	-	-	-	pooled-object list count (+0x38/+0x5b8): -1 on free-list unlink, +1 on alloc (disasm 0x363d50-0x363d70, 0x364228); not time
+main+0x367dbc	OUT	-	-	-	pool list count (+0xe8) -1 on node unlink (0x367da0-0x367dbc); not time
+main+0x368940	TICK	-	-	-	step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0xb5,b.lo at 0x36a110 in f_369690) then reset 0 at 0x36a138; test: order; repeats: no
+main+0x369428	OUT	-	-	-	occurrence count +0x2de4 (set 2 when <=1, else +1) read only in f_368450 as >=1 (0x3686e8); field attribution 0x28e8 is only a neighbour; not time
+main+0x369780	TICK	-	-	-	step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi at 0x369b38); reset 0 at 0x369f20; test: order; repeats: no (reset)
+main+0x36e03c	UNSURE	-	-	-	+0x8a0 +1 per step when byte +0x8a4==1 (0x36e02c-0x36e040) but the same word is OR-ed as a bitmask in f_367df0 0x3681a0 and bic-ed in f_3670c0; reader of the counted value not identified
+main+0x36ec44	UNSURE	-	-	-	+0x89c +1 (0x36ec40) but the word is also bitmask-merged in f_367df0 0x3681a4; read as w0 arg at 0x371d3c; meaning not identified
+main+0x371798	OUT	-	-	-	vector count (+0x8f0, capacity +0x8f4, data +0x8f8): -1 pop / +1 push with bound check (0x371774-0x3717fc); not time
+main+0x3717ec	OUT	-	-	-	vector count (+0x8f0, capacity +0x8f4, data +0x8f8): -1 pop / +1 push with bound check (0x371774-0x3717fc); not time
+main+0x371838	OUT	-	-	-	vector count (+0x900, capacity +0x904, data +0x908): -1 pop / +1 push (0x371834-0x37188c); not time
+main+0x371888	OUT	-	-	-	vector count (+0x900, capacity +0x904, data +0x908): -1 pop / +1 push (0x371834-0x37188c); not time
+main+0x371944	TICK	-	-	-	frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...; reset 0 at 0x3718f8/0x36fe50), used as (c-start)/(end-start) with bounds read from data via obj+0x150 (0x3701c4-0x370204); test: order; repeats: n/a (clamped fraction)
+main+0x382818	OUT	-	-	-	pool allocator counters (+0xe0 free count, +0xf8 used count) in the operator-new path (f_7000382620.c callers = everything); not time
+main+0x382858	OUT	-	-	-	pool allocator counters (+0xe0 free count, +0xf8 used count) in the operator-new path (f_7000382620.c callers = everything); not time
+main+0x382940	OUT	-	-	-	pool allocator counters (+0xe0 free count, +0xf8 used count) in the operator-new path (f_7000382620.c callers = everything); not time
+main+0x382974	OUT	-	-	-	pool allocator counters (+0xe0 free count, +0xf8 used count) in the operator-new path (f_7000382620.c callers = everything); not time
+main+0x3829cc	OUT	-	-	-	pool allocator counters (+0xe0 free count, +0xf8 used count) in the operator-new path (f_7000382620.c callers = everything); not time
+main+0x39c7a4	OUT	-	-	-	intrusive list/refcount decrements in a mutex-guarded sweep (f_700039c700.c:36-42,50); not time
+main+0x39c7d0	OUT	-	-	-	intrusive list/refcount decrements in a mutex-guarded sweep (f_700039c700.c:36-42,50); not time
+main+0x39d034	OUT	-	-	-	global sequence id (+0x70) +1 skipping -1/0 (add, cmn #-1, csinc #2); id counter not time
+main+0x39d1d4	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39d284	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39d48c	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39d4d0	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39d678	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39d78c	OUT	-	-	-	resource-manager list/pool counts and node refcount (+0x168,+0x18,+0x1b0,+0x150,+0x1b4) in f_700039c860 link/unlink code; no threshold; not time
+main+0x39f6c8	TICK	-	-	-	countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz -> 0x39fe24) which stores -1 (idle); reloaded at 0x39fcb0/0x3a0080 etc.; test: eq; repeats: no (set to -1)
+main+0x3a0d1c	OUT	-	-	-	iterator cursor (obj+8) +1 after vtable compare, same container-iteration pattern as f_700035a0a0.c; not time
+main+0x3a0dc0	OUT	-	-	-	iterator cursor (obj+8) +1 after vtable compare, same container-iteration pattern as f_700035a0a0.c; not time
+main+0x3a0f40	OUT	-	-	-	iterator cursor (obj+8) +1 after vtable compare, same container-iteration pattern as f_700035a0a0.c; not time
+main+0x3a103c	OUT	-	-	-	iterator cursor (obj+8) +1 after vtable compare, same container-iteration pattern as f_700035a0a0.c; not time
+main+0x3a1198	OUT	-	-	-	iterator cursor (obj+8) +1 after vtable compare, same container-iteration pattern as f_700035a0a0.c; not time
+main+0x3a1b00	TICK	-	-	-	per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39: fires at old>=0x13c4 (60 steps later, 0x3a1b18 b.lt) then flag cleared and -1; flag +0x38 path fires at >=0x3b (0x3a1bac); test: order; repeats: no. Could be an OS/online service timeout: check before use
+main+0x3a1b88	OUT	-	-	-	one-shot +1 of the same +0x34 after an event check (call 0x23cd020, flag +0x39 cleared); nudge, not per step
+main+0x3a21d4	OUT	-	-	-	refcount -1 of the owner (+0x10) on unlink (f_70003a20a0.c:57-61); not time
+main+0x3a2338	OUT	-	-	-	singleton counter (+0x5c of global 0x70037dbcb8) -1 on destroy (0x3a2330); not time
+main+0x3a2660	OUT	-	-	-	list count (+0x18) -1 on unlink + free-list push (0x3a265c-0x3a267c); not time
+main+0x3a2fb4	OUT	-	-	-	count of table entries equal to 1 (+0x60) -1 (f_70003a2cc0.c:157-158); item count, not time
+main+0x3a34e8	OUT	-	-	-	list count (+0x10) -1 on unlink (0x3a34e4-0x3a34ec); not time
+main+0x3a3904	TICK	-	-	-	steps-in-state counter +0x1ec (state +0x1e8): reset 0 at 0x3a3e9c/0x3a481c, +1 at 0x3a3904, compared <0x709 (1801 steps) at 0x3a41d0 else vcall 0x23b9850; test: order; repeats: yes (re-calls each step while >= unless state changes)
+main+0x3a3ce0	OUT	-	-	-	ring buffer read cursor (+0x128 < size +0x120, start +0x124, wrap via csel) 0x3a3ccc-0x3a3cf8; not time
+main+0x3a5160	OUT	-	-	-	counter +0x104 +1 per step in state 2 (f_70003a4f00.c:160); no reader found in main+0x3a0000..0x3b0000 (fields.py --off 0x104); not time as far as seen
+main+0x3a9d70	OUT	-	-	-	array append count (+8, capacity compare ge before, data +0x10) 0x3a9d5c-0x3a9d74; not time
+main+0x3aa1d0	OUT	-	-	-	array append count (+8, capacity compare ge before, data +0x10) 0x3a9d5c-0x3a9d74; not time
+main+0x3b2ed4	OUT	-	-	-	`sub w8,w20,#1` loop index in f_3b2e20 (bic of +0x114 mask just before); not time
+main+0x3b81ac	OUT	-	-	-	ring cursor +0x398 +1 mod N (udiv/msub by [global], 0x3b81bc-0x3b81c4); not time
+main+0x34d05c	TICK	-	-	-	EXTRA arm of case 7 countdown (+0x28, init 3 at f_700034cc60.c:187, `subs w8,w8,#1; b.gt` 0x34d058-0x34d064); test: order; repeats: no (state moves to 9)
+main+0x34d0d0	TICK	-	-	-	EXTRA arm of case 9 countdown (+0x28, init 10 at 0x34d2ec, `subs; b.gt` 0x34d0cc-0x34d0d8, f_700034cc60.c:239-241); test: order; repeats: no (state moves to 0xc, +0x28=5)
+main+0x3a4fb4	TICK	-	-	-	EXTRA: wait counter +0xec +1 per step until >= random +0xe8 (0x78+rand*0xb5>>32, 120..300; 0x3a4fa8 cmp, b.lt -> 0x3a5238); reset 0 at 0x3a536c; test: order; repeats: no
+main+0x3a513c	TICK	-	-	-	EXTRA: animation frame +0x100 `add w8,w8,#1` (state 5): w8/30 drives interpolation when <=0x1e (0x3a5118-0x3a512c), ends at start+0x3c via b.eq (0x3a5138); test: eq; repeats: no (leaves to 0x3a5394)

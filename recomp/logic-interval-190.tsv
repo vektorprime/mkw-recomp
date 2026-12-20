@@ -1,0 +1,24 @@
+site	form	note
+main+0x5d2a30	load60	to main+0x5d26c0: an age += interval, dropped at 30 (0.5 s)
+main+0x5d29f8	load60	to main+0x5d2a70: a counter += interval compared with 61, and a move by 0.653 * interval (its scvtf below)
+main+0x5d2a0c	load60	to main+0x5d2a70, the same
+main+0x6b36f8	load60	to main+0x6b3710: a dozen counters += interval
+main+0x5b2084	load60	to main+0x5b2230 -> main+0x5b6050: a countdown -= interval
+main+0x5b2098	load60	to main+0x5b2230, the same
+main+0x3a23f8	load60	to main+0x3a1440: a countdown -= interval stored at +0x14
+main+0x3a23cc	load60	to main+0x3a20a0: a counter [+0x38] += interval
+main+0x224598	load60	a counter [+0xb0] += interval; main+0x436cf0 then asks whether it is 2 (30 fps): 60 Hz frames answer that
+main+0x2245c8	load60	the same
+main+0x2246a4	load60	the same, to main+0x436cf0
+main+0x5d0740	scvtf	main+0x5d06e0: float(interval) times two factors
+main+0x5d16b4	scvtf	main+0x5d1600: float(interval) in two fmadd
+main+0x5d3afc	scvtf	main+0x5d2a70: float(interval) in the move
+main+0x5d3e3c	scvtf	main+0x5d2a70: float(interval) times a factor
+main+0xda1dc	scvtf	main+0xda130: float(interval) times a factor
+main+0x367c0c	scvtf	main+0x367bf0: float(interval) times a factor (the foliage of main+0x3678c0)
+main+0x55294c	scvtf	main+0x5528f0: float(interval) times factors
+main+0x2abf82c	scvtf	main+0x2abf820: float(interval) stored and divided (1.0.0 main+0x2720e80)
+main+0x43a56c	scvtf	main+0x43a3d0 (drive_spherize): float(interval) times a factor
+main+0x43a590	scvtf	main+0x43a3d0, the same
+main+0xb368c	loadf x10	main+0xb3640: ldr s0, [x21, #8] then scvtf s0, s0, times four factors; x10 is redefined by the next adrp
+main+0xb36a4	scvtf-same	main+0xb3640: the value loaded above is a float already

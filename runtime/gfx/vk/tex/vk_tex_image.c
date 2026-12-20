@@ -121,8 +121,7 @@ static int bind_pool_memory(VkCtx *c, Tex *e, VkImage img) {
 // size of its Vulkan image, which is what a pool-bound image really occupies from its address on; addr 0: every
 // pool-bound image whose Vulkan image is larger than its NVN storage (it spills into the memory after it).
 void vk_texture_report(uint64_t addr) {
-    plat_once(&tex_once, tex_init, NULL);
-    plat_rmutex_lock(&tex_lock);
+    lock();
     VkCtx *c = vk_ctx();
     int n = 0, spill = 0;
     for (uint32_t i = 0; i < by_key.cap; i++) {
@@ -149,7 +148,7 @@ void vk_texture_report(uint64_t addr) {
     }
     rt_log("ctl: tex %#llx: %d textures listed; %d pool-bound images larger than their storage", (unsigned long long)addr,
            n, spill);
-    plat_rmutex_unlock(&tex_lock);
+    unlock();
 }
 
 // agl's BC4 encoder draws a BC texture's blocks through an RGBA16UI view, one texel per 8-byte block (refs/nxnative
@@ -793,6 +792,15 @@ static VkDeviceSize image_bytes(VkCtx *c, const VkImageCreateInfo *ci) {
     return mr.size;
 }
 
+// An image of need bytes that no heap could hold even empty: one allocation lives in a single heap, device-local or
+// not, so freeing memory cannot make it fit (0: its size is unknown, so it may).
+static int image_never_fits(VkDeviceSize need, const VkPhysicalDeviceMemoryProperties *mp) {
+    VkDeviceSize largest = 0;
+    for (uint32_t h = 0; h < mp->memoryHeapCount; h++)
+        if (mp->memoryHeaps[h].size > largest) largest = mp->memoryHeaps[h].size;
+    return need > largest;
+}
+
 // RADV's GFX9 addrlib (Vega/Renoir and the rest of the pre-RDNA chips) raises SIGTRAP inside vkCreateImage when this
 // image carries COLOR_ATTACHMENT: the decision, free of Vulkan, is vk_tex_gfx9.c's.
 static int gfx9_no_block_ca(const VkImageCreateInfo *bc, uint32_t bw, uint32_t bh) {
@@ -815,13 +823,20 @@ void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets) {
     *gpu_targets = __atomic_load_n(&n_failed_rt, __ATOMIC_RELAXED);
 }
 
+// Folded sRGB / UNORM twins (vk_texture.c key_format) create their image in the key's UNORM format so storage
+// usage, copies and present do not depend on which descriptor is created first; sRGB descriptors use twin views.
+static int image_format(const tex_t *t, const TexKey *k, TexVkFormat *f) {
+    (void)t;
+    return tex_vk_format(k->d.format, f);
+}
+
 static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     static volatile int32_t n_unmapped, n_unsupported, n_unbound;
     VkCtx *c = vk_ctx();
     const nvn_texdesc *d = &t->d;
     if (!c || d->target == NVN_TEXTURE_TARGET_BUFFER) return NULL;
     TexVkFormat f;
-    if (!tex_vk_format(d->format, &f)) {
+    if (!image_format(t, k, &f)) {
         log_limited(&n_unmapped, "texture format %#x has no Vulkan format: %s", d->format, f.reason);
         return NULL;
     }
@@ -946,10 +961,11 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     static int store_maxw = -1;   // MKW_ASTC_STORE_MAXW: only images up to this width (diagnosis)
     if (store_maxw < 0) { const char *mw = cfg_get("MKW_ASTC_STORE_MAXW"); store_maxw = mw && *mw ? atoi(mw) : 1 << 30; }
     // Not sparse (vk_sparse.c): RADV has no standard sparse blocks for a BC7 image with STORAGE (the terrain arrays
-    // went black, astore1).
+    // went black, astore1). Nor a shape the check at start finds wrong on this driver, as NVIDIA's arrays with mipmaps
+    // (vk_astc_store_bc_ok, vk_astc_check.c, #1188).
     if (!block_views && !ds && samples == 1 && f.astc_bc7 && type == VK_IMAGE_TYPE_2D && (int)w <= store_maxw &&
         !(d->flags & NVN_TEXTURE_FLAGS_SPARSE) &&
-        vk_astc_store_ok()) {
+        vk_astc_store_bc_ok(ci.mipLevels, ci.arrayLayers)) {
         VkImageCreateInfo st = ci;
         st.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         st.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT |
@@ -1042,10 +1058,14 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
                 (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
         tl_rec = !tl_rt && tex_mirrored(t) && !nvn_gpu_only(k->addr);
         VkResult r = vma_image(c, &ci, &ai, &img, &e->alloc);
+        // An image larger than every heap fails whatever is freed: no releases, evictions or GPU waits for it, only the
+        // failure below (#1244: with sparse images off, an RX 580's 22.9 GB terrain array trimmed every texture and
+        // waited for the GPU each frame, 3 fps in races).
+        int never = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && image_never_fits(image_bytes(c, &ci), &c->mem_props);
         // Out of memory: released entries kept for a re-use go first, oldest first, then the retry (run115: 1 230
         // released entries held 596 MiB while new textures failed). Their images go to the deferred list; what the
         // GPU finished with is freed by vk_mem_collect.
-        for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !tex_pf_thread && rel_head && round < 8; round++) {
+        for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never && !tex_pf_thread && rel_head && round < 8; round++) {
             VkDeviceSize need = image_bytes(c, &ci), freed = 0;
             while (rel_head && freed < 2 * need + (16ull << 20)) {
                 VmaAllocationInfo vi = {0};
@@ -1061,10 +1081,10 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
             free(e);
             return NULL;
         }
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
         // Last: what the releases and evictions above left waiting for the open upload batch or the GPU (tt6a,
         // 09/11/2026: 23 images not made at the time trial's load right after 256 evictions).
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) {
             vk_mem_relieve(2 * image_bytes(c, &ci) + (16ull << 20), "an image");
             r = vma_image(c, &ci, &ai, &img, &e->alloc);
         }

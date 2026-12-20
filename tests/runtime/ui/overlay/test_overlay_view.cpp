@@ -395,9 +395,11 @@ static void test_open_close() {
     d.open = true;
     d.Frame();
     CHECK(d.shown && d.view->Moving() && d.Vertices() == 0); // the game alone for one more frame
+    CHECK(!d.view->OpaqueAt(d.now));
     d.Frame();
-    CHECK(d.view->Moving());
+    CHECK(d.view->Moving() && !d.view->OpaqueAt(d.now));
     d.Frame(Input(), 250);
+    CHECK(!d.view->OpaqueAt(d.now)); // fade-only (no picture) never covers the game opaquely
     CHECK(!d.view->Moving() && d.view->Tile() == 0 && d.Vertices() > 0);
     d.Frame();
     CHECK(d.ui.Focus() == "ov.game.back");
@@ -406,6 +408,24 @@ static void test_open_close() {
     d.Frame();
     d.Frame(Input(), 200);
     CHECK(!d.shown);
+
+    // OpaqueAt for independent menu redraws (MKW_MENU_FPS): true while open with picture and during closing before
+    // kReturnMs, false once closed or past kReturnMs so a menu-only tick never flashes black.
+    Bench o;
+    o.Frame();
+    CHECK(!o.view->OpaqueAt(o.now));
+    o.open = true;
+    o.Frame();
+    CHECK(o.view->OpaqueAt(o.now));
+    o.Frame(Input(), 600);
+    CHECK(o.view->OpaqueAt(o.now));
+    o.open = false;
+    o.Frame(Input(), 16);
+    CHECK(o.view->OpaqueAt(o.now));
+    CHECK(o.view->OpaqueAt(o.now + 340));
+    CHECK(!o.view->OpaqueAt(o.now + 350)); // at kReturnMs (350 ms): leave the final transition to a real game frame
+    o.Frame(Input(), 360);
+    CHECK(!o.shown && !o.view->OpaqueAt(o.now));
 
     // every opening starts on the Game tab again
     Bench r;

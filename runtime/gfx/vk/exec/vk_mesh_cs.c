@@ -116,13 +116,18 @@ int vk_mesh_cs_alloc(uint64_t fence, VkDeviceSize size, VkBuffer *buf, VkDeviceS
 // mesh shaders native (#4 RX 7900 GRE, #43 RX 6650 XT, #50 890M, #225 RX 9070; Mesa 25.2.8 to 26.2.6) lose the device
 // at the title ~70 log lines after the first task/mesh pipeline, the kernel naming a read fault of the command
 // processor (CPG) in RADV's 32-bit window after a barrier; with MKW_MESH_COMPUTE=1 they all run past it (13/11/2026).
+// Intel too, on Windows and ANV: with the mesh shaders native, black "explosions" and stripes in the 3D (#640 A770 and
+// B580 on Windows 101.9175, #1235 B580 on Linux; every Intel log with mesh shaders drew them native) that
+// MKW_MESH_COMPUTE=1 takes away in all three (12-14/12/2026; MKW_ASTC_STORE=0 alone changed nothing on the A770).
 int vk_mesh_cs_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = cfg_get("MKW_MESH_COMPUTE");
         on = e && *e ? atoi(e) != 0
                      : !vk_ctx()->has_mesh || vk_caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY ||
-                           vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV;
+                           vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV ||
+                           vk_caps.driver_id == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
+                           vk_caps.driver_id == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA;
         on = on && vk_ctx()->has_buffer_device_address;
         rt_log("vk: task/mesh draws %s", on ? "as compute passes and an indexed draw (MKW_MESH_COMPUTE)"
                                              : vk_ctx()->has_mesh ? "as mesh shaders" : "not drawn (no mesh shaders, no buffer addresses)");

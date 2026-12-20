@@ -77,3 +77,35 @@ def test_a_question_for_the_game_is_answered_and_closed(mod: types.ModuleType) -
 )
 def test_nothing_is_written(mod: types.ModuleType, d: dict) -> None:
     assert writes(mod, d) == []
+
+
+def comment_writes(mod: types.ModuleType, d: dict) -> list[tuple[str, dict]]:
+    """The GraphQL writes on_comment makes for d."""
+    done: list[tuple[str, dict]] = []
+    gh = mod.GitHub("o/r", apply=True)
+    gh.query = lambda q, **v: done.append(("close" if q == mod.CLOSE else "reopen", v)) or {}
+    mod.on_comment(gh, d)
+    return done
+
+
+def ours(body: str) -> dict:
+    return {"authorAssociation": "OWNER", "body": body, "createdAt": "2", "author": {"login": "maint"},
+            "replies": {"nodes": []}}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("reply", "why"),
+    [
+        # 10/12/2026: #1203 and the discussions answered with a fix were closed by hand in the same step
+        ("Done: it is in `main` and comes in the next release.", "RESOLVED"),
+        ("Fixed in v0.1.20: update and it shows.", "RESOLVED"),
+        ("Online play is not part of this project; MKWMP has its own.", "RESOLVED"),
+        ("This is the same as #113, we follow it there.", "DUPLICATE"),
+    ],
+)
+def test_a_maintainer_reply_that_settles_it_closes_it(mod: types.ModuleType, reply: str, why: str) -> None:
+    assert comment_writes(mod, discussion(*CRASH, comments=[ours(reply)])) == [("close", {"id": "D_1", "why": why})]
+
+
+def test_a_maintainer_question_leaves_it_open(mod: types.ModuleType) -> None:
+    assert comment_writes(mod, discussion(*CRASH, comments=[ours("Which course and spot is it?")])) == []

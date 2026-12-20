@@ -17,7 +17,7 @@
 // once; guest code without either keeps the core until it reaches one. MKW_FREE_CORES=1 turns the gate off (the game
 // crashes); MKW_CORE_NUM_GATE keeps it only for threads that read their core number (core_take_num).
 RtThread *g_core_owner[NCORE], *g_core_wait;
-static int g_cores_on = -1, g_num_gate, g_held_max;
+static int g_cores_on = -1, g_num_gate, g_held, g_held_max;
 
 
 // Whether every guest thread needs a core to run guest code now (MKW_CORE_NUM_GATE: only those that use the number).
@@ -38,9 +38,7 @@ int core_allowed(const RtThread *t, int c) { return (int)((t->mask >> c) & 1); }
 
 
 static void core_count(void) {
-    int n = 0;
-    for (int i = 0; i < NCORE; i++) n += g_core_owner[i] != NULL;
-    if (n > g_held_max) g_held_max = n;
+    if (g_held > g_held_max) g_held_max = g_held;
 }
 
 static struct DgRel g_dg_rel;   // MKW_CORE_DIAG: the owner core_put is releasing, for core_grant
@@ -62,6 +60,7 @@ static void core_grant(int c) {
     b->cnext = NULL;
     b->cur_core = c;
     g_core_owner[c] = b;
+    g_held++;
     core_count();
     if (g_diag > 0) b->dg_rel = g_dg_rel;
     if (rt_trace & RT_TRACE_SCHED) b->grant_at = kern_now_ns();
@@ -88,6 +87,7 @@ void core_put(RtThread *t) {
     t->cur_core = -1;
     t->preempt = 0;
     g_core_owner[c] = NULL;
+    g_held--;
     // t may exit and be freed next (thread_finish): no waiter's ap_try may still read it
     for (RtThread *w = g_core_wait; w; w = w->cnext)
         if (w->target == t) w->target = NULL;
@@ -175,6 +175,7 @@ static void core_take_gated(RtThread *t) {
     if (c >= 0) {
         t->cur_core = c;
         g_core_owner[c] = t;
+        g_held++;
         core_count();
         acct(t, S_RUN);
         return;
@@ -193,7 +194,11 @@ static void core_take_gated(RtThread *t) {
     if (g_ap_int && t->target && t->cur_core < 0) {   // most waits end within microseconds: spin before interrupting
         uint64_t end = kern_now_ns() + AP_FIRST_NS;
         unlock();
-        while (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0 && kern_now_ns() < end) plat_pause();
+        while (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0) {
+            // Batch 64 pause iterations between clock polls to avoid hammering QPC/clock_gettime in the spin.
+            for (int i = 0; i < 64 && __atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0; i++) plat_pause();
+            if (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) >= 0 || kern_now_ns() >= end) break;
+        }
         lock();
         if (t->cur_core >= 0) g_ap_spin_ok++;
     }
@@ -282,15 +287,15 @@ void rt_spin_gate(Cpu *c, uint64_t head) {
     }
     t->sp_n++;
     t->sp_site = head;
+    // Check contention before reading the clock: uncontended spin loops never need QPC (racy look at g_core_wait).
+    if (!g_spin_on || t->cur_core < 0 || !__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED)) return;
     uint64_t now = kern_now_ns();
     if (head != sw_head || now - sw_last > SPIN_GAP_NS) {   // a new wait
         sw_head = head;
         sw_t0 = now;
     }
     sw_last = now;
-    if (!g_spin_on || t->cur_core < 0 || now - sw_t0 < g_spin_handoff_ns ||
-        !__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED))   // a racy look: a waiter missed now is seen at the next pass
-        return;
+    if (now - sw_t0 < g_spin_handoff_ns) return;
     t->sp_ho++;
     int away = kern_core_away();
     plat_yield();

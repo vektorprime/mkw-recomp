@@ -38,13 +38,26 @@ def int_inputs(src: str) -> int:
         int_use = re.compile(r"(texelFetch|imageLoad|imageStore)\([^;]*\bint\(" + reg + r"\)|\.d\[\(\(" + reg + r"\b")
         assign = re.compile(r"(^\s*|[{;]\s*)" + reg + r" = ")
         use = re.compile(r"\b" + reg + r"\b")
+        depth = 0
         for later in lines[i + 1 :]:
-            if int_use.search(later):
+            overwrite = assign.search(later)
+            before = later
+            if overwrite:
+                end = later.find(";", overwrite.end())
+                before = later[:overwrite.start()] + later[overwrite.end() : end if end >= 0 else len(later)]
+            def strip_int(match):
+                return re.sub(r"\bint\(" + reg + r"\)|\.d\[\(\(" + reg + r"\b", " ", match.group())
+
+            stripped = int_use.sub(strip_int, before)
+            if int_use.search(before):
                 as_int |= bit
-            elif use.search(assign.sub(r"\1", later)):
+            if use.search(stripped):
                 as_other |= bit
-            if assign.search(later):  # overwritten: later uses are of another value
+            if overwrite:
+                if depth + later[:overwrite.end()].count("{") - later[:overwrite.end()].count("}") > 0:
+                    as_other |= bit  # a scoped overwrite may or may not execute
                 break
+            depth = max(0, depth + later.count("{") - later.count("}"))
     return as_int & ~as_other
 
 

@@ -6,4 +6,7 @@ Tests of [`tools/tests/`](../../../tools/tests/), mirrored from the source tree 
 
 | File | What it checks |
 |---|---|
+| `test_affected.py` | tools/tests/affected.py runs the tests without the variables git exports to a hook (GIT_DIR, GIT_INDEX_FILE...). |
+| `test_layout.py` | tools/tests/layout.py writes the paths of the READMEs it generates with / on every host: a Path prints with backslashes on Windows, so the title, the link to the source folder and the subfolders' rows came out that way there, every README of the mirror read as stale and the pre-commit hook refused every commit (08/12/2026). |
+| `test_layout_unique.py` | tools/tests/layout.py refuses two test_*.py with the same name in different mirror folders: pytest imports each by its bare name and the second failed to collect on the CI ("import file mismatch", 10/12/2026). |
 | `test_undo_fix.py` | tools/tests/undo_fix.py: the undo blocks replace text found exactly once, and the test's copy takes its folder's conftest.py with ROOT at the repo (a copy in a temporary folder cannot count parents of its own path). |

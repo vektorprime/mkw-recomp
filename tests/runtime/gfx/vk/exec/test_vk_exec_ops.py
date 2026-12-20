@@ -10,6 +10,8 @@ command buffer and the texture cache scripted (each command printed):
   are not marked.
 - OP_PUSH_CONST: a graphics push reaches every graphics stage's c24 (MKW's SMAA metrics, pushed with stage 0 and read
   in a fragment shader: 08e36262), a compute push only the compute stage's; out of the bank's 256 bytes nothing.
+- OP_BIND_TEX / OP_BIND_IMG: redundant binds leave tex_serial and fs_tex_serial unchanged; VS texture and image binds
+  bump only tex_serial; FS texture binds bump both tex_serial and fs_tex_serial.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_ops.py
 """
@@ -51,7 +53,7 @@ enum { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE = 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE = 
 typedef struct { int32_t slot; uint32_t flags; } GfxRes;
 typedef struct { int kind, type; uint32_t count; const GfxRes *res; } VkPipeBinding;
 typedef struct { uint32_t n_bindings; const VkPipeBinding *bindings; } VkPipeInfo;
-typedef struct { uint64_t img[NVN_BIND_STAGES][32]; uint8_t c24[NVN_BIND_STAGES][NVN_C24_BYTES]; VkCommandBuffer cb;
+typedef struct { uint64_t img[NVN_BIND_STAGES][32]; uint8_t c24[2][NVN_C24_BYTES]; VkCommandBuffer cb;
                  uint64_t recorded; } VkExec;
 typedef struct { int32_t x, y, z; uint64_t caller; } p_dispatch;
 typedef struct { int32_t stage, offset, size, pad_; uint8_t data[]; } p_push_const;
@@ -106,7 +108,7 @@ int main(int argc, char **argv) {
         b->stage = atoi(argv[2]), b->offset = atoi(argv[3]), b->size = atoi(argv[4]);
         memset(b->data, 0xab, 256);
         printf("%d", push_case(&ex, OP_PUSH_CONST, b));
-        for (int st = 0; st < NVN_BIND_STAGES; st++) printf(" %d", ex.c24[st][b->offset < 256 ? b->offset : 0] == 0xab);
+        for (int st = 0; st < NVN_BIND_STAGES; st++) printf(" %d", ex.c24[st == NVN_STAGE_CS][b->offset < 256 ? b->offset : 0] == 0xab);
         printf("\n");
     }
     return 0;
@@ -181,3 +183,77 @@ def test_push_constants_reach_their_stages(exe: Path, stage: str, reached: str) 
 @pytest.mark.parametrize(("offset", "size"), [("250", "16"), ("-1", "4"), ("0", "-1")])
 def test_a_push_out_of_the_bank_writes_nothing(exe: Path, offset: str, size: str) -> None:
     assert out(exe, "push", "0", offset, size) == ["1 0 0 0 0 0 0 0 0"]
+
+
+BIND_HARNESS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define NVN_BIND_STAGES 8
+#define NVN_STAGE_VS 0
+#define NVN_STAGE_FS 4
+#define W_BIND 0
+static void warn_once(int w, const char *f, ...) { (void)w, (void)f; }
+typedef struct { int32_t stage, first, n; uint64_t h[32]; } p_bind_handles;
+typedef struct {
+    uint64_t tex[NVN_BIND_STAGES][128], samp[NVN_BIND_STAGES][128], img[NVN_BIND_STAGES][32];
+    uint32_t tex_serial, fs_tex_serial;
+} VkExec;
+enum { OP_BIND_TEX = 1, OP_BIND_SAMP = 2, OP_BIND_IMG = 3 };
+
+#include "bind_handles.inc"
+
+static void run_op(VkExec *ex, uint32_t op, const void *payload) {
+    switch (op) {
+#include "bind_cases.inc"
+    default: break;
+    }
+}
+
+int main(void) {
+    VkExec ex = {0};
+    p_bind_handles b = {.stage = NVN_STAGE_VS, .first = 0, .n = 1, .h = {0x111}};
+    run_op(&ex, OP_BIND_TEX, &b);
+    assert(ex.tex_serial == 1 && ex.fs_tex_serial == 0);
+    // Redundant bind: no serial bump
+    run_op(&ex, OP_BIND_TEX, &b);
+    assert(ex.tex_serial == 1 && ex.fs_tex_serial == 0);
+    // FS texture bind: bumps both tex_serial and fs_tex_serial
+    b.stage = NVN_STAGE_FS, b.h[0] = 0x222;
+    run_op(&ex, OP_BIND_TEX, &b);
+    assert(ex.tex_serial == 2 && ex.fs_tex_serial == 1);
+    // Redundant FS bind: no bump
+    run_op(&ex, OP_BIND_TEX, &b);
+    assert(ex.tex_serial == 2 && ex.fs_tex_serial == 1);
+    // Image bind: bumps tex_serial only
+    b.h[0] = 0x333;
+    run_op(&ex, OP_BIND_IMG, &b);
+    assert(ex.tex_serial == 3 && ex.fs_tex_serial == 1);
+    // Redundant image bind: no bump
+    run_op(&ex, OP_BIND_IMG, &b);
+    assert(ex.tex_serial == 3 && ex.fs_tex_serial == 1);
+    puts("ok");
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def bind_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "bind_handles.inc": srccut.function(SOURCE, "static int bind_handles("),
+        "bind_cases.inc": srccut.between(SOURCE, "    case OP_BIND_TEX: {", "    case OP_PUSH_CONST: {"),
+    }
+    return srccut.build(
+        tmp_path_factory.mktemp("vk_exec_ops_bind"),
+        BIND_HARNESS,
+        cuts,
+        flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"),
+    )
+
+
+def test_bind_handles_serial_bumps(bind_exe: Path) -> None:
+    r = srccut.run(bind_exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

@@ -40,6 +40,13 @@ static uint64_t g_table_bytes, g_functions;
 static struct { uint64_t addr; GuestFn fn; } g_host[HOST_CAP];
 static uint64_t g_nhost;
 
+// Fast path for contiguous synthetic host functions at RT_HOSTFN_BASE + 16*i sharing one entry (hostfn_entry):
+// bypasses the 8192-entry hash table probe on every host call while keeping overrides and other addresses on g_host.
+static struct {
+    GuestFn entry;
+    uint64_t count;
+} H;
+
 // rt_dispatch_override: indirect calls to a function start run a host function instead (plugins). Applied by
 // rt_dispatch_init: the flat slot is left 0, so the call takes dispatch_slow's host lookup; the translated function
 // is kept as the original.
@@ -100,6 +107,10 @@ void rt_register_host(uint64_t addr, GuestFn fn) {
     g_host[h].addr = addr;
     g_host[h].fn = fn;
     g_nhost++;
+    if (addr == RT_HOSTFN_BASE + 16ull * H.count && (!H.count || fn == H.entry)) {
+        H.entry = fn;
+        H.count++;
+    }
 }
 
 int rt_dispatch_override(uint64_t addr, GuestFn fn) {
@@ -225,7 +236,10 @@ void rt_dispatch_init(const RtModule *mods, int count) {
 GuestFn rt_dispatch_lookup(uint64_t pc) {
     uint64_t i = __builtin_rotateright64(pc - D.lo, 2);   // a misaligned pc lands far above D.slots
     if (i < D.slots && D.slot[i]) return (GuestFn)(D.anchor + D.slot[i]);
-    return g_ready ? host_lookup(pc) : NULL;
+    if (!g_ready) return NULL;
+    uint64_t off = pc - RT_HOSTFN_BASE;
+    if ((off & 15) == 0 && (off >> 4) < H.count) return H.entry;
+    return host_lookup(pc);
 }
 
 __attribute__((noinline, noreturn, cold)) static void dispatch_fail(Cpu *c) {
@@ -241,10 +255,15 @@ __attribute__((noinline, noreturn, cold)) static void dispatch_fail(Cpu *c) {
 
 // Host functions, and the fatal error. A separate tail call keeps the fast path below free of a stack frame.
 __attribute__((noinline)) static void dispatch_slow(Cpu *c) {
-    GuestFn f = g_ready ? host_lookup(c->pc) : NULL;
-    if (!f) rt_sj_resume(c);   // a guest longjmp back into a live setjmp owner does not return (sjlj.c)
-    if (!f) dispatch_fail(c);
-    __attribute__((musttail)) return f(c);
+    if (__builtin_expect(g_ready, 1)) {
+        uint64_t off = c->pc - RT_HOSTFN_BASE;
+        if (__builtin_expect((off & 15) == 0 && (off >> 4) < H.count, 1))
+            __attribute__((musttail)) return H.entry(c);
+        GuestFn f = host_lookup(c->pc);
+        if (f) __attribute__((musttail)) return f(c);
+    }
+    rt_sj_resume(c);   // a guest longjmp back into a live setjmp owner does not return (sjlj.c)
+    dispatch_fail(c);
 }
 
 // A pending preempt request at an indirect call (a safe point: the guest state is all in Cpu). Out of line, so

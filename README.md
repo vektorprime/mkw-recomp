@@ -82,6 +82,11 @@ See the [project roadmap](docs/project/roadmap.md) for the current priorities, c
    the whole game and downloads NVIDIA's `nvdisasm` and `ptxas` (84 MB on Linux, 126 MB on Windows). Then **Play**.
 4. New releases are offered on the start screen (**Update to vX**); **Settings → Menu → Check for updates** turns that off.
 
+The launcher checks public releases anonymously. If GitHub limits requests from your network, **Check now**
+shows when to try again in local time. For a separate, authenticated quota, set the `MKWRECOMP_GITHUB_TOKEN`
+environment variable before starting the launcher. A fine-grained GitHub token with public read-only access is enough.
+Keep it out of `mkw.ini` and bug reports. Unset the variable and restart to return to anonymous checks.
+
 With [RecompLauncher](https://github.com/elripalda/RecompLauncher), use **Easy Setup** and select your decrypted
 `.nup`, `.nx` or the folder containing `exefs/` and `romfs/`. It builds the game in the game's `recompdata` folder in
 your Recomp Library and uses the copy there to rebuild after updates. Allow about 30 GB free in that library.
@@ -105,27 +110,39 @@ To add your machine to the performance list, open a
 Beyond the console, all optional and off (or at the console's value) by default:
 
 - **Display**: any internal resolution, 21:9 / 32:9 / 48:9, AMD FSR 1 scaling, HDR, VSync, mailbox or immediate presentation.
-- **DLSS and FSR 3.1**: NVIDIA DLSS and AMD FSR 3.1 upscaling (or DLAA at full resolution) and NVIDIA Reflex, in
-  Graphics > Resolution; on Windows their libraries download from NVIDIA's and AMD's own releases when you pick them.
+- **DLSS, FSR 3.1 and FSR 4**: NVIDIA DLSS and AMD FSR 3.1 or FSR 4 upscaling (or DLAA / Native AA at full
+  resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries download from
+  NVIDIA's and AMD's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you
+  provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
 - **Frame generation**: frames made between the game's (30 fps shown at 60, or 240), by our own engine, DLSS or
   FSR 3.1. Smoother, not faster; fast motion and the minimap can smear.
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU
   keeps the race at real speed. **Low latency** (on by default) starts each frame as late as the GPU allows.
+  With the native in-game menu, **Menu frame rate** (Settings → General → Interface) draws it at 30 or 60 fps
+  whatever the game's rate, as in 3-4 player split screen or a long load.
 - **Graphics**: texture filtering and quality, detail distance, shadow quality.
-- **Sound**: 5.1 surround.
+- **Sound**: 5.1 surround; separate Music, Sound effects and Voices volumes in the Sound tab, applied live; the title
+  screen's music original or random among the menu themes at each start.
+- **First-person camera**: a race camera from the driver's seat, switched with P (or a controller or wheel button);
+  its height, forward offset and tilt are live sliders in the Screen tab.
+- **Touch screen**: a PC's touch screen (Steam Deck, laptops) works as the console's; **Settings → Controls → Mouse as
+  touch screen** makes the left mouse button touch it instead.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
-  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. With a racing
+  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported, and a **Shake
+  Controller** key or button (Settings → Controls) shakes a controller that has no motion sensor. With a racing
   wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
   **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
-  mappings.
+  mappings. **Settings → Controls → Esc opens the menu** off leaves the menu to F1 alone, for front ends such as
+  LaunchBox that quit the game with Esc.
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.
 - **Hacks**: turbo (F2), skip movies, unlock everything, fixed randomness, straight to time trial or free roam.
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
-- **Tools**: performance overlay and a one-click system info for bug reports.
+- **Tools**: performance overlay and a one-click system info for bug reports. The start screen's Tools page backs up
+  your saves and imports one from an emulator or a console backup tool (the folder with `Play` inside).
 
 ### Switch 2 controllers over USB on Windows
 
@@ -336,6 +353,12 @@ Measured one-by-one on BC-250 (1P, RADV Mesa 26.2.5) and confirmed slower or unh
 | `MKW_GUEST_PRIO=1` | −1.9 fps | Preempts `vk replay` / `vk chunks` |
 | `MKW_VRAM_HEADROOM=0` | Saves ~426 MiB GTT, −1.9 fps | Moves 256 MiB `vkAllocateMemory` stalls onto replay threads |
 | `MKW_SPEC=1` | Overhead only | Stock SPIR-V pack has no specialization constants (0 variants built) |
+| CPU | AArch64→C lifter based on [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp)'s (MIT), extended to ARMv8.1-8.3 (LSE atomics, CAS, LDAPR; PAC as identity, MTE tags as 0) | Same engine family, already scales to a large executable |
+| System | The SDK's `nn::*` functions replaced by name, signatures from the mangled names of `main`'s 1 289 imports | No console services to emulate |
+| Graphics | NVN2 over Vulkan: 529 of its 699 functions share their name with NVN1; 170 are new | Recompilation, not GPU emulation |
+| Shaders | Our own SM86→SPIR-V translator, offline, with a decoder generated from the DocumentSASS / nvsass-disassembler specification | Covers mesh/task and what Maxwell lacks |
+| Switch 2 extras | HDR automatic when the display is HDR (Settings > Screen > HDR); the touch screen on, as the console's (a PC touch screen, the mouse as an option); DLSS, ray tracing off by default, their NVN2 functions exist but do nothing | Console hardware extras, not needed to play |
+| Defaults | The console's look and resolution; lower settings are options | The player chooses |
 
 ---
 

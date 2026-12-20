@@ -12,4 +12,4 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | `test_nvn_cmd_copies.py` | The recording copies of runtime/gfx/nvn/api/nvn_cmd_copies.c, cut from the real source (with its real nvn_hmap.h) and driven through their entry points with a fake replay counter: |
 | `test_nvn_dstk.py` | Draw call stacks (runtime/gfx/nvn/api/nvn_dstk.c, ctl "drawstacks N"), the whole file built with a model guest stack: |
 | `test_nvn_ext.py` | The device's timestamps (runtime/gfx/nvn/api/nvn_ext.c), cut from the source: |
-| `test_nvn_qorder.py` | Whether the game's two queues are ordered by their event waits (runtime/gfx/nvn/api/nvn_qorder.c mode), cut from the source with perf.c's rt_knob: |
+| `test_nvn_qorder.py` | The queue event ordering of runtime/gfx/nvn/api/nvn_qorder.c, cut from the real source: |

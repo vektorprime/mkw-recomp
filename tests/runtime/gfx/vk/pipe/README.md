@@ -6,6 +6,7 @@ Tests of [`runtime/gfx/vk/pipe/`](../../../../../runtime/gfx/vk/pipe/), mirrored
 
 | File | What it checks |
 |---|---|
+| `test_vk_pipe_cache.py` | The pipeline cache persistence of runtime/gfx/vk/pipe/vk_pipe_cache.c, the whole file built against a stand-in Vulkan pipeline cache and real files on disk: |
 | `test_vk_pipe_cache_autosave.py` | The pipeline cache autosave (runtime/gfx/vk/pipe/vk_pipe_cache.c) waits longer between saves for a large cache. |
 | `test_vk_pipe_gpl.py` | The shader-library table of runtime/gfx/vk/pipe/vk_pipe_gpl.c (graphics pipeline libraries), cut from the real source with the driver's build, P.lock and the waits scripted (each step printed): |
 | `test_vk_pipe_keys.py` | The boot prewarm's crash mark (prewarm_mark in runtime/gfx/vk/pipe/vk_pipe_keys.c), cut from the real source and run on real files: a start that dies while the prewarm builds pipelines leaves `<keys>.prewarm` naming the GPU and driver and counting the deaths in a row; the prewarm is skipped from the second (#983: with one, a Steam Deck closed from outside during its first prewarm skipped it in 25 of the next 36 starts). |

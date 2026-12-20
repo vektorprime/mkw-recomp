@@ -71,6 +71,8 @@ static int on(void) {
     return v;
 }
 
+int nvn_rs_on(void) { return on(); }
+
 static int is_draw(uint32_t op) {
     return op == OP_DRAW || op == OP_DRAW_IDX || op == OP_DRAW_IDX_IND || op == OP_DRAW_MESH || op == OP_DISPATCH ||
            op == OP_DISPATCH_IND;

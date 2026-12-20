@@ -33,8 +33,9 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-PlatRMutex tex_lock;   // before slots_lock and view_lock when those are held too
+PlatMutex tex_lock = PLAT_MUTEX_INIT;     // before slots_lock and view_lock when those are held too
 PlatMutex slots_lock = PLAT_MUTEX_INIT;   // after tex_lock, before view_lock
+_Thread_local int tex_excl_depth, tex_shared_depth;
 PlatOnce tex_once = PLAT_ONCE_INIT;
 nvn_hmap by_key = {.klen = sizeof(TexKey)};
 nvn_hmap by_addr = {.klen = 8};
@@ -120,10 +121,27 @@ void tex_init(void *p) {
 #define KEY_FREE_FLAGS (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_ADAPTIVE_ZCULL | \
                         NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL)
 
+// Uncompressed 8-bit sRGB / UNORM twins hold the same bytes and block-linear layout: on Koopa Troopa Beach (#598,
+// 1.8.0, RTX 4050 Laptop, 12/12/2026) the 640x360 10-level Television target is created through RGBA8_SRGB (0x38) for
+// the white fade overlay, then rendered through RGBA8 (0x25) by MovieRenderer; separate images left the big screens
+// plain white, and one shared image plays the video. Folding sRGB onto its UNORM twin keeps both on one mutable UNORM
+// VkImage (vk_tex_image.c); sampling (vk_tex_slots.c), rendering (vk_exec_rt.c) and clears (vk_exec_clear.c) still use
+// the descriptor's own sRGB / UNORM format.
+static int key_format(int fmt) {
+    switch (fmt) {
+    case 0x38: return 0x25;   // RGBA8_SRGB -> RGBA8
+    case 0x37: return 0x6D;   // RGBX8_SRGB -> RGBX8 (both alpha_one)
+    case 0x9B: return 0x99;   // BGRX8_SRGB -> BGRX8
+    case 0x9C: return 0x9A;   // BGRA8_SRGB -> BGRA8
+    default: return fmt;
+    }
+}
+
 void make_key(const tex_t *t, TexKey *k) {
     memset(k, 0, sizeof *k);
     k->addr = (uintptr_t)t->mem;
     k->d = t->d;
+    k->d.format = key_format(k->d.format);
     k->d.flags &= ~KEY_FREE_FLAGS;
     k->has_layout = t->has_layout;
     memcpy(k->layout, t->layout, 8);

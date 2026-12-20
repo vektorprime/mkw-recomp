@@ -58,3 +58,20 @@ def test_off_windows_there_is_no_wine_and_no_drive_kind(tmp_path: Path, monkeypa
 
 def test_the_setup_writes_the_line_to_its_log() -> None:
     assert 'print(f"env: {environment(game)}", file=sys.stderr)' in PREPARE.read_text(encoding="utf-8")
+
+
+def test_runtime_exe_is_the_one_that_started_the_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1283: a renamed mkw.exe starts the setup; its warm and unpack steps run that executable (MKW_RUNTIME_EXE, set by
+    main.c), not a mkw.exe that is not there. An update's setup prepares the new folder beside: its own executable."""
+    name = "mkw.exe" if os.name == "nt" else "mkw"
+    here, beside = tmp_path / "here", tmp_path / "beside"
+    here.mkdir(), beside.mkdir()
+    renamed = here / "MarioKartWorld.exe"
+    renamed.write_bytes(b"")
+    monkeypatch.delenv("MKW_RUNTIME_EXE", raising=False)
+    assert machine.runtime_exe(here) == here / name
+    monkeypatch.setenv("MKW_RUNTIME_EXE", str(renamed))
+    assert machine.runtime_exe(here) == renamed
+    assert machine.runtime_exe(beside) == beside / name
+    renamed.unlink()
+    assert machine.runtime_exe(here) == here / name

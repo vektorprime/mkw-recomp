@@ -448,7 +448,9 @@ static void zoom_draw(void) {
 int mods_browse_draw(const char *exe_dir, SDL_Renderer *ren) {
     if (!G.lock) G.lock = SDL_CreateMutex();
     SDL_LockMutex(G.lock);
-    int busy = G.running;
+    // a finished download not yet handed to the install keeps the list from starting over it (and losing its path:
+    // seen in twoxy's copy, 16/12/2026, where a quick OK downloaded and installed nothing)
+    int busy = G.running || (G.job == JOB_DOWNLOAD && G.finished > 0 && G.dl_path[0]);
     SDL_UnlockMutex(G.lock);
     // the list once, after a 1-Click link's page has come (its file cleared when its page is shown)
     if (!g_loaded && !g_open_mod && !g_open_file && !busy) {

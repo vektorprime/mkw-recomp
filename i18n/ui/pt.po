@@ -698,6 +698,18 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "Sim + Boost"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr ""
+"Começa cada fotograma o mais tarde que a GPU permite, para que o que carregas chegue mais cedo ao "
+"ecrã. Apenas GPU AMD Radeon."
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "Aumento de escala por IA"
@@ -718,15 +730,26 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "%s transferido: funciona depois de reiniciar."
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"A AMD não publica o FSR 4 para Linux. Uma versão Vulkan da sua biblioteca chamada "
+"amd_fidelityfx_upscaler_vk.so vai na pasta do jogo e é usada a partir do próximo arranque; até "
+"lá, o FSR 3.1 funciona no seu lugar."
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
 "Renderiza a corrida numa resolução mais baixa e reconstrói-a a partir de vários fotogramas: "
-"NVIDIA DLSS (GPU RTX) ou AMD FSR 3.1 (qualquer GPU). Contornos mais nítidos e estáveis do que com "
-"a ampliação do jogo; o HUD continua nítido."
+"NVIDIA DLSS (GPU RTX), AMD FSR 3.1 (qualquer GPU) ou AMD FSR 4 (as GPU Radeon que a sua "
+"biblioteca suporta). Contornos mais nítidos e estáveis do que com a ampliação do jogo; o HUD "
+"continua nítido."
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -734,10 +757,10 @@ msgstr "Qualidade do aumento de escala"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"A parte da resolução do ecrã a que a corrida é renderizada: Nativo (DLAA) 100 %, Qualidade 67 %, "
+"A parte da resolução do ecrã a que a corrida é renderizada: Nativo 100 %, Qualidade 67 %, "
 "Equilibrado 58 %, Desempenho 50 %, Desempenho ultra 33 %. Aplica-se no próximo arranque."
 
 msgctxt "UI_MENU_TQ_NATIVE"
@@ -759,6 +782,10 @@ msgstr "Desempenho"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "Desempenho ultra"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "AA nativo"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -1069,6 +1096,28 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "Surround 5.1"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "Música do ecrã de título"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"Original toca o tema do título do jogo. Aleatória escolhe em cada arranque um dos temas dos menus "
+"(o do título, o mesmo sem a abertura de metais, a seleção de circuito, a observação e a "
+"repetição). Aplica-se no próximo arranque."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "Original"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "Aleatória"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "Silenciar em segundo plano"
@@ -1185,6 +1234,30 @@ msgid ""
 msgstr ""
 "Desligado: o jogo ignora o teclado e o rato (só comandos) e o cursor fica livre. Esc continua a "
 "abrir este menu."
+
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "Ecrã tátil"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr ""
+"Um ecrã tátil (Steam Deck, portáteis) funciona como o da consola: o jogo vê os teus dedos sobre a "
+"imagem."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "Rato como ecrã tátil"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr ""
+"O botão esquerdo do rato toca o ecrã onde está o cursor. A câmara com o rato fica desligada "
+"enquanto isto estiver ativo."
 
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
@@ -1330,6 +1403,18 @@ msgid ""
 msgstr ""
 "Ligado: premir o painel tátil de um DualShock 4 ou DualSense abre ou fecha este menu. Desligado: "
 "o painel tátil não faz nada."
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc abre o menu"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"Ligado: Esc abre este menu, tal como F1. Desligado: só F1 o abre, para frontends como o LaunchBox "
+"que fecham o jogo com Esc. Com o menu aberto, Esc continua a voltar atrás."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1972,6 +2057,10 @@ msgctxt "UI_BIND_FPCAM"
 msgid "First-Person Camera"
 msgstr "Câmara na primeira pessoa"
 
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "Abanar o comando"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "Acelerar; confirmar nos menus."
@@ -2051,6 +2140,18 @@ msgstr ""
 "Alterna a câmara de corrida entre atrás do kart e o banco do piloto, como Câmara na primeira "
 "pessoa do separador Ecrã. Uma tecla ou um botão do comando ou do volante, que então deixa de "
 "chegar ao jogo; não se podem usar os botões do rato nem F2 a F5."
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"Enquanto o manténs premido, o jogo lê o comando como se o estivesses a abanar, para comandos sem "
+"sensores de movimento. Os que os têm (DualSense, DualShock 4, comandos da Switch) também podem "
+"simplesmente ser abanados. Uma tecla, um botão do rato ou um botão do comando, que deixa então de "
+"chegar ao jogo; não é possível usar de F2 a F5."
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -3512,6 +3613,48 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "Criar cópia"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "Importar uma partida"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr ""
+"Substitui a partida de %s por uma de um emulador ou de uma ferramenta de cópias: escolha a pasta "
+"que tem Play lá dentro. Antes é feita uma cópia da partida atual"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "Escolher pasta"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "Importada. A partida anterior está nas cópias: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "Importada"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "Não há nenhuma partida em %s: escolha a pasta que tem a pasta Play lá dentro"
+
+#. An import of the player's own save folder or one of its backups.
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "Essa pasta já é a partida deste jogador"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -3552,22 +3695,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "Adicionado ao Steam"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "Adicionado: reinicia o Steam para o veres"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "O Steam está aberto: fecha-o e volta a adicionar o jogo"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "Atualizados %d de %d perfis do Steam"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "Atualizados %d de %d perfis do Steam. Reinicia o Steam para ver o atalho."
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -4502,6 +4639,23 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "Mais alto"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "Fotogramas do menu"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr ""
+"Frequência de atualização do novo menu no jogo enquanto está aberto, independente dos fotogramas "
+"do jogo. «Igual ao jogo» desenha o menu só quando o jogo mostra um fotograma."
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "Igual ao jogo"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"
@@ -4518,3 +4672,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "Experimentar"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "A preparar shaders"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "A carregar shaders..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "A compilar bibliotecas de shaders (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "A compilar pipelines (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"O primeiro arranque e o primeiro após atualizar o controlador compilam os gráficos; os seguintes "
+"são mais rápidos. Fechar a janela é seguro."

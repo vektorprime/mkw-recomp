@@ -1,0 +1,35 @@
+site	form	function	value	field	census
+main+0x6c1320	tick	main+0x6c12a0	2	0x20	sometimes calls=6 frames=3 of span 18
+main+0x6d86d4	tick	main+0x6d8670	4	0xb8	sometimes calls=76 frames=9 of span 3019
+main+0x7394ac	tick	main+0x739490	2	8	sometimes calls=4080 frames=219 of span 8107
+main+0x7b5638	lerp	main+0x7b55e0	6.43016629e-40	8	sometimes calls=1384 frames=72 of span 8943
+main+0x8272d0	tick	main+0x825c40	10	0x128	sometimes calls=934 frames=399 of span 10686
+main+0x831d0c	tick	main+0x831cf0	2	8	sometimes calls=867 frames=4 of span 3011
+main+0x85bce4	count	main+0x85b940	-	0xe0	sometimes calls=2870 frames=191 of span 10110
+main+0x85bd38	tick	main+0x85b940	8	0xe0	sometimes calls=2870 frames=191 of span 10110
+main+0x87befc	tick	main+0x87be60	16	0x118	never
+main+0x87bfa4	count	main+0x87be60	-	0x430	never
+main+0x87c0c0	count	main+0x87be60	-	0x220	never
+main+0x87c10c	count	main+0x87be60	-	0x538	never
+main+0x87c1b0	tick	main+0x87be60	16	0x328	never
+main+0x87cea4	tick	main+0x87ce10	239	0x288	sometimes calls=1266 frames=628 of span 4006
+main+0x8865ac	tick	main+0x886590	2	8	sometimes calls=211 frames=16 of span 726
+main+0x8929ec	tick	main+0x8929d0	2	8	sometimes calls=23 frames=2 of span 296
+main+0x94e9d4	tick	main+0x94e2c0	2	0x228	sometimes calls=364 frames=120 of span 7570
+main+0x98fae8	tick	main+0x98fa90	2	0x10	sometimes calls=546 frames=76 of span 9220
+main+0xa0639c	tick	main+0xa06380	2	8	sometimes calls=91 frames=17 of span 2969
+main+0xa0bb38	tick	main+0xa0ba80	2	0x40	sometimes calls=38 frames=8 of span 2103
+main+0xa73c6c	lerp	main+0xa73b50	9.09494715e-14	0x20	sometimes calls=3 frames=2 of span 34
+main+0xa8d184	count	main+0xa8d090	-	0x1938	sometimes calls=93 frames=82 of span 2913
+main+0xa91410	tick	main+0xa913d0	150	0xfc	sometimes calls=916 frames=784 of span 2784
+main+0xa91808	lerp	main+0xa915b0	0.100000001	0x60	sometimes calls=916 frames=784 of span 2785
+main+0xa97248	tick	main+0xa970d0	2	0x20	sometimes calls=549 frames=103 of span 8611
+main+0xa9f364	tick	main+0xa9d240	10	0x124	sometimes calls=1206 frames=668 of span 2800
+main+0xab1be0	tick	main+0xab1b60	5	0x30	never
+main+0xab218c	tick	main+0xab2110	2	0x20	never
+main+0xab2d74	tick	main+0xab2b40	5	0x30	sometimes calls=30 frames=9 of span 3436
+main+0xab2e0c	tick	main+0xab2b40	2	0x20	sometimes calls=30 frames=9 of span 3436
+main+0xab5ed8	tick	main+0xab59f0	2	0x20	sometimes calls=428 frames=53 of span 2177
+main+0xafb250	tick	main+0xafad30	7	0x20c	sometimes calls=2 frames=2 of span 1339
+main+0xafda44	lerp	main+0xafd700	9.99999975e-06	0x208	never
+main+0xb05fd0	tick	main+0xb05d40	2	0x7a8	sometimes calls=174 frames=49 of span 9939

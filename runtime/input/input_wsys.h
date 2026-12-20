@@ -14,3 +14,7 @@ void ikb_menu_closed(void);                   // the menu closed: a capture that
 
 // ---- what input.c provides the back end
 int input_cursor_allowed(void);               // no text entry or menu open, the mouse camera and the keyboard and mouse on, input not disabled
+// What reaches the game's touch screen (input_touch.c): 0 nothing (MKW_TOUCH off, a text entry, the menu or a plugin's
+// overlay open, input disabled), 1 the window's fingers, 2 the left mouse button too (MKW_MOUSE_TOUCH; the cursor is
+// then never captured for the mouse camera)
+int input_touch_mode(void);

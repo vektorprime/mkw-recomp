@@ -498,3 +498,17 @@ int overlay_picture_height(int picture_h) {
     const int want = static_cast<int>(std::ceil(tile * H.scale));
     return want < picture_h ? want : picture_h;
 }
+
+int overlay_can_redraw(void) {
+    if (H.native.load(std::memory_order_relaxed) != 1 || !H.fonts || !H.view || !H.showing) return 0;
+    // Wait for one real game frame after an open/close toggle so picture_frame captures a fresh full-res picture.
+    if ((menu_is_open() != 0) != H.open_seen) return 0;
+    if (!H.view->OpaqueAt(SDL_GetTicks())) return 0;
+    if ((H.view->Moving() || H.view->Tile() > 0) && !plugins_overlay_picture_ready()) return 0;
+    return 1;
+}
+
+int overlay_active_for_menu_fps(void) {
+    if (H.native.load(std::memory_order_relaxed) != 1 || !H.fonts || !H.view) return 0;
+    return (H.showing || menu_is_open() != 0) ? 1 : 0;
+}

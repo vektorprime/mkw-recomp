@@ -653,6 +653,16 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "ON + 부스트"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr "GPU가 허용하는 한 늦게 각 프레임을 시작해 입력이 화면에 더 빨리 반영됩니다. AMD Radeon GPU 전용."
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "AI 업스케일링"
@@ -673,14 +683,23 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "%s 다운로드 완료: 다시 시작하면 적용됩니다."
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"AMD는 Linux용 FSR 4를 배포하지 않습니다. amd_fidelityfx_upscaler_vk.so 이름의 Vulkan 빌드 라이브러리를 게임 폴더에 넣으면 다음 "
+"실행부터 사용됩니다. 그 전까지는 FSR 3.1이 대신 동작합니다."
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
-"레이스를 더 낮은 해상도로 렌더링하고 여러 프레임으로 다시 구성합니다. NVIDIA DLSS(RTX GPU) 또는 AMD FSR 3.1(모든 GPU). 게임 자체 확대보다 "
-"가장자리가 더 선명하고 안정적이며, HUD는 선명하게 유지됩니다."
+"레이스를 더 낮은 해상도로 렌더링하고 여러 프레임으로 다시 구성합니다. NVIDIA DLSS(RTX GPU), AMD FSR 3.1(모든 GPU) 또는 AMD FSR "
+"4(라이브러리가 지원하는 Radeon GPU). 게임 자체 확대보다 가장자리가 더 선명하고 안정적이며, HUD는 선명하게 유지됩니다."
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -688,11 +707,10 @@ msgstr "업스케일링 품질"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"화면 해상도 대비 레이스를 렌더링하는 비율입니다: 네이티브(DLAA) 100 %, 품질 67 %, 균형 58 %, 성능 50 %, 울트라 성능 33 %. 다음 시작 때 "
-"적용됩니다."
+"화면 해상도 대비 레이스를 렌더링하는 비율입니다: 네이티브 100 %, 품질 67 %, 균형 58 %, 성능 50 %, 울트라 성능 33 %. 다음 시작 때 적용됩니다."
 
 msgctxt "UI_MENU_TQ_NATIVE"
 msgid "Native (DLAA)"
@@ -713,6 +731,10 @@ msgstr "성능"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "울트라 성능"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "네이티브 AA"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -1004,6 +1026,27 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1 서라운드"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "타이틀 화면 음악"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"원본은 게임의 타이틀 테마를 재생합니다. 무작위는 실행할 때마다 메뉴 테마(타이틀, 금관 도입부가 없는 타이틀, 코스 선택, 관전, 리플레이) 중 하나를 고릅니다. 다음 "
+"실행부터 적용됩니다."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "원본"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "무작위"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "백그라운드에서 음소거"
@@ -1112,6 +1155,26 @@ msgid ""
 "Off: the game ignores the keyboard and the mouse (controllers only) and the mouse cursor stays "
 "free. Esc still opens this menu."
 msgstr "끔: 게임이 키보드와 마우스를 무시하고(컨트롤러만 사용) 마우스 커서가 자유롭게 유지됩니다. Esc로 이 메뉴는 계속 열 수 있습니다."
+
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "터치스크린"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "터치스크린(Steam Deck, 노트북)이 본체 화면처럼 작동합니다. 게임이 화면 위의 손가락을 인식합니다."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "마우스를 터치스크린으로"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "마우스 왼쪽 버튼이 커서 위치의 화면을 터치합니다. 켜져 있는 동안 마우스 카메라는 꺼집니다."
 
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
@@ -1244,6 +1307,18 @@ msgid ""
 "On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
 "touchpad does nothing."
 msgstr "켜짐: DualShock 4 또는 DualSense의 터치패드를 누르면 이 메뉴가 열리거나 닫힙니다. 꺼짐: 터치패드는 아무 동작도 하지 않습니다."
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc로 메뉴 열기"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"켜기: F1처럼 Esc로 이 메뉴를 엽니다. 끄기: F1로만 엽니다. Esc로 게임을 종료하는 LaunchBox 같은 프런트엔드용입니다. 메뉴가 열려 있을 때 Esc는 계속 "
+"뒤로 가기입니다."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1846,6 +1921,10 @@ msgctxt "UI_BIND_FPCAM"
 msgid "First-Person Camera"
 msgstr "1인칭 카메라"
 
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "컨트롤러 흔들기"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "액셀. 메뉴에서는 결정."
@@ -1923,6 +2002,16 @@ msgid ""
 msgstr ""
 "레이스 카메라를 카트 뒤와 운전석 사이에서 전환합니다. 화면 탭의 1인칭 카메라와 같습니다. 키, 컨트롤러 또는 레이싱 휠 버튼을 쓸 수 있으며, 지정한 버튼은 게임에 "
 "전달되지 않습니다. 마우스 버튼과 F2~F5는 사용할 수 없습니다."
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"누르고 있는 동안 게임은 컨트롤러를 흔드는 것으로 읽습니다. 모션 센서가 없는 컨트롤러용입니다. 센서가 있는 컨트롤러(DualSense, DualShock 4, Switch "
+"컨트롤러)는 그냥 흔들어도 됩니다. 키, 마우스 버튼 또는 컨트롤러 버튼이며, 그 버튼은 더 이상 게임에 전달되지 않습니다. F2~F5는 사용할 수 없습니다."
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -3347,6 +3436,46 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "백업 만들기"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "세이브 가져오기"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr "%s의 세이브를 에뮬레이터나 백업 도구의 세이브로 바꿉니다. 안에 Play가 있는 폴더를 고르세요. 지금 세이브는 먼저 백업됩니다"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "폴더 선택"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "가져왔습니다. 이전 세이브는 백업에 있습니다: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "가져왔습니다"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "%s에 세이브가 없습니다. 안에 Play 폴더가 있는 폴더를 고르세요"
+
+#. An import of the player's own save folder or one of its backups.
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "그 폴더는 이미 이 플레이어의 세이브입니다"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -3387,22 +3516,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "Steam에 추가됨"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "추가됨: 보려면 Steam을 다시 시작하세요"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "Steam이 열려 있습니다. Steam을 닫은 뒤 게임을 다시 추가하세요"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "Steam 프로필 %d/%d개 업데이트됨"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "Steam 프로필 %d/%d개 업데이트됨. 바로가기를 보려면 Steam을 다시 시작하세요."
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -4305,6 +4428,21 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "더 높음"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "메뉴 프레임 속도"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr "새 게임 내 메뉴가 열려 있는 동안의 새로 고침 빈도로, 게임 프레임 속도와 별개입니다. \"게임과 같음\"은 게임이 프레임을 표시할 때만 메뉴를 그립니다."
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "게임과 같음"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"
@@ -4319,3 +4457,28 @@ msgstr "컨트롤러에 맞춘 새 시작 화면과 게임 내 메뉴입니다. 
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "사용해 보기"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "셰이더 준비 중"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "셰이더 불러오는 중..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "셰이더 라이브러리 생성 중 (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "파이프라인 생성 중 (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr "처음 실행하거나 드라이버를 업데이트한 뒤 첫 실행 시 그래픽을 구성합니다. 이후 실행은 더 빠릅니다. 창을 닫아도 안전합니다."

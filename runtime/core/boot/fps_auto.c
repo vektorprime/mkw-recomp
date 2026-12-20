@@ -58,6 +58,11 @@
 // time from TRIAL_GRACE_S on and ends at once when it does: a failed one costs the grace and about LOSS_FRAME_MS,
 // not a second of frames that do not fit (45 ms frames at 2: ~550 ms). median_up (game.c, MKW_FPS_AUTO_LOSS=0 or its
 // A blocks) moves up on the median alone, as before, for an A/B inside one run.
+// Below 30 fps the present interval is forced (game.c auto_want) and an up then holds HOLD_MIN_S. The median of
+// eight frames, or two hitches whose loss is capped at LOSS_FRAME_MS, was enough to cross that line: one 86 ms
+// frame among 19 ms frames locked the present at 50.00 ms for 4.9 s while the CPU's package power fell (CapFrameX,
+// Ryzen 5 3600 + RX 6800, Windows, 11/12/2026). The step past 30 fps now also needs the last DOWN_SECONDS of real
+// periods to miss 30 fps themselves. A stretch that truly runs past 33.3 ms still drops; a hitch does not.
 #define LOSS_TAU_S 2.0
 #define LOSS_SHARE 0.02
 #define LOSS_FRAME_MS 30.0
@@ -173,15 +178,37 @@ static int trial_step(FpsAuto *a, double v) {
     return 1;
 }
 
-static double median_real(const FpsAuto *a) {   // the last UP_FRAMES real periods
-    double v[UP_FRAMES];
-    for (unsigned i = 0; i < UP_FRAMES; i++) v[i] = a->real[i];
-    for (unsigned i = 1; i < UP_FRAMES; i++)
+static double median_last_real(const FpsAuto *a, unsigned count) {   // the newest `count` real periods
+    double v[FPS_AUTO_HIST];
+    unsigned n = a->n_real < FPS_AUTO_HIST ? a->n_real : FPS_AUTO_HIST;
+    if (count < n) n = count;
+    for (unsigned i = 0; i < n; i++) v[i] = a->real[(a->n_real - 1 - i) % FPS_AUTO_HIST];
+    for (unsigned i = 1; i < n; i++)
         for (unsigned j = i; j > 0 && v[j - 1] > v[j]; j--) {
             double t = v[j];
             v[j] = v[j - 1], v[j - 1] = t;
         }
-    return v[UP_FRAMES / 2];
+    return n ? v[n / 2] : 0.0;
+}
+
+// The newest real periods that cover window_ms (at least UP_FRAMES once that many exist). covered: the sum reached
+// the window, so a short run at the start is not treated as two seconds of the machine's speed.
+static unsigned recent_real_count(const FpsAuto *a, double window_ms, int *covered) {
+    unsigned avail = a->n_real < FPS_AUTO_HIST ? a->n_real : FPS_AUTO_HIST;
+    unsigned take = 0;
+    double sum = 0;
+    for (unsigned i = 0; i < avail; i++) {
+        double ms = a->real[(a->n_real - 1 - i) % FPS_AUTO_HIST];
+        if (ms <= 0) continue;
+        sum += ms;
+        take++;
+        if (take >= UP_FRAMES && sum >= window_ms) {
+            *covered = 1;
+            return take;
+        }
+    }
+    *covered = sum >= window_ms;
+    return take;
 }
 
 // measured_ms: the game's own measure of the frame; real_ms: the time since the last frame began (0 unknown); game_ms:
@@ -193,14 +220,14 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
     lose(a, real_ms, game_ms);   // at the interval the frame ran at, before anything moves it
     a->hist[a->head] = measured_ms;
     a->head = (a->head + 1) % FPS_AUTO_HIST;
-    a->real[a->n_real++ % UP_FRAMES] = real_ms;
+    a->real[a->n_real++ % FPS_AUTO_HIST] = real_ms;
     if (a->n < FPS_AUTO_HIST) a->n++;
     a->since++;
     if (a->hold) a->hold--;
     if (!a->hold_s) a->hold_s = HOLD_MIN_S;
     double v = 0;
     if (a->n >= UP_FRAMES) {
-        double m = median(a, UP_FRAMES), r = a->n_real >= UP_FRAMES ? median_real(a) : 0;
+        double m = median(a, UP_FRAMES), r = a->n_real >= UP_FRAMES ? median_last_real(a, UP_FRAMES) : 0;
         v = m > r ? m : r;
     }
     // a trial that held HOLD_MIN_S without an up: the next one from here starts over at the first wait. An up before
@@ -221,6 +248,14 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
         if (!stalled) a->fits = up <= a->iv || (!a->median_up && !losing(a, a->lost_held));
         // frames that fit, a few a whole period late (fa886-169-60-1's slowest race): one step
         if (!a->median_up && !stalled && up <= a->iv && a->iv < top(a) && losing(a, a->lost_held)) up = a->iv + 1;
+        // 30 fps is still the game's own choice (auto_want). Forcing 20 or 15 waits out HOLD_MIN_S, so it takes
+        // the last DOWN_SECONDS of real periods missing 30 fps, not eight frames and not two capped hitches.
+        int slow = 2 * rate(a) / 60;
+        if (!stalled && up > slow && a->iv <= slow) {
+            int covered = 0;
+            unsigned take = recent_real_count(a, DOWN_SECONDS * 1000.0, &covered);
+            if (covered && median_last_real(a, take) <= slow * period_ms(a)) up = slow;
+        }
         if (up > a->iv && (a->median_up || losing(a, a->lost))) {
             int undid_down = a->downed && a->since < (unsigned)(PINGPONG_S * rate(a) / a->iv);
             if (a->trial_ok) {   // the trial that held did not: as one that failed, and the hold doubles

@@ -7,7 +7,7 @@
 
 #include "cpu.h"
 
-#define RT_GAME_ABI 2   // 2: image_patches
+#define RT_GAME_ABI 3   // 2: image_patches; 3: patch_slots
 #ifndef RT_GAME_ID
 #define RT_GAME_ID "dev"   // -D from build.py: a hash of the headers the game code is compiled against
 #endif
@@ -38,6 +38,16 @@ typedef struct {
     uint32_t n;
 } RtImagePatch;
 
+// A float of the patch page the runtime derives from the game's constant when the logic rate N changes (recomp/patches.py
+// slot lines, fps-libres): the sites of what the game does once per 1/60 s step load it at N Hz.
+// v * 60/N, 1 - (1-v)^(60/N), v^(60/N), v * (60/N)^2 (a per-step acceleration of a per-step velocity)
+enum { RT_SLOT_SCALE, RT_SLOT_LERP, RT_SLOT_DECAY, RT_SLOT_SCALE2 };
+typedef struct {
+    uint32_t off;            // patch page offset
+    uint32_t rule;           // RT_SLOT_*
+    uint32_t bits;           // the game's constant, float32
+} RtPatchSlot;
+
 typedef struct {
     uint32_t abi;            // RT_GAME_ABI
     const char *id;          // RT_GAME_ID: a library built against other headers is built again, not loaded
@@ -54,6 +64,8 @@ typedef struct {
     uint8_t *patch_on;       // rt_patch_on[RT_MAX_PATCH_SETS]
     const RtImagePatch *image_patches;   // the enabled code mods' (recomp/gen.py --image), applied at load
     int nimage_patches;
+    const RtPatchSlot *patch_slots;   // recomp/patches.py slot lines
+    int npatch_slots;
 } RtGame;
 
 const RtGame *rt_game(void);           // the tables in use; fatal when there are none
@@ -68,4 +80,5 @@ void rt_fnprof_set(int on);            // the function-entry hook of the generat
 #define RT_GAME_LIB "mkwgame.so"
 #define RT_GAME_EXPORT __attribute__((visibility("default")))
 #endif
+#define RT_GAME_IMPORTS_ENTRY "mkwgame_imports"   // mkwgame.dll's: RtImports *mkwgame_imports(void) (cpu.h)
 #define RT_GAME_ENTRY "mkwgame_tables"   // the library's one export: const RtGame *mkwgame_tables(void)

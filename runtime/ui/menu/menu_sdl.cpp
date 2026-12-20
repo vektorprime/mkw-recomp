@@ -1,16 +1,18 @@
 // SDL3 adapter of the in-game menu: the window's events to menu events (menu.h).
 // Window thread (gfx_window_sdl.c's event loop, after input_sdl_event).
 //
-// F1 opens and closes the menu, Esc opens it (with the menu open, Esc goes to the menu, which closes; with the number
-// pad up, ui/menu/text_entry.h, keys go to the pad and Esc cancels it). Esc also releases
+// F1 opens and closes the menu, Esc opens it unless MKW_MENU_ESC=0 (with the menu open, Esc goes to the menu, which
+// closes; with the number pad up, ui/menu/text_entry.h, keys go to the pad and Esc cancels it). Esc also releases
 // the cursor (input_sdl.c sees the event first; closing the menu gives the capture back). While the menu is open, its
 // keys, the mouse and focus changes go to it; the game reads the keyboard through input_sdl.c and gets nothing while
 // the menu is open (input_menu). Mouse positions come in window units and go to the menu in pixels.
 #include <SDL3/SDL.h>
+#include <string.h>
 
 #include "imgui.h"
 
 extern "C" {
+#include "cfg.h"
 #include "input.h"
 #include "input_sdl.h"
 #include "plugin/plugin.h"
@@ -115,15 +117,21 @@ static bool plugin_event(const SDL_Event *e, float d) {
     return true;
 }
 
+// Whether a key press opens or closes the menu: F1, and Esc while the menu does not take the keys (with it open, Esc
+// goes to the menu, which closes itself) unless MKW_MENU_ESC=0: front ends such as LaunchBox quit the game with Esc,
+// and the menu flashed open and could take a setting change on the way out (discussion #1286).
+static bool toggles_menu(SDL_Scancode sc, bool repeat, bool menu_has_keys, bool esc_opens) {
+    if (repeat) return false;
+    return sc == SDL_SCANCODE_F1 || (sc == SDL_SCANCODE_ESCAPE && esc_opens && !menu_has_keys);
+}
+
 extern "C" void menu_sdl_event(const SDL_Event *e) {
     float d = (float)gfx_window_sdl_density();
     if (plugin_event(e, d)) return;
     overlay_sdl_event(e, d);   // ui/overlay: the native overlay sees what the menu gets (it takes nothing away)
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
-        // Esc with the menu open (opened by F1 too) is not a toggle here: it goes to the menu, which closes itself
-        if (!e->key.repeat && (e->key.scancode == SDL_SCANCODE_F1 ||
-                               (e->key.scancode == SDL_SCANCODE_ESCAPE && !takes_input()))) {
+        if (toggles_menu(e->key.scancode, e->key.repeat, takes_input(), strcmp(cfg_value("MKW_MENU_ESC"), "0") != 0)) {
             menu_toggle();
             return;
         }

@@ -244,6 +244,8 @@ static ToolsView tools_of() {
     v.job.phase = TOOL_DONE;
     snprintf(v.job.line, sizeof v.job.line, "C:/Users/Player/Games/MKW/backups/Mario-2026-11-29.zip");
     v.shortcut_note = "";
+    v.import_note = "Replaces Mario's save with one from an emulator or a backup tool: choose the folder with Play inside. "
+                    "The current save is backed up first";
     return v;
 }
 
@@ -644,6 +646,7 @@ static void test_others() {
         auto body = [&](Ui &ui) {
             const ToolsOut o = tools_view(ui, v, r.rect);
             got.lastrun_open |= o.lastrun_open, got.lastrun_dismiss |= o.lastrun_dismiss, got.backup |= o.backup;
+            got.import_save |= o.import_save;
             got.updates |= o.updates, got.report |= o.report;
         };
         r.Settle(body, "tools");
@@ -656,12 +659,18 @@ static void test_others() {
         r.ui.SetFocus("tools.backup");
         r.Press(Pad::Accept, body, "tools");
         CHECK(got.backup);
+        r.ui.SetFocus("tools.import");   // Import a save (#984): asks for the folder
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(got.import_save);
         v.job.phase = TOOL_RUNNING;   // one job at a time
-        got.backup = false;
+        got.backup = got.import_save = false;
         r.Settle(body, "tools");
         r.ui.SetFocus("tools.backup");
         r.Press(Pad::Accept, body, "tools");
         CHECK(!got.backup);
+        r.ui.SetFocus("tools.import");
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(!got.import_save);
     }
 }
 

@@ -58,7 +58,7 @@ VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCr
 // holding 946 MiB: the idle ones alone were looked at.
 int vk_texture_trim(uint64_t bytes) {
     VkCtx *c = vk_ctx();
-    if (!c || !plat_rmutex_trylock(&tex_lock)) return 0;
+    if (!c || !trylock_excl()) return 0;
     uint64_t freed = 0;
     int dropped = 0;
     while (rel_head && freed < bytes) {
@@ -121,7 +121,12 @@ static void own_remove(Tex *e) {
     plat_mutex_unlock(&owned_lock);
 }
 
+// Under the texture lock. Entries before this cursor cannot become recreatable while released:
+// write-back clears gpu_dirty but leaves gpu_owned set. Taking one back unlinks it before reuse.
+static Tex *rel_scan;
+
 void rel_append(Tex *e) {
+    if (!rel_scan) rel_scan = e;
     VkCtx *c = vk_ctx();
     VmaAllocationInfo vi = {0};
     if (e->alloc && c) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
@@ -134,6 +139,7 @@ void rel_append(Tex *e) {
 }
 
 void rel_unlink(Tex *e) {
+    if (rel_scan == e) rel_scan = e->rel_next;
     released_bytes -= e->rel_bytes, e->rel_bytes = 0;
     if (e->rel_prev) e->rel_prev->rel_next = e->rel_next;
     else rel_head = e->rel_next;
@@ -193,7 +199,7 @@ void destroy_idle(Tex *e) {
 }
 
 // Released entries with another descriptor at the same address are replaced; past RELEASED_MAX released entries the
-// oldest one goes at each release (it comes back on demand, a mirrored one re-uploaded from its storage). TotK
+// oldest recreatable one goes first (it comes back on demand, a mirrored one re-uploaded from its storage). TotK
 // finalizes and initializes transient textures every frame, so a released entry is mostly taken back within frames.
 // Dropping all of them at once when the count passed 4096 destroyed thousands of images in one frame: 333-422 ms
 // frames every 40-50 s on a GTX 1050 Ti, then the textures still in use were created and uploaded again.
@@ -220,12 +226,13 @@ static uint64_t released_cap(void) {
     return cap;
 }
 
-// Past the count the oldest goes, as before. Past the memory only entries whose contents come back with them go: a
-// mirror of CPU-visible storage the GPU never wrote, re-uploaded on demand (evict_idle's rule). A render target or
-// another GPU-written image taken back at the same address would come back without what was drawn there, which the
-// console keeps (the same memory); the count's rule takes that risk only past 2 048 entries. On the 8 GB laptop the
-// recreatable ones were enough: the cap was never passed in two cups (no "over the cap" line).
-static int recreatable(const Tex *e) { return e->pub.mirrored && !e->pub.gpu_owned && !e->gpu_dirty; }
+// Past the count or memory cap, entries whose contents come back with them go first, oldest first: a mirror of
+// CPU-visible storage the GPU never wrote, re-uploaded on demand (evict_idle's rule). A render target or another
+// GPU-written image taken back at the same address would come back without what was drawn there, which the console
+// keeps (the same memory); only if more than RELEASED_MAX non-recreatable entries are released at once does the count
+// rule fall back to dropping the oldest regardless. On the 8 GB laptop the recreatable ones were enough: the cap was
+// never passed in two cups (no "over the cap" line).
+int tex_recreatable(const Tex *e) { return e->pub.mirrored && !e->pub.gpu_owned && !e->gpu_dirty; }
 
 // A released GPU-written entry is kept for what was drawn in it, which the console keeps in the same memory. But only
 // until another image is written over that memory: then the console holds the newer contents there, and the entry has
@@ -259,7 +266,7 @@ static void drop_overwritten(void) {
     qsort(w, (size_t)nw, sizeof *w, by_lo);
     uint64_t over = released_bytes - released_cap(), freed = 0;   // the caller: over the cap
     for (Tex *e = rel_head; e && freed < over; e = e->rel_next) {
-        if (recreatable(e) || e->sparse || !e->wr_fence || !e->t.L.size) continue;
+        if (tex_recreatable(e) || e->sparse || !e->wr_fence || !e->t.L.size) continue;
         uint64_t lo = e->key.addr, hi = lo + e->t.L.size, from = lo > WRITER_SPAN ? lo - WRITER_SPAN : 0;
         int a = 0, b = nw;   // the first writer starting at from or later
         while (a < b) {
@@ -275,12 +282,14 @@ static void drop_overwritten(void) {
 }
 
 void sweep_released(void) {
+    // Check each release once instead of walking up to 2 048 retained GPU images on every release at the cap.
+    while (rel_scan && (nreleased > RELEASED_MAX || released_bytes > released_cap())) {
+        Tex *e = rel_scan;
+        rel_scan = e->rel_next;
+        if (tex_recreatable(e)) destroy_idle(e);
+    }
     while (nreleased > RELEASED_MAX && rel_head) destroy_idle(rel_head);
     if (released_bytes <= released_cap()) return;
-    for (Tex *e = rel_head, *next; e && released_bytes > released_cap(); e = next) {
-        next = e->rel_next;
-        if (recreatable(e)) destroy_idle(e);
-    }
     // The search walks every entry: only once the kept ones grew 64 MiB since the last one (a release at a time
     // otherwise, on the replay thread).
     // MKW_TEX_OVERWRITTEN=0 (a measurement): kept as before, for comparing a run with and without.

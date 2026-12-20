@@ -1,0 +1,30 @@
+site	verdict	const_site	kind	value	note
+main+0x2565d7c	OUT	-	-	-	Chain/hit counter p[1]=min(p[1],2)+1 on a new hit while timer p[0]>0, then p[0]=300 (f_702565d60.c:9-16); event count, not time. Its countdown is the EXTRA row 0x2565d9c
+main+0x2565d9c	TICK	-	-	-	EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=max(p[0],1)-1 (csinc arm, then subs #1); at 0 resets p[1]. 300-step timer set at 0x2565d84. test: eq (b.eq after subs); repeats: yes (idempotent, re-zeroes p[1])
+main+0x2577a30	TICK	-	-	-	Field 0x70 +1 per call while state(0x18)==1, done when old value >0x1c (f_70025779f0.c:19-22); state 0 resets it; 29 steps. Same function compares. test: order
+main+0x259391c	OUT	-	-	-	Red-black tree insert fixup: remaining-depth counter and path bits of a std::map insert (f_7002593900.c:16-25), not time
+main+0x25f39ac	TICK	-	-	-	Field 0x18c +1 per call while parent+0x160 has +0x180/+0x188 set; >5 enables f_70025f39f0 each call (f_70025f3920.c:27-30). Also passed to a vcall (:17); reset not seen here. test: order
+main+0x2603344	OUT	-	-	-	fmov s8,#0.25 is a geometry constant (quad size, vertex scale 0.25 in f_70026032f0.c:35,67-72), no smoothing. The +1 at lVar2+0xa8 (:85) is a draw count compared ==param_1+0x48c, not time
+main+0x26278c4	OUT	-	-	-	fmov s5,#0.5 is the midpoint average of two bounding spheres (f_7002627790.c:49-52), geometry merge, not a smoothing
+main+0x265c820	OUT	-	-	-	Array cursor field 0x27c: slot index of an event record being filled, wraps by size at 0x280 (f_700265c5d0.c:53-57,147-148)
+main+0x26641f8	OUT	-	-	-	Ring index 0xa5c of 100 debug-draw instances (f_7002664180.c:52-55, wraps at 100); not time
+main+0x2665ab0	KEEP	-	-	-	Field 0x1dc +1 per call, ==3 returns 2 = buffer-ready after 3 calls (f_70026659f0.c:22-31); caller 2665390 flips a double-buffer index (1-x): render frames-in-flight, must follow images
+main+0x267b020	OUT	-	-	-	Sweep site is not a +1 (add w8,w8,w8,lsl#1 = n*3); f_700267af40.c: 16-slot polygon/buffer pools of element counts (:54,67,239), not time
+main+0x267b180	OUT	-	-	-	Sweep site is not a +1 (sub w9,w9,#1 on a loop/slot count, unverified which); f_700267af40.c: 16-slot polygon/buffer pools of element counts (:54,67,239), not time
+main+0x267b1f0	OUT	-	-	-	Sweep site is not a +1 (add w8,w8,w8,lsl#1 = n*3); f_700267af40.c: 16-slot polygon/buffer pools of element counts (:54,67,239), not time
+main+0x267b2a8	OUT	-	-	-	sub #1 of count field 0x10 (pool of items) in f_700267af40; item count, not time
+main+0x26bdd54	OUT	-	-	-	Counts characters that are not 0xd/newline into field 4 while scanning text in f_70026bdb50 (text parser, caller 26bd4c0); not time
+main+0x26be91c	OUT	-	-	-	Red-black tree fixup depth counter w8-1 (disasm 26be900..26be92c, same as 2593900), not time
+main+0x26e5964	KEEP	-	-	-	Audio loudness meter (BS.1770: log10, -0.691, f_70026e54d0.c:282-300): field 0x3ec counts audio blocks, 80 of them averaged (:303-316); driven by the audio clock, not logic steps
+main+0x26e59ec	KEEP	-	-	-	Audio loudness meter (BS.1770: log10, -0.691, f_70026e54d0.c:282-300): field 0x3f0 counts audio blocks, 80 of them averaged (:303-316); driven by the audio clock, not logic steps
+main+0x26e5a40	KEEP	-	-	-	Audio loudness meter (BS.1770: log10, -0.691, f_70026e54d0.c:282-300): field 0x3f4 counts audio blocks, 80 of them averaged (:303-316); driven by the audio clock, not logic steps
+main+0x26e5a94	KEEP	-	-	-	Audio loudness meter (BS.1770: log10, -0.691, f_70026e54d0.c:282-300): field 0x3f8 counts audio blocks, 80 of them averaged (:303-316); driven by the audio clock, not logic steps
+main+0x26fb264	OUT	-	-	-	0.707 (1/sqrt2) is an ambisonic/reverb DSP matrix coefficient per audio sample (f_70026fb1a0.c:74-102), not a smoothing of game state; const site is a stack/field ldr, sweep loose
+main+0x2709454	KEEP	-	-	-	Poll counter 0xa0 +1 per call, each call SleepThreads ticks/200 (5 ms, disasm 27093a0-27093cc, 2709440); >0x28 every 40 polls fires f_7000589f30 (f_7002709340.c:39-51); wall-clock wait loop, not steps
+main+0x273514c	OUT	-	-	-	Red-black tree fixup depth counter w8-1 (disasm 2735130..273514c), not time
+main+0x28533a0	OUT	-	-	-	0.159154937=1/2pi only wraps angles (f_7002853200.c:68,79 -6.2831855); function takes dt (param_1) and uses param_1*rate (:67), already time based; sweep site is a field ldr
+main+0x28fa0e0	OUT	-	-	-	Append count field 0x118 (max 16 entries) of a pending-list (f_70028fa0a0.c:14,21); caller 1a2670/1ae930 events, not time
+main+0x28fa1a8	OUT	-	-	-	Append count field 0x328 (max 16) of a pending-list (f_70028fa0a0.c:43,50); not time
+main+0x2976f8c	OUT	-	-	-	Field 0x27c = iteration index used to pick a format string by digits (<10, <100) (f_7002976bb0.c:121-127), naming/debug capture, not time
+main+0x2977c4c	OUT	-	-	-	Red-black tree fixup depth counter w8-1 (disasm 2977c30..2977c4c), not time
+main+0x2ac3bf8	OUT	-	-	-	Value 6.4e-40 is a denormal, sweep junk; ldr s4,[x8,#8] loads a vector z. f_7002ac3bd0.c is a rotation of two vectors by sin/cos params (:22-35), not a smoothing

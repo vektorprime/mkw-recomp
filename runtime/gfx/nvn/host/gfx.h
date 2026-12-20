@@ -20,6 +20,7 @@ const OvNvState *ov_nv_state(void);                        // ov_gfx.c
 
 // ---- window, vsync, focus (gfx_present.c and the window back end, gfx_wsys.h; vk_device.c). Host threads only; never run guest code.
 void gfx_window_start(void);                               // window thread, Vulkan device, swapchain; idempotent
+void gfx_window_prewarm(int phase, uint32_t done, uint32_t total);   // the window at boot with prewarm progress (#1166)
 void gfx_window_early(void);                               // the window at boot, black until the first image
 void gfx_vsync_bind(uint64_t system_event);                // nn::vi vsync event; signalled at 60 Hz
 float gfx_hdr_headroom(void);   // peak over paper white for the RenoDX programs (gfx_hdr.c); 0: unknown
@@ -38,6 +39,11 @@ int gfx_window_pause(int on);      // the pause key (core/hacks/pause.c): HOME a
 int gfx_window_paused(void);
 int gfx_window_lines(void);   // lines of the picture the window will show (monitor in fullscreen); 0 unknown
 int gfx_window_shape(int *w, int *h);   // its width and lines; 0 unknown (w and h then untouched)
+// The rectangle {x, y, w, h} of the game's 16:9 canvas in the last present (the picture, or its middle 16:9 with
+// MKW_ASPECT: gfx_canvas_rect), as fractions of the window: the touch screen's panel (input/input_touch.c); the whole
+// window before the first present. Any thread.
+void gfx_picture_rect(float out[4]);
+void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]);
 
 // ---- prepared shaders (gfx_shader.c)
 enum { GFX_STAGE_VS, GFX_STAGE_TCS, GFX_STAGE_TES, GFX_STAGE_GS, GFX_STAGE_FS, GFX_STAGE_CS };
@@ -194,5 +200,6 @@ uint64_t nvn_proc_address(const char *name);               // synthetic host add
 typedef struct { uint64_t frames, nvn_calls, nvn_distinct, unimplemented, validation_errors, shader_failures,
                  draws_skipped; } GfxStats;
 GfxStats gfx_stats(void);
+uint64_t gfx_frame_next(void);   // the frame the game thread is on, as its present will number it (gfx_present.c)
 void rt_frame_presented(const tex_t *t, uint64_t n);       // boot.c: --frames N ends the run after the Nth present
                                                            // (saves --shot first through read_texels)

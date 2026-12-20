@@ -8,6 +8,7 @@ scripted guest memory map and uniform snapshot:
   without the copy binds guest memory again, not the earlier submission's copy (9fbe69fc).
 - otherwise a stream with the same range and no memory change is not resolved again, and a draw binding what is
   already bound records nothing.
+- once B.vb_valid is set, only the contiguous dirty subrange [first, last] is rebound.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_cb.py
 """
@@ -73,8 +74,8 @@ static int vk_mem_resolve(uint64_t a, int need, VkMemSpan *sp) {
 static void seg_cap_span(uint64_t a, VkMemSpan *o, VkBuffer b) { (void)a, (void)o, (void)b; }
 static void vkCmdBindVertexBuffers2(int cb, int first, int n, const VkBuffer *b, const VkDeviceSize *o,
                                     const VkDeviceSize *sz, const VkDeviceSize *st) {
-    (void)cb, (void)first, (void)n, (void)o, (void)sz, (void)st;
-    printf("bind %#llx\n", (unsigned long long)b[0]);
+    (void)cb, (void)o, (void)sz, (void)st;
+    printf("bind %d+%d %#llx\n", first, n, (unsigned long long)b[0]);
 }
 static void vk_mem_count(int c, int u, uint64_t n) { (void)c, (void)u, (void)n; }
 static void vk_mem_bound_note(void *p) { (void)p; }
@@ -99,6 +100,12 @@ int main(void) {
     draw("large", 0x20000, 8192);
     seg_cap = 1;
     draw("seg", 0x20000, 256);
+    static VkExec ex2;
+    ex2.vbuf[0] = (NVNbufferRange){0x20000, 256};
+    ex2.vbuf[3] = (NVNbufferRange){0x30000, 512};
+    ex2.vbuf[5] = (NVNbufferRange){0x50000, 512};
+    bind_vertex_buffers(&ex2, (1u << 0) | (1u << 3) | (1u << 5));
+    printf("subrange %#llx %#llx\n", (unsigned long long)B.vb[3], (unsigned long long)B.vb[5]);
     return 0;
 }
 """
@@ -114,13 +121,17 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
 
 
 def test_a_stream_binds_the_submits_copy_within_its_limit(out: list[str]) -> None:
-    assert out[:2] == ["bind 0x5a", "snap 0x5a resolved 0"]  # 9fbe69fc, #982
+    assert out[:2] == ["bind 0+17 0x5a", "snap 0x5a resolved 0"]  # 9fbe69fc, #982
     assert "large 0x6e resolved 1" in out and "seg 0x6e resolved 1" in out
 
 
 def test_a_copy_is_not_reused_by_the_next_draw(out: list[str]) -> None:
-    assert out[2:4] == ["bind 0x6e", "after 0x6e resolved 1"]  # 9fbe69fc
+    assert out[2:4] == ["bind 0+1 0x6e", "after 0x6e resolved 1"]  # 9fbe69fc
 
 
 def test_an_unchanged_stream_is_neither_resolved_nor_bound_again(out: list[str]) -> None:
     assert out[4] == "same 0x6e resolved 0"
+
+
+def test_only_the_dirty_subrange_is_rebound(out: list[str]) -> None:
+    assert out[-2:] == ["bind 3+3 0x6e", "subrange 0x6e 0x6e"]

@@ -833,11 +833,15 @@ OBJ(NVNcommandBuffer, cmdB);
 OBJ(NVNevent, evE);
 OBJ(NVNevent, evF);
 static int order_submit(const void *q, uint64_t h) {   // 1 held (filled once its episode closes)
-    void *fe, *slot;
+    void *fe = NULL, *slot;
     nvn_submit_prepare(&h, 1);
     if (!nvn_qorder_submit(q, &h, 1, &fe)) return gfx_backend()->submit(&h, 1), 0;
-    gfx_backend()->submit_held(&slot);
-    nvn_qorder_attach(fe, slot);
+    if (fe) {
+        gfx_backend()->submit_held(&slot);
+        nvn_qorder_attach(fe, slot);
+    } else {
+        gfx_backend()->submit(NULL, 0);
+    }
     return 1;
 }
 

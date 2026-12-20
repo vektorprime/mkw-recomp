@@ -4,7 +4,7 @@ table, the device's memory and the deferred destruction scripted (each destructi
 - the released entries' memory cap (MKW_TEX_RELEASED_MIB, else a twelfth of the device budget within 256 MiB to
   2 GiB; 0 keeps none) and, past it, only recreatable ones go, oldest first: mirrors of storage the GPU never wrote.
   GPU-written ones stay (a render target taken back would come back without what was drawn there). Past 2 048
-  entries the oldest goes whatever it is.
+  entries recreatable ones go first, then the oldest whatever it is.
 - a released GPU-written entry that a later image was written over (a newer write fence on overlapping memory; an
   equal one does not count) goes, oldest first and only until the cap holds: 1.8.0's shadow map made again at each
   scene 0x24000 bytes past the last held 9.9 GB (ph4). Writers larger than 512 MiB are left out; MKW_TEX_OVERWRITTEN=0
@@ -173,6 +173,36 @@ int main(int argc, char **argv) {
         sweep_released();
         printf("left %d\n", nreleased);
     }
+    if (!strcmp(s, "churn")) {
+        for (int i = 0; i < 2048; i++) {
+            add(i % 64, (uint64_t)i, 0, 5, 1);
+            slots[i % 64] = NULL, by_key.n--;
+        }
+        for (int i = 0; i < 256; i++) {
+            add(i % 64, 2048 + i, 0, 0, 1);
+            sweep_released();
+            if (rel_scan || nreleased != 2048 || rel_head->key.addr != 0) return 2;
+        }
+        // Take the next candidate back before the sweep, then release it at the tail.
+        Tex *a = add(1, 3001, 0, 0, 1);
+        add(2, 3002, 0, 0, 1);
+        rel_unlink(a), nreleased--;
+        rel_append(a), nreleased++;
+        sweep_released();
+        printf("left %d\n", nreleased);
+    }
+    if (!strcmp(s, "count-gpu")) {   // #996: GPU-written at rel_head survives past RELEASED_MAX when recreatable ones exist
+        Tex *gpu = add(0, 0, 0, 5, 0);
+        gpu->t.L.size = 4096, gpu->released = 1, nreleased++, rel_append(gpu);
+        slots[0] = NULL, by_key.n--;
+        for (int i = 1; i < 2050; i++) {
+            Tex *e = add(i % 64, (uint64_t)i, 0, 0, 0);
+            e->t.L.size = 4096, e->released = 1, nreleased++, rel_append(e);
+            slots[i % 64] = NULL, by_key.n--;
+        }
+        sweep_released();
+        printf("head %d left %d\n", rel_head ? rel_head->id : -1, nreleased);
+    }
     if (!strcmp(s, "sparse")) {   // binds queued at 40 and a fence 30 already set
         Tex *e = add(0, 0, 1, 0, 0);
         e->sparse = 1, sparse_binds = 40, sparse_tail = 1, fence = 30;
@@ -207,11 +237,11 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
-        "rel.inc": srccut.function(SOURCE, "void rel_append(") + srccut.function(SOURCE, "void rel_unlink("),
+        "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "void destroy_tex("),
         "destroy.inc": srccut.function(SOURCE, "void destroy_tex(") + srccut.function(SOURCE, "void destroy_idle("),
         "evict.inc": srccut.between(SOURCE, "#define EVICT_IDLE", "// vk_staging out of memory"),
-        "sweep.inc": srccut.between(SOURCE, "#define RELEASED_MAX", "// Past the count the oldest goes")
-        + srccut.function(SOURCE, "static int recreatable(")
+        "sweep.inc": srccut.between(SOURCE, "#define RELEASED_MAX", "// Past the count or memory cap")
+        + srccut.function(SOURCE, "int tex_recreatable(")
         + srccut.between(SOURCE, "#define WRITER_SPAN", "void sweep_released(void)")
         + srccut.function(SOURCE, "void sweep_released("),
     }
@@ -268,6 +298,18 @@ def test_past_2048_entries_the_oldest_go_whatever_they_are(exe: Path) -> None:
     lines = out(exe, "count", MKW_TEX_RELEASED_MIB="2048")
     assert lines[-1] == "left 2048"
     assert len(lines) == 3
+
+
+def test_count_cap_does_not_rescan_retained_images_after_each_release(exe: Path) -> None:
+    lines = out(exe, "churn", MKW_TEX_RELEASED_MIB="2048")
+    assert lines[:256] == [f"destroy {i % 64} idle" for i in range(256)]
+    assert lines[256:] == ["destroy 2 idle", "destroy 1 idle", "left 2048"]
+
+
+def test_past_2048_entries_drops_recreatable_before_gpu_written(exe: Path) -> None:
+    # #996: GPU-written entry 0 at rel_head stays while recreatable entries 1 and 2 go first
+    lines = out(exe, "count-gpu", MKW_TEX_RELEASED_MIB="2048")
+    assert lines == ["destroy 1 idle", "destroy 2 idle", "head 0 left 2048"]
 
 
 def test_a_sparse_image_waits_for_its_binds_then_its_tail(exe: Path) -> None:

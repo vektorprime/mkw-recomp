@@ -29,6 +29,13 @@ static const RtGame *load_library(const char **why) {
     const RtGame *(*entry)(void) = lib ? (const RtGame *(*)(void))plat_lib_sym(lib, RT_GAME_ENTRY) : NULL;
     const RtGame *g = entry ? entry() : NULL;
     *why = !lib ? "the game code library does not load" : !g ? "the game code library has no tables" : check(g);
+#ifdef _WIN32
+    // what mkwgame.dll calls in this runtime (cpu.h RtImports), before any of its code runs: it imports nothing from
+    // mkw.exe, so the executable may be renamed (#1283)
+    RtImports *(*imports)(void) = !*why ? (RtImports *(*)(void))plat_lib_sym(lib, RT_GAME_IMPORTS_ENTRY) : NULL;
+    if (!*why && !imports) *why = "built for another version of the runtime";   // a library that imports mkw.exe
+    if (imports) *imports() = (RtImports)RT_IMPORTS_INIT;
+#endif
     return *why ? NULL : g;
 }
 

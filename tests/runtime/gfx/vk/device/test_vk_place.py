@@ -169,15 +169,24 @@ def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", n
 
 
 def test_replay_core_alone_and_its_sibling_found_by_core(exe: Path) -> None:
-    first, again, helpers = run(exe, SMT6)
+    first, again, helpers = run(exe, SMT6, REPLAY_CORE="1")
     others = bits(range(0, 5), range(6, 11))  # every processor but core 5's: 5 and 11
     assert first == [f"process {others}", "replay 20"]
     assert again == []
     assert helpers == [f"submit {others}", f"present {others}"]  # MKW_SUBMIT_APART: with the frame's threads
 
 
+def test_six_core_smt_replay_core_by_default_on_linux_only(exe: Path) -> None:
+    first = run(exe, SMT6)[0]
+    if os.name == "nt":  # 6C/12T Windows: taking 1 of 6 cores starves 6 guest cores + 6 chunk workers (+2.79 ms median)
+        assert first == []
+    else:
+        others = bits(range(0, 5), range(6, 11))
+        assert first == [f"process {others}", "replay 20"]
+
+
 def test_submit_apart_off_keeps_them_on_the_replay_processor(exe: Path) -> None:
-    assert run(exe, SMT6, SUBMIT_APART="0")[2] == ["submit 20", "present 20"]
+    assert run(exe, SMT6, REPLAY_CORE="1", SUBMIT_APART="0")[2] == ["submit 20", "present 20"]
 
 
 def test_no_smt_no_replay_core(exe: Path) -> None:
@@ -227,7 +236,7 @@ def test_l3_sibling_off(exe: Path) -> None:
 
 def test_one_l3_keeps_the_chunks_with_the_process(exe: Path) -> None:
     others = bits(range(0, 5), range(6, 11))
-    assert run(exe, SMT6, nt=2)[0] == [f"chunks 2 active 0: {others} {others}", f"process {others}", "replay 20"]
+    assert run(exe, SMT6, nt=2, REPLAY_CORE="1")[0] == [f"chunks 2 active 0: {others} {others}", f"process {others}", "replay 20"]
 
 
 def test_chain_fast_places_the_chain_and_keeps_the_rest_off_lp_cores(exe: Path) -> None:
@@ -249,6 +258,6 @@ def test_chain_fast_off_by_default(exe: Path) -> None:
 
 
 def test_replay_thread_not_pinned_puts_everything_back(exe: Path) -> None:
-    first = run(exe, SMT6, self_fails=1)[0]
+    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1")[0]
     others = bits(range(0, 5), range(6, 11))
     assert first == [f"process {others}", "replay 20", "process fff", "replay fff"]

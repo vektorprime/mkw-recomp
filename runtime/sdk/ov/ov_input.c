@@ -510,6 +510,9 @@ static int six_fill(MotionState *s, int max, const uint32_t *h, const char *fn) 
         for (int i = 0; i < max; i++) s[i] = rest;
     } else
         for (int i = n; i < max; i++) s[i] = s[n - 1];
+    // The shake action (MKW_BIND_SHAKE): on top of a live sensor, or of the controller at rest (no gyro, motion off)
+    int64_t shake = p >= 0 ? input_shake_ns(p) : -1;
+    if (shake >= 0) motion_shake(s, max, shake, kern_now_ns());
     static volatile int32_t first_rest, first_live;
     if (!n && live) once(&first_rest, "hid: six-axis read with no motion samples: at rest (%u states)", (uint32_t)max);
     if (n) once(&first_live, "hid: first six-axis read with live motion (%u samples)", (uint32_t)n);

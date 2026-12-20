@@ -229,6 +229,14 @@ def light_flags(cc: list[str]) -> list[str]:
     return list(LIGHT_FLAGS) if _takes_light(tuple(cc)) else []
 
 
+def cc_argv(cc: str, windows: bool = os.name == "nt") -> list[str]:
+    """A compiler command as its arguments, split on a Windows host by Windows' rules. POSIX rules take a backslash
+    for an escape and drop it: llvm-mingw's clang lost every separator of its path, the light flags' probe
+    (_takes_light) could not start it, and every Windows-host build at -O1 since f3ed6911 stopped with
+    FileNotFoundError before compiling (08/12/2026)."""
+    return shlex.split(cc, posix=not windows)
+
+
 @functools.cache
 def _takes_light(cc: tuple[str, ...]) -> bool:
     with tempfile.TemporaryDirectory() as tmp:
@@ -322,15 +330,24 @@ def module_glue(gen: Path, exefs: Path, library: bool) -> str:
             "static const RtImagePatch image_patches[] = {",
             "#define X(m, off, b, n) {m, off, (const uint8_t *)b, n},", "    RT_IMAGE_PATCHES(X)", "#undef X", "};",
             "#else", "#undef RT_IMAGE_PATCH_COUNT", "#define RT_IMAGE_PATCH_COUNT 0",
-            "static const RtImagePatch *const image_patches = 0;", "#endif", "",
+            "static const RtImagePatch *const image_patches = 0;", "#endif",
+            # the patch page's derived floats (slot lines), for the runtime to fill when the logic rate changes
+            "#if defined(RT_PATCH_SLOT_COUNT) && RT_PATCH_SLOT_COUNT",
+            "static const RtPatchSlot patch_slots[] = {",
+            "#define X(off, rule, bits) {off, rule, bits},", "    RT_PATCH_SLOTS(X)", "#undef X", "};",
+            "#else", "#undef RT_PATCH_SLOT_COUNT", "#define RT_PATCH_SLOT_COUNT 0",
+            "static const RtPatchSlot *const patch_slots = 0;", "#endif", "",
             # RtGame.version: recomp/versions.py's number for the dump (100: 1.0.0, 180: 1.8.0)
             "volatile int g_fnprof;", "uint8_t rt_patch_on[RT_MAX_PATCH_SETS];", "",
             "static const RtGame game = {RT_GAME_ABI, RT_GAME_ID, modules, sizeof modules / sizeof *modules,",
             "                            exefs_sha256, sizeof exefs_sha256 / sizeof *exefs_sha256, patch_sets,",
             f"                            RT_PATCH_COUNT, RT_PATCH_PAGE, {detect_version(exefs).number}, &g_fnprof, rt_patch_on,",
-            "                            image_patches, RT_IMAGE_PATCH_COUNT};", "",
+            "                            image_patches, RT_IMAGE_PATCH_COUNT, patch_slots, RT_PATCH_SLOT_COUNT};", "",
             "RT_GAME_EXPORT const RtGame *mkwgame_tables(void) { return &game; }" if library
-            else "const RtGame *rt_game_builtin(void) { return &game; }", ""]  # fmt: skip
+            else "const RtGame *rt_game_builtin(void) { return &game; }", "",
+            # mkwgame.dll: what it calls in the runtime, filled by the runtime when it loads it (cpu.h RtImports)
+            "#ifdef RT_GAME_IMPORTS", "RtImports rt_imports;",
+            "RT_GAME_EXPORT RtImports *mkwgame_imports(void) { return &rt_imports; }", "#endif", ""]  # fmt: skip
     return "\n".join(out)
 
 
@@ -355,7 +372,8 @@ def defaults_glue(exefs: Path, romfs: Path, dist: bool) -> str:
     return "\n".join(out)
 
 
-# What the game code library calls in the runtime (runtime/cpu/cpu.h): the executable exports them.
+# What the game code library calls in the runtime (runtime/cpu/cpu.h RtImports): mkw exports them for mkwgame.so; mkw.exe
+# fills mkwgame.dll's table instead (core/boot/gamelib.c).
 RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit",
               "rt_fpcr_directed")
 
@@ -378,25 +396,25 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
-    pic = ["-fPIC"] if dist and target is LINUX else []
+    # the game code of the player's build: position-independent in mkwgame.so; in mkwgame.dll it calls the runtime
+    # through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    gen_extra = (["-fPIC"] if target is LINUX else ["-DRT_GAME_IMPORTS"]) if dist else []
     link_flags = list(target.link_flags) + (ld_extra or [])
     if dist and target is LINUX:
         link_flags += [f"-Wl,--export-dynamic-symbol={s}" for s in RT_EXPORTS]
-    elif dist:  # the exports (a .def file lld reads as an input) and the import library the game code links against
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "mkw.def").write_text("EXPORTS\n" + "".join(f"    {s}\n" for s in RT_EXPORTS))
+    elif dist:  # nothing exported: mkwgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
         # GUI subsystem: started from Explorer or a shortcut, no console window opens (main() stays the entry)
-        link_flags += [str(out / "mkw.def"), f"-Wl,--out-implib,{out / 'libmkw.dll.a'}", "-Wl,--subsystem,windows"]
+        link_flags += ["-Wl,--subsystem,windows"]
     # ccache before the C compilers (MKW_CCACHE=0 leaves it out): a folder move changes every runtime command's -I list
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
     cc = f"ccache {target.cc}" if os.environ.get("MKW_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
-    light = light_flags(shlex.split(target.cc))
+    light = light_flags(cc_argv(target.cc))
     lines = [
         f"builddir = {out}",
-        f"genflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
+        f"genflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
         f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
-        f"tabflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
+        f"tabflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
             f"rule cc\n  command = {cc} $genflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d\n  deps = gcc"
@@ -467,7 +485,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     exe = dist / target.exe.name
     tab = out / "rt/modules.o"
     if runtime_only:
-        lines.append(f"build {exe}{f' | {out}/libmkw.dll.a' if target is WINDOWS else ''}: link {' '.join(rt_objs)}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
         return "\n".join(lines) + "\n"
     lines.append(f"build {tab}: tabcc {out / 'rt/modules.c'}")
     if target is LINUX:
@@ -475,10 +493,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         lines.append(f"build {dist / 'mkwgame.so'}: solink {tab} {' '.join(libs)}")
         lines.append("  solibs = -Wl,-z,noexecstack")
     else:
-        implib = out / "libmkw.dll.a"
-        lines.append(f"build {exe} | {implib}: link {' '.join(rt_objs)}")
-        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)} | {implib}")
-        lines.append(f"  solibs = {implib}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
+        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)}")
+        lines.append("  solibs =")
     return "\n".join(lines) + "\n"
 
 

@@ -8,7 +8,7 @@ Replacements of `nn::*` functions by name: system, input, audio, video, graphics
 | `ov_input.c`, `ov_media.c`, `ov_gfx.c`, `ov_zstd.c` | Input, Opus, the SDK's graphics (`nv::InitializeGraphics(0, 0)` is valid on Switch 2; `nv::InitCheck`), native zstd (its outputs go to `core/hacks/classic.c`, which patches the cups' archive) |
 | `ov_codec.c` | MKW's video: the `nn::codec` video API (VP9 with libvpx, decoded in `Submit`) and the `nn::syncpt` events as the game's `SystemEvent` |
 | `ov.h` | Header shared by the replacements and their test (`ov_probe.c`) |
-| `ov_touch.c` | MKW's own: touch screen off (optional), reads without touches |
+| `ov_touch.c` | MKW's own: the touch screen, read from `input/input_touch.c` (no touches while a menu or text entry is open) |
 | `ov_oe2.c` | MKW's own: the `nn::oe` that totk-pc-recomp does not replace (version 1.0.0, graphics scale, notifications) |
 | `ov_chat.c` | MKW 1.8.0's `nn::chat` (GameChat): a console where no chat is started; the room-info event is real and never signalled |
 | `ov_net.c` | MKW's own: offline network (`nifm`, `friends`, `ldn`, `nsd`, `prepo`); with `MKW_LAN=1`, `nifm`'s local network mode (the LAN lobby) is connected with the host's address |

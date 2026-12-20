@@ -408,7 +408,7 @@ void vk_texture_storage_census_log(void) {
 void vk_texture_storage_bound_locked(const VkTexImage *img) {
     Tex *e = (Tex *)img;   // pub is the first member
     if (!e->st_bound) {   // under the texture lock
-        e->st_bound = 1;
+        __atomic_store_n(&e->st_bound, 1, __ATOMIC_RELEASE);
         int rt = (img->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
         int32_t n = ++st_bound_n;
         st_bound_rt += rt;
@@ -418,7 +418,17 @@ void vk_texture_storage_bound_locked(const VkTexImage *img) {
                    (int)img->format, (unsigned)img->usage, n, st_bound_rt, vk_tex_storage_rt_made);
     }
     uint64_t f = vk_exec_recording_fence();
-    if (f > e->wr_fence) e->wr_fence = f;
+    uint64_t cur = __atomic_load_n(&e->wr_fence, __ATOMIC_RELAXED);
+    while (f > cur && !__atomic_compare_exchange_n(&e->wr_fence, &cur, f, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+}
+
+int vk_texture_storage_bound_shared(const VkTexImage *img) {
+    Tex *e = (Tex *)img;
+    if (!__atomic_load_n(&e->st_bound, __ATOMIC_ACQUIRE)) return 0;
+    uint64_t f = vk_exec_recording_fence();
+    uint64_t cur = __atomic_load_n(&e->wr_fence, __ATOMIC_RELAXED);
+    while (f > cur && !__atomic_compare_exchange_n(&e->wr_fence, &cur, f, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+    return 1;
 }
 
 uint64_t vk_texture_last_write(const tex_t *t) {

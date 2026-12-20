@@ -302,11 +302,12 @@ static uint32_t attached_as(const VkExec *ex, const SubRange *r) {
     return m;
 }
 
-// The subresource a texture handle samples, per handle, kept while its slot resolves the same (slot_still): a draw's
-// texture bindings change the whole-scan memo below, but the handles they bind were mostly looked up before, in this
-// pass or an earlier one. Direct-mapped.
-#define FM_N 8192
-typedef struct { uint64_t h, tok; uint32_t gen; SubRange r; } FeedMemo;
+// The subresource a texture slot samples, per texture id (bits 0..19 of the handle; the sampler in the upper bits
+// does not affect the sampled subresource), kept while its slot resolves the same (slot_still). Direct-mapped; 2048
+// entries (~96 KiB per thread) fit comfortably in L2 alongside TD.
+#define FM_N 2048
+#define FM_SHIFT 53
+typedef struct { uint64_t tok; uint32_t id, gen; SubRange r; } FeedMemo;
 static _Thread_local FeedMemo *FM;   // FM_N per recording thread (vk_exec_draw_thread): its hits are read without a lock
 
 // One lookup per texture lock: held over a draw's whole scan, the game's vk_texture_register waited for it (wlp2c,
@@ -314,17 +315,31 @@ static _Thread_local FeedMemo *FM;   // FM_N per recording thread (vk_exec_draw_
 static SubRange sampled_sub(uint64_t h) {
     view_t v;
     int hv;
+    const VkTexImage *img = NULL;
+    vk_texture_lock_shared();
+    int hit = vk_texture_by_id_shared((int)(h & 0xfffff), &v, &hv, &img);
+    SubRange r = hit && img ? sub_of(img, &v, hv) : (SubRange){0};
+    vk_texture_unlock_shared();
+    if (hit) return r;
     vk_texture_lock();
-    const VkTexImage *img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
-    SubRange r = img ? sub_of(img, &v, hv) : (SubRange){0};
+    img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
+    r = img ? sub_of(img, &v, hv) : (SubRange){0};
     vk_texture_unlock();
     return r;
 }
 
-// Attachments of the open pass the fragment shader fs samples; kept while the shader, the texture bindings and the
+// Attachments of the open pass the fragment shader fs samples; kept while the shader, the FS texture bindings and the
 // pass stay the same.
 static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
-    if (ex->fb_fs == fs && ex->fb_serial == ex->tex_serial && ex->fb_pass == ex->pass_serial) return ex->fb_sampled;
+    if (ex->fb_fs == fs && ex->fb_serial == ex->fs_tex_serial && ex->fb_pass == ex->pass_serial) return ex->fb_sampled;
+    uint32_t nc = ex->pass_ncolor;
+    VkImage dimg = ex->depth.image;
+    if (!nc && !dimg) {
+        ex->fb_fs = fs, ex->fb_serial = ex->fs_tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_sampled = 0;
+        return 0;
+    }
+    VkImage cimg[8];
+    for (uint32_t i = 0; i < nc; i++) cimg[i] = ex->color[i].image;
     const GfxShaderRes *res;
     int n = gfx_shader_resources(fs, GFX_RES_TEX, &res);
     uint32_t m = 0, gen = vk_texture_slots_gen();   // before any lookup
@@ -334,23 +349,30 @@ static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
             int slot = res[r].slot + k;
             uint64_t h = slot >= 0 && slot < 128 ? ex->tex[NVN_STAGE_FS][slot] : 0;
             if (!h) continue;
-            typeof(FM[0]) *f = &FM[(h * 0x9E3779B97F4A7C15ull) >> 51];
-            if (memo && f->h == h && slot_still(&f->gen, f->tok, h, gen)) {
+            uint32_t id = (uint32_t)(h & 0xfffff);
+            typeof(FM[0]) *f = &FM[((uint64_t)id * 0x9E3779B97F4A7C15ull) >> FM_SHIFT];
+            SubRange sr;
+            if (memo && f->tok && f->id == id && slot_still(&f->gen, f->tok, h, gen)) {
                 if (memo == 2) {
                     SubRange c = sampled_sub(h);
                     if (memcmp(&c, &f->r, sizeof c))
                         rt_fatal("vk_exec: feedback memo of handle %#llx differs from a lookup", (unsigned long long)h);
                 }
-                m |= attached_as(ex, &f->r);
-                continue;
+                sr = f->r;
+            } else {
+                uint64_t tok = token_of(h);   // before the lookup
+                sr = sampled_sub(h);
+                if (tok) *f = (typeof(*f)){.tok = tok, .id = id, .gen = gen, .r = sr};
+                else f->tok = 0;
             }
-            uint64_t tok = token_of(h);   // before the lookup
-            SubRange sr = sampled_sub(h);
-            m |= attached_as(ex, &sr);
-            if (tok) *f = (typeof(*f)){.h = h, .tok = tok, .gen = gen, .r = sr};
-            else f->h = 0;
+            if (!sr.image) continue;
+            int hit = sr.image == dimg;
+            if (!hit)
+                for (uint32_t i = 0; i < nc; i++)
+                    if (cimg[i] == sr.image) { hit = 1; break; }
+            if (hit) m |= attached_as(ex, &sr);
         }
-    ex->fb_fs = fs, ex->fb_serial = ex->tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_sampled = m;
+    ex->fb_fs = fs, ex->fb_serial = ex->fs_tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_sampled = m;
     return m;
 }
 
@@ -364,14 +386,15 @@ static int ph_textures(VkExec *ex, const GfxShader *s, int st) {
             int slot = res[r].slot + k;
             uint64_t h = slot >= 0 && slot < 128 ? ex->tex[st][slot] : 0;
             if (!h) continue;
-            typeof(FM[0]) *f = &FM[(h * 0x9E3779B97F4A7C15ull) >> 51];
+            uint32_t id = (uint32_t)(h & 0xfffff);
+            typeof(FM[0]) *f = &FM[((uint64_t)id * 0x9E3779B97F4A7C15ull) >> FM_SHIFT];
             SubRange sr;
-            if (td_mode() && f->h == h && slot_still(&f->gen, f->tok, h, gen)) sr = f->r;
+            if (td_mode() && f->tok && f->id == id && slot_still(&f->gen, f->tok, h, gen)) sr = f->r;
             else {
                 uint64_t tok = token_of(h);
                 sr = sampled_sub(h);
-                if (tok) *f = (typeof(*f)){.h = h, .tok = tok, .gen = gen, .r = sr};
-                else f->h = 0;
+                if (tok) *f = (typeof(*f)){.tok = tok, .id = id, .gen = gen, .r = sr};
+                else f->tok = 0;
             }
             hit |= ph_sample(&sr);
         }
@@ -407,6 +430,9 @@ static void ph_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs, const 
 static uint32_t feedback_prepare(VkExec *ex, const GfxShader *fs) {
     int mode = vk_ctx()->feedback;
     if (mode == VK_FEEDBACK_OFF || !fs || !ex->in_pass) return 0;
+    // No attachment written since the last barrier (!fb_dirty), none in the feedback layout (!fbl_mask), and depth not
+    // in the optimal layout (!dopt_img): every check below is a no-op and the return is 0, so skip feedback_scan().
+    if (!ex->fb_dirty && !ex->fbl_mask && !ex->dopt_img) return 0;
     uint32_t m = feedback_scan(ex, fs);
     if ((m >> 8 & 1) && ex->dopt_img && ex->dopt_img == ex->depth.image) {
         // The depth target in the optimal layout (VkCtx.depth_layout), sampled: its descriptor says GENERAL. Its passes
@@ -745,9 +771,10 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     static _Thread_local uint64_t wait_left_ns;
     uint32_t wait_ms = 0;
     uint64_t t0 = 0;
+    int full = count <= 6 && (uint64_t)sc.extent.width * sc.extent.height * 2 >= (uint64_t)ex->pass_w * ex->pass_h;
     if (oneshot > 0) {
         wait_ms = ONESHOT_WAIT_MS;
-    } else if (skip < 2 && count <= 6 && (uint64_t)sc.extent.width * sc.extent.height * 2 >= (uint64_t)ex->pass_w * ex->pass_h) {
+    } else if (skip < 2 && full) {
         uint64_t f = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
         if (f != wait_frame) wait_frame = f, wait_left_ns = 50000000;
         wait_ms = (uint32_t)(wait_left_ns / 1000000);
@@ -792,6 +819,31 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
         rt_log("vk_exec: frame %llu: a draw waited %.1f ms for its pipeline (%s%s): %u vertices, pass %ux%u, %s",
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, waited / 1e6, why,
                pending ? ", skipped after all" : "", count, ex->pass_w, ex->pass_h, tg);
+    }
+    // A full-screen draw skipped (MKW_PIPE_SKIP=fullscreen) leaves its target as the last frame left it: named, so a
+    // picture with the previous screen's UI still on it can be matched to one (#1070, gone with strict, which waits)
+    static int full_logs;
+    if (pending && full && skip == 2 && !why && full_logs < 64) {
+        char tg[512];
+        full_logs++;
+        vk_exec_targets_describe(ex, tg, sizeof tg);
+        rt_log("vk_exec: frame %llu: a full-screen draw skipped while its pipeline builds (MKW_PIPE_SKIP=fullscreen; "
+               "strict waits for it): %u vertices, pass %ux%u, %s",
+               (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
+               ex->pass_h, tg);
+    }
+    // ... and a draw into a pass with a target the last frames did not render, which strict waits for as one-shot: in
+    // #1070 the leftover UI stayed without strict while every full-screen draw skipped was at frame 162, so the draw
+    // that leaves it is one of these. Looked up only for a skipped draw, and for the first 64.
+    static int any_logs;
+    if (pending && skip >= 1 && !why && !(full && skip == 2) && any_logs < 64 && !vk_exec_targets_recent(ex, 0)) {
+        char tg[512];
+        any_logs++;
+        vk_exec_targets_describe(ex, tg, sizeof tg);
+        rt_log("vk_exec: frame %llu: a draw skipped while its pipeline builds, into a pass with a target the last "
+               "frames did not render (strict waits for it): %u vertices, pass %ux%u, %s",
+               (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
+               ex->pass_h, tg);
     }
     if (pending) return vk_exec_frame.skip[VK_SKIP_PIPE_WAIT]++, 0;   // a background worker is building it: the draw is skipped until it is ready
     if (!p || !info) return vk_exec_frame.skip[VK_SKIP_PIPE_FAILED]++, warn_once(W_PIPELINE, "a graphics pipeline could not be created: draws with it are skipped"), 0;

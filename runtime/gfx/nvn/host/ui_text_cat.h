@@ -16,7 +16,8 @@
     [UI_MENU_LANGNAME_TH] = "ไทย", [UI_MENU_LANGNAME_VI] = "Tiếng Việt", \
     [UI_MENU_LANGNAME_ID] = "Bahasa Indonesia", \
     [UI_MENU_LANGNAME_AR] = "ﺍﻟﻌﺮﺑﻴﺔ" /* العربية joined, as tools/i18n/arabic.py writes the catalog */, \
-    [UI_MENU_LANGNAME_HI] = text_hi_name /* हिन्दी as syllables (tools/i18n/devanagari.py), in ui_text_hi.c */
+    [UI_MENU_LANGNAME_HI] = text_hi_name /* हिन्दी as syllables (tools/i18n/devanagari.py), in ui_text_hi.c */, \
+    [UI_MENU_LANGNAME_EN_GB] = "English (UK)", [UI_MENU_LANGNAME_FR_CA] = "Français (Canada)"
 
 extern const char *const text_en[UI_TEXT_COUNT], *const text_ru[UI_TEXT_COUNT], *const text_es[UI_TEXT_COUNT],
     *const text_ja[UI_TEXT_COUNT], *const text_fr[UI_TEXT_COUNT], *const text_de[UI_TEXT_COUNT],

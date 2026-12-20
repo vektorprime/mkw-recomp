@@ -1,0 +1,33 @@
+site	verdict	const_site	kind	value	note
+main+0x184b628	OUT	-	-	-	UI layout alignment: 0.5 centres a child within a container size (f_700184b4c0/660/bfc0, caller 184aac0); not a per-step smoothing
+main+0x184b854	OUT	-	-	-	UI layout alignment: 0.5 centres a child within a container size (f_700184b4c0/660/bfc0, caller 184aac0); not a per-step smoothing
+main+0x184b8dc	OUT	-	-	-	UI layout alignment: 0.5 centres a child within a container size (f_700184b4c0/660/bfc0, caller 184aac0); not a per-step smoothing
+main+0x184c128	OUT	-	-	-	UI layout alignment: 0.5 centres a child within a container size (f_700184b4c0/660/bfc0, caller 184aac0); not a per-step smoothing
+main+0x189204c	OUT	-	-	-	Stack push: ++depth at +0x3c0, capped at 16 entries of 0x38 bytes (f_7001892048.c:12-15); not time
+main+0x18e9ce0	OUT	-	-	-	Lock-free barrier/sync generation counter at +0x14 with Yield() loops (f_70018e9bc0.c:30-60); not time
+main+0x18e9fa0	OUT	-	-	-	Same barrier/sync primitive as f_70018e9bc0 (f_70018e9e80.c:66, Yield loops); census calls come from thread sync, not a frame timer
+main+0x1a19a24	OUT	-	-	-	Remaining-entries count of a chunked record list (sub 1, cmp #2, next chunk via f_70018df180) inside f_7001a192e0.c:318/1358; container bookkeeping
+main+0x1a1a6cc	OUT	-	-	-	Remaining-entries count of a chunked record list (sub 1, cmp #2, next chunk via f_70018df180) inside f_7001a192e0.c:318/1358; container bookkeeping
+main+0x1a293a4	OUT	-	-	-	Write cursor into a command/record stream at +0x334 (advanced by 1,2,3,6 at f_7001a28c00.c:259,516,962,1040; stored to 0x3f8); not time
+main+0x1a608b8	OUT	-	-	-	Remaining-entries count of the same chunked list (f_7001a60700.c:78-80,100-107; bl f_70018df180 for next chunk); census calls are per container move, not per step
+main+0x1bcaec4	OUT	-	-	-	Byte-scanner/tokenizer state (+0x18 set to 2/3, advances over text bytes, f_7001bcaea0.c:20-60); parser, not time
+main+0x1bd0854	OUT	-	-	-	Parser state index at +0x3a4 (post-increment then jump-table on w19-1 <=5; f_7001bcd120.c:1249,1282); not time
+main+0x1c0f340	OUT	-	-	-	Array index (count-1 stored to +0x4c, loops over +0x3c elements) in f_7001c0ee80.c; not time
+main+0x1c3039c	OUT	-	-	-	Output record count at +0x5c while copying 0x14-byte records (f_7001c30300.c:50-60, disasm 1c3037c-1c3039c); not time
+main+0x1c3c9e0	OUT	-	-	-	Pop of a small double stack (count at +0x14, doubles at +0x18+8*i) in the font/table parser f_7001c3c790/c3ffc0 (callee f_7001c3d080); not time
+main+0x1c3ca34	OUT	-	-	-	Pop of a small double stack (count at +0x14, doubles at +0x18+8*i) in the font/table parser f_7001c3c790/c3ffc0 (callee f_7001c3d080); not time
+main+0x1c3d0f8	OUT	-	-	-	Push on a 10-entry (cmp #0xa) save stack at +0x104c in the font/table parser (f_7001c3d080.c:31-40, f_7001c97050); not time
+main+0x1c401e0	OUT	-	-	-	Pop of a small double stack (count at +0x14, doubles at +0x18+8*i) in the font/table parser f_7001c3c790/c3ffc0 (callee f_7001c3d080); not time
+main+0x1c40248	OUT	-	-	-	Pop of a small double stack (count at +0x14, doubles at +0x18+8*i) in the font/table parser f_7001c3c790/c3ffc0 (callee f_7001c3d080); not time
+main+0x1c4f384	OUT	-	-	-	Remaining-bytes budget at +0x18 decremented in a font-table sanitizer (f_7001c4f360.c:25-30); not time
+main+0x1c5e88c	OUT	-	-	-	Error counter capped at 32 (0x1f) in a font-table sanitizer (f_7001c5e760.c:44-46); not time
+main+0x1c970c8	OUT	-	-	-	Push on a 10-entry (cmp #0xa) save stack at +0x104c in the font/table parser (f_7001c3d080.c:31-40, f_7001c97050); not time
+main+0x1c9d8f4	OUT	-	-	-	Recursion depth at +0x20 (cap 0x40; sub 1 after callee f_7001c9d960) in the font-table sanitizer (f_7001c9d780/e0a0/ed00); not time
+main+0x1c9e130	OUT	-	-	-	Recursion depth at +0x20 (cap 0x40; sub 1 after callee f_7001c9d960) in the font-table sanitizer (f_7001c9d780/e0a0/ed00); not time
+main+0x1c9ee44	OUT	-	-	-	Recursion depth at +0x20 (cap 0x40; sub 1 after callee f_7001c9d960) in the font-table sanitizer (f_7001c9d780/e0a0/ed00); not time
+main+0x1cbbaf8	LERP	main+0x1cbbaf8	fmov	0.5	Camera filter new=0.5*cur+0.5*prev on +0xb28/b2c/b30 (f_7001cbb280.c:433-435) once per update; fmov s17 is used for BOTH weights (6 fmul), so k and 1-k share the reg. Per-step use not seen in census (never)
+main+0x1cf25fc	TICK	-	-	-	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >4 in same fn f_7001cf25e0.c:14-16: waits 5 updates before polling. Per-frame call is hypothesis
+main+0x1cf3e34	TICK	-	-	-	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >0x14 (=21 updates) before forcing state, same fn f_7001cf3e00.c:9-12. Per-frame call is hypothesis
+main+0x1cf503c	TICK	-	-	-	State 1 waits: +0x2c += 1, after 10 updates sets state 2 (f_7001cf5000.c:112-119, same fn, vtable slot 29). Per-frame call is hypothesis
+main+0x1d04218	TICK	-	-	-	State 0xb countdown at +0x1bc: set to 30 (0x1e) at f_7001d04020.c:426-427, sub 1 per update (-1) at :404-408 then falls to state 0xc when <0 and flags clear; the -1 is the site
+main+0x1d08738	TICK	-	-	-	Saturating counter +0x174 (+1, clamp 119) per update, compared <0x77 in same fn f_7001d08140.c:172-178 (acts after ~120 updates); reset to 0 at :215. Vtable slot 37

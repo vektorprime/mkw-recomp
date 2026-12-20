@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""How each known error of signatures.toml matches the reports already fetched (dev/tools/issues.py's
+"""How each known error of signatures.toml matches the reports already fetched (the maintainers' issue fetcher's
 scratchpad/issues/<n>/): how many logs carry all its strings, and how many of those end in an error line (FATAL, an
 assertion) at all.
 
@@ -43,7 +43,7 @@ def main() -> None:
     ap.add_argument("--all", action="store_true")
     a = ap.parse_args()
     if not a.dir.is_dir():
-        sys.exit(f"sigcheck: no {a.dir} (dev/tools/issues.py fetches the reports there)")
+        sys.exit(f"sigcheck: no {a.dir} (the maintainers' issue fetcher writes the reports there)")
     texts = reports(a.dir)
     low = {p: t.lower() for p, t in texts.items()}
     sigs = [s for s in load_signatures() if not a.issues or s.issue in a.issues]

@@ -87,7 +87,8 @@ def compile_game(
     gen, obj = work / "generated", work / "obj"
     windows = target == "windows"
     # -O1 without its module passes (build.LIGHT_PASSES: 27 % less compile CPU); in each object's key with the flags
-    flags = [*build.GEN_FLAGS, *build.light_flags(cc), *([] if windows else ["-fPIC"])]
+    # mkwgame.dll calls the runtime through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    flags = [*build.GEN_FLAGS, *build.light_flags(cc), *(["-DRT_GAME_IMPORTS"] if windows else ["-fPIC"])]
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]
@@ -136,7 +137,7 @@ def compile_game(
     cc1 = fastcc.setup(cc, package_dir(game), obj, [jobs_c[0][2], jobs_c[-1][2]])
     jobs_c.sort(key=lambda j: -j[0].stat().st_size)  # the largest first: no 10 MB main_table.c alone at the end
     total, done = len(jobs_c) + 1, 0  # the link is the last unit: a progress bar full before it hid it (issue #2)
-    extra = [str(package_dir(game) / "lib/libmkw.dll.a")] if windows else ["-Wl,-z,noexecstack"]
+    extra = [] if windows else ["-Wl,-z,noexecstack"]
     # The chunks see runtime/cpu and only the generated headers they name: a new patch set changes the generated
     # patches.h, which no chunk includes, and recompiled all 359 of them (PR 450 on 16/11/2026, 9 min on the 6-thread
     # Windows PC). modules.c sees every folder and keeps the whole list.

@@ -1,0 +1,435 @@
+site	form	kind	value	note
+main+0x21ff660	scale	fmov	-1.0	gravity of a bouncing particle: v += -1.0 per step, then pos += v*1/60 (-60/s^2); 1.9.0 main+0x21ff480
+main+0x2202130	scale	fmov	-1.0	the same integrator in main+0x2202090
+main+0x2c8354	scale	load	0.2	threshold on a per-step displacement: dot(v*1/60, normal) < 0.2 clears a contact flag (main+0x2c7c20, fcmp at 0x2c8458)
+main+0xa7d564	scale	load	0.2	the same threshold in main+0xa7d390 (fcmp at 0xa7d568)
+main+0xa4f50	tick	add	1	state 2 wait: +0x44 +1 per step, at >=8 calls f_70004dd580 (f_70000a3c00.c:510-516); UI/sequence state machine at +0x10
+main+0xa4fbc	tick	add	1	state 8 wait: +0x44 +1 per step, at >0x13 (20) goes to state 9 (f_70000a3c00.c:696-699)
+main+0xa50c4	tick	add	1	state 9: +0x44 +1 per step, acts when >1 (f_70000a3c00.c:744-750); 2-step delay
+main+0xaa7a8	lerp	load	0.100000001	x44 += (x54-x44)*0.1 (f_70000aa700.c:545-553; fmadd main+0xaad30 uses s8). Data word 0x7002d2760c (page 0x7002d27000 +0x60c), shared with main+0x19ad0 and 0xda164: patch by use not by data (from main+0xaa7a8)
+main+0xae54c	tick	add	1	+0x1f4 +1 per step, one-shot at ==5 (f_70000adaa0.c:208-213), reset 0 at :601; startup delay, low impact
+main+0xae6c8	tick	add	1	idle timer +0x318 +1 per step, fires at >0xe10 (3601 steps = 60 s), reset on input (f_70000adaa0.c:709-725)
+main+0xda164	lerp	load	0.100000001	x168 += (x16c-x168)*0.1 (f_70000da130.c:49-51) and same s8 also passed as k to f_7000448d50 (dir lerp, :19); same data word as main+0xaa7a8 (from main+0xda164)
+main+0x152400	lerp	load	0.0199999996	s10 loaded from page 0x7002d27 +0x71c; x+0xc += (target x+8 - x+0xc)*0.02 (f_7000151e20.c:240), then field +4 integrates it (:242) (from main+0x152400)
+main+0x1c10d8	tick	add	1	age counter +0x12c4: min(x,9)+1 per step, 0 when inactive (f_70001c1000.c:151-191); readers elsewhere not found, saturation 10 steps; medium doubt
+main+0x1e02c8	tick	add	1	random blink countdown +0x348 -1 per step, reloaded to rand in [15..40) or [10..20) steps (f_70001de2e0.c:1508-1521)
+main+0x1e63e4	tick	add	1	+0x1d8 +1 per step, clears flag 0x1c5 when >4 (f_70001e53e0.c:354-358), reset to 0 at :577
+main+0x1faa40	tick	add	1	phase counter +0xc 0..5 then toggles +8 (blink period 6 steps), f_70001fa9a0.c:73-79; +0x14 is a second countdown from 5 (:85-92)
+main+0x205e50	decay	load	0.699999988	block of 24x6 floats *0.7 per step when entry state==2 (f_7000205a20.c:476-520); s0 loaded from [x14+0x8c0] (from main+0x205e50)
+main+0x20a3a0	tick	add	1	countdown +0x390 -1 per step from n+0x31, adds [0x394]*ramp to +0x310 each step (f_7000209c80.c:393-438); amount add must follow the same gate
+main+0x20db24	tick	add	1	+0x140 +1 per step while condition holds, flag set at >3, reset 0 at f_700020ab90.c:473/577 (:569-570)
+main+0x2113c8	tick	add	1	+0x288 +1 per step, flag +0x28c at >0xb4 (181 steps, 3 s) and compared with 0x3c elsewhere (f_700020ab90.c:5083-5181)
+main+0x212538	tick	add	1	+0x188 +1 per step; (x&0x3f)==0 every 64 steps (f_700020ab90.c:1011-1018)
+main+0x2126d8	tick	add	1	+0x184 +1 per step, action (call 8a19c0 w/ 5) at >0x13 (f_700020ab90.c:1027-1034)
+main+0x279b80	tick	add	1	+0xc88 +1 per step, clears flag +0xc84 when >2 (f_70002795f0.c:454-457)
+main+0x2b2a24	tick	add	1	state 3 wait +0x39c +1 per step until >=10 (f_70002b2860.c:123-125); state 4 uses same counter at :198 (another add, not in list)
+main+0x2c6e4c	tick	add	1	+0x22c +1 per step, flag cleared when >2 (f_70002c6d40.c:48), reset :126
+main+0x2c6e78	tick	add	1	+0x238 +1 per step, flag cleared when >9 (f_70002c6d40.c:57), reset :44
+main+0x2db314	scale	load	0.00999999978	site is a plain vector-field load. Real constant: 0x1048 -= v*0.01 per step (f_70002d9340.c:3010, ldr s6,[0x7002d27234] at 0x2db314; also -0.02 at :3026). Medium confidence (from main+0x2df524)
+main+0x31efe8	lerp	load	0.100000001	0x108: x += clamp((0-x)*k,+-0.01), snap to 0 below 0.001; k=ldr s3,[x24,#0x60c] (shared 0.1 data), f_700031ed70.c:306-326 (from main+0x31efe8)
+main+0x31f074	lerp	load	0.100000001	0x74 else-branch x += (0-x)*k, k=ldr s3,[x24,#0x60c] at 0x31f074 (same shared 0.1); 0.02 at this site is only the snap deadband; true branch k=0.04; f_700031ed70.c:345-369 (from main+0x31f088)
+main+0x344614	tick	add	1	+0x4a8 counts consecutive in-range calls, returns true when old>4 (5 frames); f_7000344360.c:~108; reset elsewhere not seen; cmp in same function
+main+0x34af6c	tick	add	1	+0x1c4 counts calls, flag set when old>0x256 (599 steps, ~10 s); function has the string countup; f_700034a7f0.c:162-164; cmp here
+main+0x34e808	tick	add	1	+0x90 timeout: add at 0x34e808, cmp old>=0xe10 (3600 steps=60 s) at 0x34e810, only when flag 0x98 clear; f_700034e560.c:607
+main+0x34f7b8	tick	add	1	+0x94 timer, old>=300 (5 s) at 0x34f7c0, reset to 0 at f_700034e560.c:375/518; a 2nd +1 site exists at :496-498 (not in list)
+main+0x351ad8	tick	add	1	state 7 countdown param_1+0x38, set to 15 (f_7000351940.c:173) and -1 per step until <0 then state 8 (:161-166); sub at 0x351ad8
+main+0x35c648	tick	add	1	+0x44 = frames in current state (state at +0x40), reset on state change (f_700035c0e0.c:973,1005), +1 at :1035 when no change flag 0x59; consumed by state handlers (vtable)
+main+0x36e218	tick	add	1	+0x910 timer in state 0x1b: compared <15 (iVar13<0xf) at f_700036dfc0.c:313-322, reset to 0 at :335; add at 0x36e218
+main+0x36e558	tick	add	1	obj+0xc = frames in state (state at +8) of the per-player state object [x19+0x48], +1 at f_700036dfc0.c:2029/2050; consumed by state handlers (f_70003727a0, f_700036de00); consumers not fully read
+main+0x36e598	tick	add	1	same state-frame counter obj+0xc on the second state object ([x20] after 0x36e594); see 0x36e558
+main+0x3a4a20	tick	add	1	+0x1f0 frame timer: cmp w9,#0x3d (>=61) at 0x3a4a2c, reset f_70003a38a0.c:685
+main+0x3a4a4c	tick	add	1	+0x308 flag duration: old>=0x78 (120) clears flag 0x304 (asm 0x3a4a54-0x3a4a5c), f_70003a38a0.c:542-543
+main+0x3f4778	scale	fmov	0.5	0x5c0 rate limiter: x += sign*0.5 toward target, snap when |diff|<0.5 (asm 0x3f4784-0x3f47ac); f_70003f3330.c:1714-1726 (from main+0x3f4778)
+main+0x3f4788	scale	load	0.00999999978	0x5c4 rate limiter: step 0.01 (ldr s8,[0x7002d27234]) toward target; f_70003f3330.c:1727-1739 (from main+0x3f4788)
+main+0x3f4a7c	scale	load	0.100000001	0x600 rate limiter: step 0.1 (ldr s9,[x24,#0x60c] shared 0.1) toward [x23+0x6c]; f_70003f3330.c:1951-1964 (from main+0x3f4a7c)
+main+0x3f8fa0	lerp	load	0.200000003	0x2d60 x += (target-x)*k, k=ldr s3,[x27,#0x118]=0.2, target 1.0 or 0; f_70003f7b80.c:2719 (from main+0x3f8fa0)
+main+0x3fd150	tick	add	1	+0xc8 frames in kart state, cmp in same function (<0xd,<0xf,<0x28,<0x78,>0x1d: f_70003fd060.c:985-1129); reset elsewhere
+main+0x40544c	tick	add	1	+0x90c 3-step debounce: old>2 commits and resets to 0 (f_7000402260.c:3157-3180); also drives a ramp (n+n)*0.5 at :3191
+main+0x408acc	lerp	load	0.100000001	0x2bfc/2c00/2c04 x += (target-x)*k, k=ldr s12,[x8,#0x60c] at 0x408acc (shared 0.1) (from main+0x408adc)
+main+0x40991c	lerp	load	0.109999999	0x470..0x480 x += (0-x)*k, k=ldr s6,[x8,#0x974] (0.11); asm 0x409904-0x409940 (from main+0x40991c)
+main+0x40af34	tick	add	1	+0x2e5c idle timer (while +0xec!=0) fires at ==0x10e=270 then set -1; f_7000402260.c:8092-8097
+main+0x40b36c	lerp	load	0.300000012	0x2cb0 x += (target-x)*k, k=ldr s3,[x8,#0x688] (0.3); asm 0x40b384-0x40b390 (from main+0x40b36c)
+main+0x41225c	lerp	load	0.100000001	0x4e8/0x4ec x += (target-x)*k, k=ldr s4,[x8,#0x60c] (shared 0.1); asm 0x412244-0x412278 (from main+0x41225c)
+main+0x41cecc	tick	add	1	+0x60 counts from nonzero; old>=0x3b (59) sets flag 0x10 and calls f_7001dbe490 (asm 0x41ced4-0x41ceec); starts elsewhere
+main+0x435984	tick	add	1	+0x24 frames in state (state +0x20), same template as 0x35c648; reset at f_7000435880.c:59,93, +1 at :123
+main+0x436f4c	tick	add	1	+0x10a0 debounce: counts frames the zone id stays equal, commits when >0x5a (90) (f_7000436cf0.c:154-160); also counts up from negative at :69-70
+main+0x44d928	tick	add	1	obj+0xc frames in state (state at +8), +1 when flag +0x21 clear; reset at f_700044d140.c:662; consumed by state handlers; x20+0xc is a separate countdown
+main+0x48e33c	scale	load	0.00300000003	0x58c progress += 0x22c/(0x234*0.2)*0.003 (f_700048e120.c:1171-1173; 0.2 here is the divisor, loaded at this site); 0.003 spilled at [sp+0x24] from ldr 0x48e33c. Also +0.008 at :1539,2038 (from main+0x48f408)
+main+0x48fa4c	tick	add	1	+0x588 timer: old>=0x96 (150) calls f_7000dbe310 (asm 0x48fa54); shared with 0x491abc/0x491be0/0x492198
+main+0x491abc	tick	add	1	+0x588 timer old>=150 (asm 0x491ac4); set to 20 at 0x491aa8
+main+0x491be0	tick	add	1	+0x588 timer old>=150 (asm 0x491be8)
+main+0x492198	tick	add	1	+0x588 timer old>=150 then reset to 0 and flag set (asm 0x4921a0-0x4921b4)
+main+0x49222c	scale	load	0.000500000024	0x230 += per-step amount (ldr s1,[x8,#0xf78]) capped at 0x234*0.07; 0.07 at this site is the cap, not time. Value 0.0005 from same pattern f_700048e120.c:1991-1993, load not read (from main+0x492234)
+main+0x4948c4	tick	add	1	+0x194 timer old>=0x78 (120) at asm 0x4948cc, reset to 0 at f_70004947a0.c:127
+main+0x4a11f4	tick	add	1	+0x40 signed saturating ramp: +1 while 1..7, -1 (subs 0x4a11b0) down to -7 (asm 0x4a11ac-0x4a11fc); 7 is the cap. Frames of held input; cmp local
+main+0x4a3524	tick	add	1	+0x4c counts frames while projection<=thr, fires when old>=0x1d (29); asm 0x4a3520-0x4a3530
+main+0x4a60dc	tick	add	1	+0xb0 countdown, -1 per step, stops when old<2 (asm 0x4a60dc-0x4a60e8)
+main+0x4a7a28	tick	add	1	+0xdc frame counter, direction flips when old>0x27 (39) (asm 0x4a7a24-0x4a7a2c); unbounded
+main+0x4b0720	tick	add	1	+0xa0 out-of-bounds timer old>299 (300 steps=5 s) triggers f_7001da8190, reset 0 when back in (f_70004af260.c:233-239)
+main+0x4cb2d8	tick	add	1	+0x3c in state 3 counts steps, abort when <0x79 fails i.e. 120-step timeout (f_70004ca840.c:211-219); in state 2 same field is a limit vs +0x34
+main+0x4dd2e8	tick	add	1	f_70004dd200.c:34-48 +0xc steps counter; >0x26 starts fading +0x554 -= f_70023abcc0() per step (:40-45, extra per-step amount), >0x3b resets. Compared in same fn
+main+0x503cd4	tick	add	1	f_70005031e0.c:282-284 state 3 delay +0x94, fires when old value >0xb4 (181), reset at :335/:366. Compared in same fn
+main+0x503e04	tick	add	1	f_70005031e0.c:313-315 state 2 delay +0x94, fires when old value >0x3c (61), sets state 3 and zeroes counter. Same fn
+main+0x50855c	tick	add	1	f_70005070e0.c:874-877 +0x228 counted while flag bit1 set; at >2 clears bit and pins 3; zeroed at :868/:882. Same fn
+main+0x516af0	tick	add	1	f_7000515d20.c:297-299 per-object +0x14 steps timer, >0x13 (20) with +0x58==0 ends object; same objects have per-step rotation +0.2617994 (:329) as SCALE, not in list
+main+0x51751c	tick	add	1	f_7000515d20.c:341-345 per-object +0xc timer, >0x58 (89) switches phase (sets 13/2); same per-step amounts -0.0034906585 rotation nearby
+main+0x5602f4	tick	add	1	f_700055ffa0.c:256-257 +0x274 counts steps with no kart within radius (zeroed :249 when one is), >0xb (12) clears state at :258-266. Same fn
+main+0x5c6480	tick	add	1	f_70005c5a30.c:617-620 +0x20 timer (>=0x3b=59) gating ramp. Same entry also has per-step +/-0.05 add (:621,:672) and 0.1 lerp (:662) as separate sites
+main+0x5c8ef4	tick	add	1	f_70005c8b80.c:706-707 +0x528 countdown (sub 1) loaded with 300 at :517, expiry test w8<2 at disasm 0x5c8f0c, set to 0 at :711
+main+0x60488c	tick	add	1	f_7000604780.c:93-95 state 2 delay +0x3c, returns while old<9
+main+0x6048c0	tick	add	1	f_7000604780.c:66-68 state 1 delay +0x3c, returns while old<3 (reset to 0 at :63)
+main+0x604960	tick	add	1	f_7000604780.c:109-111 state 3 retry delay +0x3c, old<0x78 (120) returns
+main+0x604ab8	tick	add	1	f_7000604780.c:191 +0x3c +1 in state 3 search; compared >=0x78 (120) at :210 (disasm 0x604ae0) which then resets and changes state; add is the counting instr
+main+0x604ad0	tick	add	1	f_7000604780.c:203 +0x3c +1 (failed search); same 120 compare at :210 (disasm 0x604ae0)
+main+0x60ca44	tick	add	1	f_700060c3e0.c:253-259 +0x1f4 stuck counter (zeroed when moved, :250), >=0xe10 (3600) sets stuck flag. Same fn
+main+0x60cafc	tick	add	1	f_700060c3e0.c:285-290 +0x1fc no-progress counter, >0xb3 (180) sets flag, zeroed at :295. Same fn
+main+0x61f47c	tick	add	1	f_700061ec70.c:104-107 +0x480 timer in state 1, >0x3c (61) then advances (:105-108); zeroed at :125
+main+0x620d08	tick	add	1	f_7000620b00.c:111-113 per-request retry count +0x84, one try per dispatch, >=0x3b (59) tries marks request failed. A timeout in steps; slightly doubtful
+main+0x632ac0	tick	add	1	f_7000631b40 disasm 0x632abc-0x632ac8: +0xf48 counted while cond, >=0x13 (19) then ramp +0xf44 += data 0x2d27a4c per step (0x632ad8, extra SCALE); field absent from pseudo-C
+main+0x632d60	tick	add	1	disasm 0x632d48-0x632d68: +0xf60 saturating up counter (min(x,9)+1) while flag bit17; counted down by sub 1 at 0x632ec0 otherwise (second instruction to change)
+main+0x6422a4	tick	add	1	f_7000640ee0 disasm 0x642294-0x6422a8: +0x210 frames counter saturating at 99; compared 30/31/10 (0x6423c8,0x6430cc,0x6439e8); zeroed 0x643720,0x643e88
+main+0x646020	tick	add	1	f_7000645c40.c:89-90 +0x2c countdown sub 1 in steer/anim state; reload 0x19 (:209) or +0x50 (:229); expiry old<2. Same fn
+main+0x64616c	tick	add	1	f_7000645c40.c:112-113 +0x2c countdown sub 1, test old>1 (disasm 0x646174 cmp w8,#2)
+main+0x6464fc	tick	add	1	f_7000645c40.c:139-140 +0x2c countdown sub 1, same expiry old<2
+main+0x646750	tick	add	1	f_7000645c40.c:173-175 +0x2c countdown sub 1, cmp w8,#2 at disasm 0x646758
+main+0x646a3c	tick	add	1	f_7000645c40.c:334-335 +0x2c countdown sub 1, cmp w10,#2 at disasm 0x646a44
+main+0x648284	tick	add	1	f_7000646d80.c:266 +0x7c steps since start, fed as t to linear ramp f_7002584840(1.0,0.1,0,400,t) at :476-484 (disasm 0x2584840): a 400-step ramp. (Compare 0x79 is on +0x70, other add)
+main+0x6484ac	scale	load	0.023	f_7000646d80.c:1494-1517 mag 0.023 (or 0.03 at 0x647828 data 0x2d27754) x dir -> f_70002095c0 once per step (velocity/impulse add). Data 0x2d273c4 used only here (from main+0x6484ac)
+main+0x64b628	tick	add	1	f_7000649a70.c:2454-2459 +0x1b4 timer, old>0x4f (80) triggers f_70009ad6e0 and zeroes; reset :2451. Same fn
+main+0x64c810	lerp	load	0.150000006	site given is the 0.002 snap epsilon (data 0x2d26b68, f_7000649a70.c:3190). Real k: ldr [0x2d270ac]=0.15 at 0x64c810, x+=(1-x)*k on +0xd0 (:3184); data word shared by 7 other sites (from main+0x64c834)
+main+0x64cc5c	tick	add	1	f_7000649a70.c:2688-2692 +0x1b8 cycles 0..0x4e (79), also read as >0x1d/<0x1e at :411,:510 (0x4e=78 compare at disasm 0x64cc64)
+main+0x64e22c	scale	load	0.0199999996	f_7000649a70.c:2192-2194 v(+0x160)=v*0.97+in*0.02; this is the 0.02 gain (data 0x2d2771c); partner decay 0.97 is ldr at 0x64e224 (0x2d27318), both must change together (from main+0x64e22c)
+main+0x678984	tick	add	1	f_7000678280.c:189-191 list entry +0x1c age counter, acts when old>2 (3 updates delay) then queries global manager. Purpose of the delay unclear; medium confidence
+main+0x6856ac	lerp	load	0.100000001	ldr s2 [0x2d2760c]=0.1 hoisted above the loop; used as +0x4c += d*0.1 clamp (f_7000685650.c:1048, disasm 0x6857f8) and +0x6c lerp (:1140, disasm 0x685904). Data word shared by many fns (from main+0x6856ac)
+main+0x68791c	tick	add	1	f_7000685650.c disasm 0x687918-0x687928: +0xfc old>=0x1f4 (500) then stuck/position check; zeroed at :1461
+main+0x6cbfd8	lerp	load	0.300000012	f_70006cba80.c:335-336 x(+0x274)+=(t-x)*0.3, same for +0x278; k is ldr [0x2d27688] at 0x6cbfd8 (consts.py confirms) (from main+0x6cbfd8)
+main+0xc405a0	tick	add	1	Per-call frame counter at +0x28, clamped to 4 then +1 (f_70000c40570.c:15-19); UI per-frame update (caller main+0x349d20). Reader of the threshold not found; confidence medium
+main+0xcd21e4	tick	add	1	Phase counter +0x28 +1 per update call, acts at 2/3/4/7 (f_7000cd20d0.c:84-97,121,134): frame-delay sequence of a UI screen; low impact, medium confidence
+main+0xd2473c	tick	add	1	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0xd24938	tick	add	1	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0xd249dc	tick	add	1	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
+main+0x64e224	decay	load	0.970000029	v(+0x160)=v*0.97+in*0.02 (f_7000649a70.c:2192-2194): the decay partner of the 0.02 gain at 0x64e22c (from main+0x64e224)
+main+0x6e6a20	tick	add	1	+1 of field 0x654 while flag 0xcb==1; fires when old value>9 (10 steps) then resets it to 0 (f_70006e63f0.c:217-222). Compared in same fn; per-kart.
+main+0x6e7d10	tick	add	1	State-age counter 0x3f8 +1 every step (f_70006e7ce0.c:86), reset to 0 on leaving state 3 (:136), <0 disables. Compare against it NOT found (other readers of 0x3f8 not located): doubtful.
+main+0x6e8020	tick	add	1	State 5 wait: 0x400 +1 per step, leaves state when old value>0x3a (59 steps) (f_70006e7ce0.c:149-156). Same function.
+main+0x76500c	scale	load	0.200000003	Progress accum puVar39[0x15] (+0x54) += (2*[scene+0x68bb0]) * 0.2 per call; const loaded from data 0x2d27118=0.2 (f_7000764bc0.c:111,123). Other branch uses 1.333/1.0 x table (other sites). (from main+0x76500c)
+main+0x76bb24	tick	add	1	State 3 countdown: field 0x58 -1 per step; advance when <0 and f_7000768a00 true (f_700076b1a0.c:300-311). Initial value set elsewhere.
+main+0x76d26c	tick	add	1	State-age counter 0x14 +1 per step, reset to 0 on state change (f_700076c790.c:142,333,530-540); state 9 times out at >900 (:365). Same function.
+main+0x897058	tick	add	1	Ramp 0x198 -1 here (site is the sub) and +1 at 0x897998, clamped 0..60, used as n/60.0 blend weight (f_7000896ec0.c:280-292,332). Both +1/-1 need frames60; up arm at 0x897998.
+main+0x8970c4	tick	add	1	Ramp 0x2c8 clamped 0..90, used as n/90.0 (f_7000896ec0.c:390-397,495); -1 is the sub at site, +1 is the csinc at 0x8970d4 (same instruction group).
+main+0x8975f4	tick	add	1	Debounce 0x2cc +1 per step while condition holds, reset to 0 otherwise; acts for old value<4 (f_7000896ec0.c:601-605; asm 0x8975f0-0x897600).
+main+0x8b98c8	tick	add	1	State 1 wait: counter param_1+0x2c(byte 0x160) +1 per step, moves to state 2 after 3 (old>2) (f_70008b9710.c:26-30). Low importance (loader/UI state machine).
+main+0x8dc138	tick	add	1	Countdown 0x18 -1 per step in state 3, finishes when <1 (f_70008dc0f0.c: 'param_1+0x18 + -1' then '<1'). Per object.
+main+0xa2f4c8	decay	fmov	0.75	Per-step decay of velocity field 0x30: *=0.75 (f_7000a2f310.c:391; disasm a2f4c8 fmov s1,#0.75, a2f4d4 fmul). Motion/angle filter, ~243 frames. (from main+0xa2f4c8)
+main+0xa2f528	scale	load	0.0140000004	Amount added per step to 0x30: += device[0x128]*0.014 (f_7000a2f310.c:406-407); const loaded from data 0x2d2795c=0.014 (ldr s2,[x9,#0x95c] at site). (from main+0xa2f528)
+main+0xa2f7f8	scale	load	0.200000003	Per-step +-0.2 added to 0x30 (accel toward target): fmadd s3,s1,s4,s3 with s4 from data 0x2d27118=0.2 (f_7000a2f310.c:481,501). Also fmov 0.2 sibling at 0x2d27118 shared with f_7000764bc0. (from main+0xa2f7f8)
+main+0xc3e554	tick	add	1	State 4 timeout: 0x34 +1 per step, gives up at >=0xe10=3600 steps (60 s at 60Hz) (f_7000c3e180.c:155-164); waiting on an async/service op, should be real time.
+main+0x897998	tick	add	1	the +1 arm of the 0..60 ramp 0x198 whose -1 is at 0x897058 (f_7000896ec0, b4 note)
+main+0x1d94d4	tick	add	1	+0x250 countdown set to 3 (f_70001d9440.c:41-44,60), -1 per step floored at 0; with +0x24c (set 9, :90-95) and +0x2c4 +1 vs +0x298 (:99-102). Same fn
+main+0x44ef38	tick	add	1	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044ebb0.c:227-228); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
+main+0x450170	tick	add	1	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044fe80.c:same pattern); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
+main+0x5b8d44	tick	add	1	param_1[0x49] (+0x248) countdown, -1 per step, ends the effect at <2 (f_70005b8c70.c:98-102, then virt 0x260); disasm 0x5b8d44 sub w9,w8,#1. Same fn
+main+0x655404	tick	add	1	+0x11e0 steps with kart within 7 units of last pos (49.0 sq-dist), fires f_7002566b60 when >0x18 (f_7000654fa0.c:584-596); reset :584,596. Same fn
+main+0x655870	tick	add	1	+0x48 state-2 ramp: +1/step, alpha=(n)/12 clamped, cmp 10 (f_7000654fa0.c:233-245); fixed 12-step fade
+main+0x655b8c	tick	add	1	+0x44 steps while lateral offset outside +-2..limit, >0x95 (149) ends state (f_7000654fa0.c:377-379); reset :372. Same fn
+main+0x6567f8	tick	add	1	+0x1124 ramp capped at 25: this sub is the -1 per step (f_7000654fa0.c:2816-2827); the +1 is add w19,w8,#1 at main+0x656d50 (:2658); read <10 at :3193
+main+0x65899c	tick	add	1	+0x40 steps with speed <0.2, >0x3b (59) sets bVar12 -> state off (f_7000654fa0.c:351-353); reset :346. Same fn
+main+0x6591a8	tick	add	1	+0x1140 saturating up count (min(x,3)+1) while condition holds, -1 per step at main+0x655be4 (f_7000654fa0.c:634-640,622-627); ==4 triggers (:648). Both sites need frames60
+main+0x87cea4	tick	add	1	+0x288 frame timer saturating at 0xef (239), reset to 0 when +0x44==0 (f_700087ce10.c:37,116-119); compared in same fn with 0x77/0x76/0xef (:104). One +1 per call (asm 0x87cea0-0x87cea8)
+main+0xa91410	tick	add	1	+0xfc counts steps of stillness: +1 per call while active, reset to 0 otherwise; >0x95 (150) and moved <10 units (dist^2<100) triggers flag at +8 (f_7000a913d0.c:25-38). Same fn also has +0x100 (extra row)
+main+0xa91428	tick	add	1	EXTRA (not in input): +0x100 is a second per-call counter, add at 0xa91428, compared >=0x1e (30) then reset to 0 (f_7000a913d0.c:42-45); periodic check every 30 steps
+main+0xa91808	lerp	load	0.100000001	ldr s18,[0x7002d2760c]=0.1 at 0xa91808: normal velocity component removed 10% per step (f_7000a915b0.c:185-187). Same data word is also the +0.1 slew at 0xa91a80 (extra rows) (from main+0xa91808)
+main+0xa91a80	scale	load	0.100000001	EXTRA: +0x84 angle (deg) slews toward target by +0.1 per step (ldr s16,[0x7002d2760c] at 0xa91a80, f_7000a915b0.c:119); same data word as the 0.1 LERP at 0xa91808 (from main+0xa91a80)
+main+0xa91760	scale	load	-0.100000001	EXTRA: +0x84 slews down by -0.1 per step (ldr s16,[0x7002d2769c]=-0.1, asm 0xa91760-0xa91764, f_7000a915b0.c:124). Same fn also has per-step +0.003 (:206) and +-0.02 (:218) clamps, not separated (from main+0xa91760)
+main+0xa91aa4	tick	add	1	EXTRA (not in input): +0x90 countdown, sub #1 per step (asm 0xa91aa4), when <1 a check runs and resets to 0x14=20 (f_7000a915b0.c:174-181)
+main+0xa9f364	tick	add	1	+0x124 state timeout counter: +1 per call in case 2 (waits flags 0x44 in +0x120); >=10 steps without them aborts to 0xa9d7b0 (f_7000a9d240.c:214-218; asm 0xa9f35c-0xa9f37c). Other arm in extra row
+main+0xa992b8	tick	add	1	EXTRA (not in input): case 1 of the same state machine, tail-called b 0xa992a0 from 0xa9f598: +0x124 +1 per call (asm 0xa992b8), flags 0x22 wait, >=0xb (11) aborts (cmp #0xb at 0xa9930c)
+main+0xafb250	tick	add	1	+0x20c +1 per call (asm 0xafb248-0xafb254) compared in the same fn with a data threshold from f_7000afb710/afb8e0/1fa5320 (iVar13, not literal 7: that 7 is the +0x60 state) -> virtual call +800 (f_7000afad30.c:295-312). Reset elsewhere
+main+0x655be4	tick	add	1	the -1 arm of the capped ramp +0x1140 whose +1 is at 0x6591a8 (c1 note)
+main+0x656d50	tick	add	1	the +1 arm of the capped ramp +0x1124 whose -1 is at 0x6567f8 (c1 note)
+main+0x1cf25fc	tick	add	1	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >4 in same fn f_7001cf25e0.c:14-16: waits 5 updates before polling. Per-frame call is hypothesis
+main+0x1cf3e34	tick	add	1	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >0x14 (=21 updates) before forcing state, same fn f_7001cf3e00.c:9-12. Per-frame call is hypothesis
+main+0x1cf503c	tick	add	1	State 1 waits: +0x2c += 1, after 10 updates sets state 2 (f_7001cf5000.c:112-119, same fn, vtable slot 29). Per-frame call is hypothesis
+main+0x1d04218	tick	add	1	State 0xb countdown at +0x1bc: set to 30 (0x1e) at f_7001d04020.c:426-427, sub 1 per update (-1) at :404-408 then falls to state 0xc when <0 and flags clear; the -1 is the site
+main+0x1d08738	tick	add	1	Saturating counter +0x174 (+1, clamp 119) per update, compared <0x77 in same fn f_7001d08140.c:172-178 (acts after ~120 updates); reset to 0 at :215. Vtable slot 37
+main+0xbd9524	tick	add	1	+0xa4 of the sub-object at parent+0x178 counts up once per call of f_7000bd91d0 while state>1 and flag 0x9c==0, set flag at >299 (f_7000bd91d0.c:55-57); same function; 300 steps
+main+0xbd9260	tick	add	1	EXTRA: +0x98 countdown, `subs w8,w8,#1` guarded by >0 (f_7000bd91d0.c:45-46); set elsewhere (not in input). Same object as +0xa4; not read for any 300 threshold
+main+0xbd9404	tick	add	1	EXTRA: +0xa0 `add w8,w8,#1` once per call while flag 0x9c==1; the madd/ror test (verified in python) fires every 120 steps -> f_7002193cd0 (f_7000bd91d0.c:48-52)
+main+0xbd9358	tick	add	1	EXTRA: parent+0x100 countdown `subs w8,w8,#1` guarded >0 (f_7000bd91d0.c:107-108); arm set elsewhere, compare is the >0 guard (read in other functions not checked)
+main+0xc31dd0	tick	add	1	+0x2ccc is set to 3 (f_7000c31d30.c:38) when a flag at +0x2cd0 is raised and counted down each call; at <2 it fires one tally step (+0x2cdc count, f_7000c31d30.c:41-47); other arm (set 3) is in the same function
+main+0x1d2ca54	tick	add	1	+0x44 steps waiting in state 5, >=1201 (cmp #0x4b1, 20 s) resets and calls f_70029b2a30, f_7001d2c870.c:189-196; same function compares, reset 0 at 1d2ca6c
+main+0x1d508d4	tick	add	1	+0x2c idle counter, +1 per call while no UI flag (0x128 bits), fires at >=301 (5 s) via f_7000ccf400; reset to 0 in else branch, f_7001d50890.c:22-26,38
+main+0x1da9d10	tick	add	1	+0x38 throttle: runs the nearby-object scan every 3rd step while flag byte==1 (old>=2 then reset 0), f_7001da9cc0.c:28-30; 20 Hz cadence at 60
+main+0x1daa1c8	tick	add	1	+0x38 throttle: scan every 6th step while flag==1 (old>=5 then reset 0), f_7001daa180.c:24-27; 10 Hz cadence at 60
+main+0x1daa39c	tick	add	1	+0x38 wait counter between scan passes: >=7 and cursor +0x3c>=26 then both reset (str xzr, 1daa3b8), f_7001daa340.c:29-34; +0x3c cursor stays per call (OUT)
+main+0x1daa8a8	tick	add	1	+0x38 throttle: scan every 4th step while flag bit0 (old>=3 then reset 0, 1daa8bc), same pattern as 1daa1c8 in f_7001daa850
+main+0x20d0b6c	tick	add	1	+0x20c step age of the effect, compared with a param-table duration (f_7001fa5320/afb710 value) at f_70020d0a10.c:80-98 (7 is the state compare +0x60); fires virtual +800 at >=
+main+0x20d42c8	tick	add	1	+0x20c same step age as 20d0b6c in f_70020d4180.c:48-61 (duration from param table, 7 = state +0x60); the +1 is before the compare
+main+0x20dd844	tick	add	1	+0x838 steps since spawn/reset: acts at >=180 (0xb2<old), else keeps counting; reset 0 at 20dc494; f_70020dd840.c:12-16
+main+0x20ef4cc	tick	add	1	+0x694 steps in current state: ==0 first-frame work (f_70020ef150.c:116) and >2 gate in state 2 (:186); +1 at :166. Literal 2 is a delay of 3 steps
+main+0x20f1c44	tick	add	1	+0x20c step age compared with param-table duration iVar1 at f_70020f1a40.c:91-114 (>= then state change); 7 is the state compare +0x60
+main+0x214d33c	scale	load	0.0166666675	not a smoothing: dt 1/60 (ldr s2,[x8,#0xe90]=0x2d26e90) in pos(+0x14) += v*dt, f_700214d2c0.c:23. STEP class missed: 214d2d8/2e4/328 are patched (logic-steps-190.tsv:615-617), this one is not (from main+0x214d33c)
+main+0x2159e0c	lerp	fmov	0.125	fmov s6,#0.125 = k of +0x130/+0x134/+0x138 += (target(+0x118..)-x)*k, f_7002159890.c:539-547; s6 used only for these 3 lerps (disasm 2159e38-40) (from main+0x2159e0c)
+main+0x2159ef0	lerp	fmov	0.125	fmov s6,#0.125 = k of +0x124/+0x128/+0x12c lerps (f_7002159890.c:585-594); s6 only used for these 3 (2159efc-24); separate from 2159e0c's fmov (from main+0x2159ef0)
+main+0x2161f54	tick	add	1	+0x260 state frame counter (anim frame, blend 10: f_700215d540); cmp #0xb just before ->state 5 (2161f3c); same family as 2163ff8, f_7002161e90.c:328-350 (limit +0x270)
+main+0x2163f10	tick	add	1	+0x260 state frame counter: cmp #0xb (2163ef8) then state 4, add after; f_7002163ea0.c:83-95; not a plain count, a timer compared in-function
+main+0x2163ff8	tick	add	1	+0x260 frame counter (add at tail of f_7002163ea0.c:107); the literal 2 is not a compare of this field (cmp #2 at 2164004 is +0x288); compared by cmp #0xb at 2163ef8
+main+0x21644b4	tick	add	1	+0x260 frame counter in state 2 of f_7002164360: >=0x47 (71) then state 2 (21644a0); s0=30.0 anim frame rate before (2164490)
+main+0x21644d4	tick	add	1	+0x260 frame counter in state 4 of f_7002164360: old>=10 then sets flags (21644dc), +1 at 21644d4
+main+0x216f410	tick	add	1	+0x160 step age in state 1..4, compared with +0xdc (a duration field) at 216f7b8 in f_700216f660 (cmp w8,w9 ge); f_700216f370.c:212; literal 2 is not its compare
+main+0x216ff9c	lerp	load	0.100000001	ldr s8,[x8,#0x60c]=0x2d2760c 0.1: k arg of f_70006de960 (216ffa0) and gain of +0x230 += clamp(d)*k (21701ac, f_700216f8c0.c:363); reg s8 shared by both. Clamp f_7001ed98e0 is per-step cap (from main+0x216ff9c)
+main+0x2177b24	scale	load	0.0166666675	dt 1/60 (ldr s2,[x8,#0xe90]) in speed(+0x140)*dt displacement, f_7002177a20.c:46; STEP class, logic-steps-190.tsv:638 UNSURE and no patch site. See EXTRA row for the real lerp (from main+0x2177b24)
+main+0x2178a78	lerp	load	0.300000012	ldr s6,[x8,#0x688]=0x2d27688 0.3: k of 3rd-order chain +0xb8..+0xd8 (x+=(t-x)*k, 2178a98-af8), f_7002178a20.c:44-60; only load of this word in function; sweep field 0xd8 is last link (from main+0x2178a78)
+main+0x2179580	tick	add	1	+0x178 steps counted while bit +0x4c cleared, reset 0 when set; returns 1 (done) at >=120 (old>0x76), f_7002179460.c:27-32, called per step from f_7002177a20.c:93
+main+0x2179a58	lerp	load	0.0500000007	ldr s6,[x8,#0x230]=0x2d27230 0.05: k of +0x124/+0x128/+0x12c (2179a64-a88), f_7002179980.c:46-52; s6 used only for these three (from main+0x2179a58)
+main+0x2195f50	tick	add	1	+0x90 steps counted while the +0x18 object has +0x5b8 set or flag, state 2 waits >19 (0x13<old) at f_7002195f30.c:80,343; same function compares
+main+0x216f454	tick	add	1	EXTRA: +0x170 countdown `subs w9,w9,#1` (flags used: b.lt skip when 0=off, b.eq fires f_7002170540), f_700216f370.c:228-230. Trap: plain sub by frames60=0 on an off counter (0) fires every image
+main+0x2177b10	lerp	load	0.100000001	EXTRA: real k of f_7002177a20: speed(+0x140) += (30-x)*0.1 (ldr s0,[x8,#0x60c], .c:44); same s0 reused at 2177c00 for +0x15c += clamp(3-x,±0.05)*0.1 (shared reg, also a ±0.05 per-step cap) (from main+0x2177b10)
+main+0x21990c4	tick	add	1	Per-object timer +1 per step (obj+0x10), compared with 0x94 (148) in the same function f_7002199040.c:94-95; list entries dropped at >148 steps (cutscene update)
+main+0x219bce8	tick	add	1	Per-entry age (+0x10) +1 per step, f_700219bc60.c:31-32 compared 0x3b (59) and later 0x12/0x1f/0x26 (18/30/38 steps); runs once per step over the ring
+main+0x21a11f8	tick	add	1	Counter +0x1b8 +1 per step while condition holds, reset to 0 otherwise; returns 0x59<n (90 steps) f_70021a1180.c:21-30
+main+0x21a90ac	scale	load	0.0399999991	Idle-wobble phase step: 0x1ea0 += 0.04 per step (ldr [x8,#0xa4c]), f_70021a8e60.c:95. Sweep field 0x1e84 is wrong (reset each step from 0xa8). Same fn: 0.03 phase (21a9048), +0.005/-0.04 ramp of 0x1e98 too (from main+0x21a90ac)
+main+0x21a926c	lerp	load	0.150000006	k=0.15 (ldr s5,[x9,#0xac]) for the 3 lerps of 0x50/0x54/0x58 toward the target, f_70021a9190.c:36-53; s5 only used for those (from main+0x21a926c)
+main+0x21a9a50	tick	add	1	Counter 0x1f2c +1 per step, compared 0xf (>=16 steps) then the effect ends, f_70021a99a0.c:39-43 (called per step from 21a8190)
+main+0x21adc84	scale	load	0.0500000007	Slew limit: 0x1dc and 0x1e0 move +-0.05 per step toward the target (ldr s11,[x8,#0x230]); same s11 is also the snap threshold abs(d)>=0.05 (both stay coherent). f_70021adbc0.c:51-69 (from main+0x21adc84)
+main+0x21ae904	tick	add	1	0x32c +1 per step while 0x33c<0.6, fires when >89 (90 steps) f_70021ae880.c:28-33; it is compared in the same function
+main+0x21ae970	tick	add	1	0x334 +1 per step while the object is near its anchor (<0.1), reset otherwise, fires when >89 f_70021ae880.c:41-47
+main+0x21aebb0	tick	add	1	Counter 0x324 +1 per step, compared 0xf (16 steps) then effect ends, f_70021aeb00.c:36-40
+main+0x21af434	lerp	load	0.150000006	Real k for 0x27c is 0.15 (ldr s2,[x9,#0xac]) f_70021af2b0.c:99-100; the swept 0.2 (s10, 21af40c) is the target scale. Same fn also has 0.05 lerps (0x1e8..) and a 0.965/0.0003 spring (from main+0x21af40c)
+main+0x21afc00	lerp	load	0.0540405512	k for 0x59c toward target (ldr s2,[x8,#0x154]) f_70021af690.c:207; s2 only used there. Same data as the decay at 21afb94 (EXTRA row). Fn also adds 0.03/step to 0x598 (not listed) (from main+0x21afc00)
+main+0x21b0ce8	lerp	load	0.0500000007	k=0.05 (ldr s6,[x8,#0x230]) for the 3 lerps of 0x29c/0x2a0/0x2a4 to the target, f_70021b08e0.c:210-216; s6 used only there. 0x290 has another 0.5 lerp, not listed (from main+0x21b0ce8)
+main+0x21b0e64	tick	add	1	0x294 +1 per step while y>=0x290 limit, reset to 0 otherwise, true when >59 (60 steps) f_70021b08e0.c:176-189
+main+0x21b3e2c	tick	add	1	0xfc +1 per step while the condition >0.49999997 holds, reset otherwise; >59 (60 steps) sets flags 0x1800, f_70021b3d30.c:39-51
+main+0x21b3fe4	tick	add	1	Counter 0x21c +1 per step, compared 0xf (16 steps) then effect ends, f_70021b3f10.c:53-57 (also a 0.1 lerp of 0x60 in the fn, not listed)
+main+0x21b45e4	tick	add	1	0x228 +1 per step while within 0.1 of target, reset otherwise; >0x59 (90 steps) calls f_70021b4ed0, f_70021b4140.c:290-298
+main+0x21b4634	tick	add	1	0x224 +1 per step, every 60 steps checks displacement <1.0 and resets (stuck check), f_70021b4140.c:87-102
+main+0x21b4770	tick	add	1	0x134 +1 per step while flag bVar4, >0x59 (90 steps) calls f_70021b4ed0, f_70021b4140.c:267-273
+main+0x21b4d7c	tick	add	1	0x408 +1 per step while conditions hold (0.65<=0xbc), compared 0xe, then spawns f_7000497140; reset to 0 otherwise f_70021b4b00.c:48-54
+main+0x21b5ca4	lerp	load	0.0500000007	k=0.05 (ldr s6,[x9,#0x230]) for lerps of 0x1a8/0x1ac/0x1b0 toward the target, f_70021b5750.c:180-186; s6 used only for these three (from main+0x21b5ca4)
+main+0x21b5f74	tick	add	1	0x1a0 +1 per step while condition holds, reset to 0 else; >=60 steps, f_70021b5750.c:149-159
+main+0x21b9440	tick	add	1	Counter 0x1f28 +1 per step, compared 0xf (16 steps) then effect ends, f_70021b93a0.c:36-40
+main+0x21b985c	tick	add	1	0x1f2c +1 per step while bVar7&bVar8 hold, reset to 0 else; >=0x1e (30 steps) sets flag 0x4000, f_70021b9610.c:122-132
+main+0x21bd178	scale	load	0.0199999996	Rate limit: 0x2d8 moves +0.02 per step toward target (ldr s2,[x8,#0x71c]), f_70021bcb50.c:183-188. The -0.02 direction is a separate load at 21bd1d8 ([x8@7002d26000,#0xe24]), same value, also needs it (from main+0x21bd178)
+main+0x21bd718	tick	add	1	0x23c +1 per step while the cond is below fVar5 (0.1), reset otherwise; >0x59 (90 steps) -> f_70021bd76c, f_70021bd660.c:35-40
+main+0x21c2c04	tick	add	1	Age counter obj+0x1c +1 per step: <0x28 (40) / <0x5a (90) thresholds in the same function f_70021c2be0.c:19-25
+main+0x21e6ec4	lerp	load	0.100000001	k=0.1 (ldr s6,[x8,#0x60c]) for the 3 lerps of 0x530/0x534/0x538, f_70021e6e10.c:49-56; s6 only used there; fn has no direct caller (virtual) (from main+0x21e6ec4)
+main+0x21a9e48	tick	add	1	EXTRA: 0x1f34 cooldown (set to 30 at 21a9e1c) counts down 1 per step: subs w8,w8,#1 (not add/sub), clamped at 0 (b.lt), f_70021a9c20.c:156-158
+main+0x21aea14	tick	add	1	EXTRA: 0x280 countdown from 0xf (set at 21aeaa8), subs w8,w8,#1 per step while flag bit 0x800; reaches 0 -> action, f_70021ae880.c:121-133 (disasm 21aea10-21aea20)
+main+0x21bd740	tick	add	1	EXTRA: 0x304 +1 per step while 0x300>0, >0x3b (60 steps) -> f_70021bd76c, reset when 0x300<=0, f_70021bd660.c:42-48
+main+0x21c2c44	tick	add	1	EXTRA: 0x18 +1 per step, reset to 0 and checked every 0x1e (30 steps), f_70021c2be0.c:27-31
+main+0x21afb94	lerp	load	0.0540405512	EXTRA: k of the decay of 0x59c toward 0 (ldr s2,[x9,#0x154]), f_70021af690.c:188; same data word as the load at 21afc00 (from main+0x21afb94)
+main+0x21e7014	scale	fmov	0.25	+0x54c += 0.25 per step (fadd at 0x21e7020; s2 reloaded at 0x21e7024), c6 note on f_70021e6f.. (from main+0x21e7014)
+main+0x21e73a0	lerp	load	0.200000003	camera follow: pos 0x524..0x52c += (target[+0x98..]-x)*0.2 per call (f_70021e72f0.c:100-104); s6 only these 3 lerps; vtable fn, no BL caller. -0.2 at 0x21e7440 is a different const (x dt) (from main+0x21e73a0)
+main+0x21e73e8	scale	load	0.0166666675	dt load (global main+0x2d26e90=1/60) for 0x548 += ((prev+cur)*.5/mass)*dt (f_70021e72f0.c:108-110). NOT in logic-steps-190.tsv; 0x21e7534 (s3, pos*dt) is the same, also missing: patch both as 1/60 STEP (from main+0x21e73e8)
+main+0x21e8680	lerp	load	0.100000001	camera follow: 6 lerps (0x2cc..0x2e0) with k=0.1 in s8 (f_70021e8540.c:64-77), one per call of the update; s8 used only for them (the 0x5d one is x+(x-x)*k no-op) (from main+0x21e8680)
+main+0x21e88dc	lerp	load	0.300000012	camera path update: 0x2cc..0x2d4 += (target-x)*0.3 per call (f_70021e8790.c:72-76); s6 only lerps. The 0.05 at 0x21e8988 is a separate threshold on 0x2f0 crossing. Key t=(state frame+1)/total elsewhere (from main+0x21e88dc)
+main+0x21e97d0	tick	add	1	fade level 0..10 at +0x2f8 (f_70021e97a0.c:11-22): -1 here, +1 via csinc at 0x21e97d8 when flag [x298+0x85] set, clamped 0..10 (cmp 0xa); once per call. Fix both arms (csinc arm needs its own patch)
+main+0x21eebe8	tick	add	1	per-state frame counter +0x3f4 (state +0x3f0): state1 <8 frames (angle n*0.125*2pi, running mean 1/(n+2)), state2 progress arg, state3 <=3; shared +1 (f_70021ee410.c:193,246,255,379). Caller 0x21ebff0
+main+0x21f4fa4	lerp	load	0.100000001	camera follow: 7 lerps k=0.1 in s8 on 0x2e4/0x2f0.. (f_70021f4e70.c:79-98), once per call; s8 used only for them; vtable fn (from main+0x21f4fa4)
+main+0x21f52c8	lerp	load	0.300000012	camera follow: 0x2e4/0x2e8/0x2ec += (target-x)*0.3 (f_70021f50f0.c:89-93); s6 only these. The 0.05/-0.05 (0x21f5380/0x21f5440) are thresholds on 0x2f0 crossing, separate regs (from main+0x21f52c8)
+main+0x2203c48	lerp	load	0.0500000007	camera follow: 0x290..0x298 += (target-x)*0.05 (f_7002203af0.c:60-65); s6 only lerps. 0.3 at 0x2203be4 is a lead offset on the target, 0x2203cac dt (UNSURE in logic-steps) after (from main+0x2203c48)
+main+0x2205794	lerp	load	0.0500000007	camera follow: 0x290..0x298 += (target-x)*0.05, target = obj+0x90 + 2*vel (f_7002205660.c:41-45); s6 only lerps; runs when [x248+8]==3 (from main+0x2205794)
+main+0x221123c	lerp	load	0.0500000007	camera follow: 0x240..0x248 += (target-x)*0.05 (f_7002210f60.c:126-131); s6 only lerps (reassigned at 0x22112c8); 0x22112b4 dt STEP, 0x22112f4 1e-5 epsilon are separate (from main+0x221123c)
+main+0x22113f0	lerp	load	0.200000003	state handler: 0x240..0x248 += (target-x)*0.2 per call (f_7002211390.c:28-34, param_4=this); s6 only lerps (from main+0x22113f0)
+main+0x2211540	lerp	load	0.0500000007	state handler: 0x240..0x248 += (target-x)*0.05 (f_70022114a0.c:37-43); s6 only lerps (reused at 0x22115b8 after); 0x22115bc dt is STEP (from main+0x2211540)
+main+0x221f318	lerp	load	0.100000001	state1 follow: s8=0.1 passed as blend k to f_7000448d50 twice (matrix/vec lerp of +0x3d8,+0x3e4) (f_700221ede0.c:~164-165). Also 0x221efa8 passes 0.1 to f_454840 (state2 path); state0 blends n/30 with counter +0x368 (+1 at 0x221f2a0, <30) (from main+0x221f318)
+main+0x222330c	scale	load	0.0166666675	accumulator +0x310 += param*dt, spawn each 10.0 (f_7002223210.c:49-52); param is per-second, so it is a plain dt STEP (resolves UNSURE in logic-steps-190.tsv: STEP). Same fn: 0.1 lerp of 0x2b0 at 0x22232b8 (reg s2) (from main+0x222330c)
+main+0x22236d0	scale	load	0.00462962966	1/216=1/(3.6*60): km/h->m/s then per 60 Hz frame, scales emitter velocity vec (f_7002223560.c:171-173), s8 only these 3 muls. Would be 1/(3.6*N) if the effect takes per-step velocity; unit of consumer f_2223db0 unchecked (from main+0x22236d0)
+main+0x222ceec	tick	add	1	per-slot counter +0x64 (slots 0x68 apart): +1 per call, >=30 (cmp 0x1e) fires f_7000ef6940 then reset (f_700222cc90.c:121-127); resets at :126. Called by vtable fn 0x222ca40 per slot
+main+0x22409e4	tick	add	1	effect timer +0xf8 0..150: t=n/150 powf ease, fade (0xe4-n)/30, ==0x96 once (f_7002240880.c:30,66-74). CAUTION: ==0x96 swaps state (+0x10/+0x14) and would fire on every image without tick (also lerp 0.2 at 0x2240a10 on +0x50)
+main+0x22429c8	tick	add	1	timer +0x3c8: if >=0, +1 each call, at old value >=29 calls f_700097f440(this,0) (f_7002242730.c:165-166); negative = disabled. Vtable fn, no BL caller
+main+0x224aa10	lerp	load	0.300000012	camera follow: 0x414..0x41c += (target-x)*0.3 (f_700224a680.c:171-176); s6 only lerps here (reassigned at 0x224ab18); target via f_70007eeaa0 normalize (from main+0x224aa10)
+main+0x224ff18	tick	add	1	per-state frame counter +0x38 (state +0x34): 0 on state entry, fade n/dur (dur from params), single +1 at the loop end (f_700224fd30.c:166,200,210,271). CAUTION: ==dur-0x14 test (:267) one-shot would fire twice per tick at N=120
+main+0x2254db4	tick	add	1	phase frame counter +0x2fc: +1 per call, reset when >= table[+0x3d0 idx (16 entries)]-1, then +0x378 and idx advance (f_7002254b40.c:111-125); durations in frames
+main+0x2255f40	tick	add	1	counter +0x304: +1 per call, wraps after 3599 (0xe10 = 60 s at 60 Hz) and sets flag 0x2f0|4 (f_7002255e60.c:55-58; caller 0x2254b40). Siblings +0x300/+0x308 (+1 vs params) not in input
+main+0x22566f8	tick	add	1	blend timer +0x2f8 0..359 (n/360 lerp to next table pos), reset at 0x167, ==0xb4 one-shot (f_70022564f0.c:43-67,110). CAUTION: called in a loop per entry (+0x210 count, caller 0x2256120): once per entry, and ==0xb4 repeats at N>60
+main+0x2257de0	lerp	load	0.100000001	9-stage cascade low-pass on a 3-vector (+0x144/+0x168 buffers), k=0.1 in s5 for every stage (f_7002257dc0.c:20-34); s5 only these; vtable slot fn from 0x2257b50 (indirect) (from main+0x2257de0)
+main+0x21e7534	scale	load	0.0166666675	second 1/60 step load in the same function as 0x21e73e8 (c7 note), not in logic-steps-190.tsv (from main+0x21e7534)
+main+0x22fe2bc	tick	add	1	EXTRA: f+0x33c +1 per step (f_70022fe280.c:85) compared with a table entry [f+0x330+idx*4] at 0x22fe2ac; reset on reaching it
+main+0x22ff210	tick	add	1	f+0x2d4 +1 per step while f+0x2e0 active (f_70022fef10.c:60); compared with 0x1e etc. in f_70022ffca0 (0x22ffd08 cmp #0x1e, [x19,#0xcc]); 6 is a state compare
+main+0x22ff144	tick	add	1	EXTRA: f+0x348 set to 10 (f_70022fef10.c:36) then subs #1 per step (0x22ff144) until <=0 (f_70022fef10.c:30)
+main+0x2303524	lerp	load	0.0500000007	EXTRA: f+0x4e8 += (t-x)*0.05 per step (f_70023033b0.c:83), ldr [0x2d27230]; k only used here (from main+0x2303524)
+main+0x2303578	lerp	load	0.100000001	EXTRA: f+0x4ec += (0-x)*0.1 per step when not bVar1 (f_70023033b0.c:120), ldr [0x2d2760c] (from main+0x2303578)
+main+0x23035a0	tick	add	1	EXTRA: f+0x4f0 +1 per step = sine phase counter (sin(2pi/period*n), f_70023033b0.c:96); period from data. Fix +frames60
+main+0x23092ec	lerp	fmov	0.5	fmov s6,#0.5 is k for 3 axes f+0x34/38/3c (f_7002309210.c:53-57), only use of s6 (hand-written, in disasm 0x2309320-0x230933c) (from main+0x23092ec)
+main+0x2309354	lerp	load	0.300000012	EXTRA: f+0x4c/0x50 += (t-x)*0.3 (f_7002309210.c:61), ldr [0x2d27688]; progress input count f+500/total also steps, set elsewhere (from main+0x2309354)
+main+0x230ac44	tick	add	1	f+0x158 +1 per step while f+0x154==1, f+0x150=n/30, ends at ==0x1e (f_700230abb0.c:66-69; fmov s1,#30 at 0x230ac40 must follow N)
+main+0x230ad4c	tick	add	1	EXTRA: f+0x140 +1 per step (add w9,w8,#1) = pulse phase vs data thresholds 0x228/0x22c (f_700230abb0.c:218)
+main+0x230b2cc	tick	add	1	EXTRA: f+0x13c countdown (subs #1) per step, reloaded from data+random (f_700230abb0.c:192)
+main+0x230c4c4	tick	add	1	f+0xd0 +1 per step while f+0xc9==1, f+0xcc=n/30, stops at 0x1e (f_700230c4a0.c:14-17; fmov s1,#30 at 0x230c4c0 must follow N)
+main+0x23194b0	tick	add	1	EXTRA: particle frame counter f+0x94 +1 per step (f_7002319340.c:197) compared with 0x1a,0x1b,0x5a,0x68 (f_7002319340.c:~57,~150)
+main+0x2327b78	tick	add	1	f+0x32c +1 per step, runs a batch at >0xb2 (179) then reset (f_7002327ab0.c:93-100); velocity*0.016666668 (1/60) at :~83 already patched?
+main+0x2327ccc	tick	add	1	f+0x330 +1 per step in the non-2 state, fires at >0xb2 (f_7002327ab0.c:65-70), reset at :~58 (f_7002327cf4)
+main+0x233113c	tick	add	1	EXTRA: f+0x2a0 cooldown, subs #1 per step while >0 (f_70023310a0.c:44,82), gate for the above
+main+0x2352c68	tick	add	1	f+0x284 +1 per step while 19fb70 test true, fires >0x14 (f_7002352b20.c:~86), reset to 0 otherwise
+main+0x2352c9c	tick	add	1	EXTRA: f+0x27c countdown (sub #1) while f+0x280==1, fires at <=0 (f_7002352b20.c:~102)
+main+0x2353aec	tick	add	1	f+0x288 +1 per step in state 2 while condition, fires >0x2c (45) (f_70023539a0.c:78); never reset here
+main+0x2353c7c	scale	load	-0.300000012	EXTRA: f+0x274 += -0.3 per step, clamp +-35 (f_70023539a0.c:56; ldr [0x2d27710] in the other path 0x2353c78); also *60.0 (movz 0x42700000 at 0x2353c28) = per-second conversion (from main+0x2353c7c)
+main+0x235a5d4	lerp	load	0.119999997	ldr s2,[0x2d26f84]=0.12: f+0x250 += (target-x)*0.12 per step (steering display, f_700235a440.c:231); s2 reloaded just before, k only (from main+0x235a5d4)
+main+0x235c7f4	tick	add	1	f+0x238 +1 per step while flag f+0x23c clear, polls every >9 steps then resets (f_700235c7d0.c:12-19); poll interval, low impact
+main+0x235e3b8	tick	add	1	f+0x504 +1 per step, cmp #9 at 0x235e3c0 gates a check every ~10 steps (f_700235df50.c:250-251); poll interval
+main+0x2381c30	tick	add	1	f+0xc0 -1 per step while active (f_7002381ae0.c:29); read >=1 in f_7002381ec0 (0x2381f24 cmp #1). 60 not here
+main+0x2381c3c	tick	add	1	f+0xd4 +1 per step, triggers at >0x3c (f_7002381ae0.c:30-32) every 60 steps
+main+0x2381c70	tick	add	1	EXTRA: f+0xbc countdown (sub #1, 0 triggers reset) per step (f_7002381ae0.c:37-38); also mov #0x3c888889=1/60 dt passed to 6b9300 (:~58) patched?
+main+0x2381c88	tick	add	1	EXTRA: f+0xf4 countdown 4..0 (sub #1, reload 4 at 0x2381cbc) per step (f_7002381ae0.c:41-47), throttle for a position test
+main+0x2382708	tick	add	1	f+0x110 +1 per step while f+0x108 set, ends at >0x2c (44) (f_70023820c0.c:326-328; 0x2382710 cmp #0x2c)
+main+0x238274c	tick	add	1	f+0x114 +1 per step while f+0x108 clear (>0x13=19 stops); csinc at 0x238275c also adds +1 to f+0x110 on that arm (else 0) (f_70023820c0.c:322-328)
+main+0x2384bd4	tick	add	1	f+0x2f0 +1 per step; >2 (cmp #3) switches the callback from 5b5c60 to 2218d00 (f_7002384ba0.c:31-35): first 3 steps are special; reset elsewhere
+main+0x23954bc	tick	add	1	f+0x570 +1 per step = elapsed; progress = f+0x570/f+0x2ec compared to 0.5/0.75 (f_7002395010.c:114,171). 4 is a state-mask compare
+main+0x23c2e90	tick	add	1	f+0x214 countdown -1 per step, reloaded from f+0x1a8 at <=1 (f_70023c2e70.c:12-17): poll interval for a cached check; low impact
+main+0x23c5230	tick	add	1	f+0x3c countdown -1 per step, reloaded from f+0x1c at <=1 (f_70023c5210.c:17-20): poll interval for a cached check; low impact
+main+0x2565d9c	tick	add	1	EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=max(p[0],1)-1 (csinc arm, then subs #1); at 0 resets p[1]. 300-step timer set at 0x2565d84. test: eq (b.eq after subs); repeats: yes (idempotent, re-zeroes p[1])
+main+0x2577a30	tick	add	1	Field 0x70 +1 per call while state(0x18)==1, done when old value >0x1c (f_70025779f0.c:19-22); state 0 resets it; 29 steps. Same function compares. test: order
+main+0x25f39ac	tick	add	1	Field 0x18c +1 per call while parent+0x160 has +0x180/+0x188 set; >5 enables f_70025f39f0 each call (f_70025f3920.c:27-30). Also passed to a vcall (:17); reset not seen here. test: order
+main+0x23d2d74	tick	add	1	Step counter +1 at 0xb8 returns true once old>4 (>= 5 steps): ORDERING (cset gt, f_70023d2d70.c:10-12); vtable fn, no reset seen here.
+main+0x23da8f8	tick	add	1	Idle (no-move) timer 0x1f4: +1 while pos delta<0.1, reset 0 on move; ORDERING old>=3600 (cmp #0xe10 b.lt) in same fn f_70023da570.c:121-131.
+main+0x23ee4f4	tick	add	1	Hold timer 0x50: min(v,59)+1 per call while input held, fires when old>=59 (cmp #0x3b b.lt, flags of cmp not of add): ORDERING; cleared via stur xzr 0x4c (f_70023ede60.c:373-379).
+main+0x2432aac	tick	add	1	Timer 8 +1 gated by flag 0xc&1, ORDERING old>=1200 (cmp #0x4b0 b.lt) = 20 s then resets to 0 and sends a message (f_7002432aa0.c:17-20); caller main+0x1d4ed20.
+main+0x2433d44	tick	add	1	Wait timeout 0x10 in state 0/mode 1: +1 each call while flag set, ORDERING old>=599 (cmp #0x257 b.lt); else arm sets 600 = immediate (f_7002433ba0.c:62-70); may be online-lobby wait, UNVERIFIED which screen.
+main+0x24518ac	tick	add	1	Idle timer 0x1c +1 while condition (0x5a bit clear), ORDERING old>=121 (cmp #0x79 b.ge) then jumps to action (f_7002451810.c:24-30); caller main+0x23e28b0.
+main+0x249626c	tick	add	1	Debounce 0x278: +1 capped 5 while 0x260&0x261 set else reset; fires when old>3: ORDERING (cset gt, f_7002496210.c:34-41).
+main+0x2499e88	tick	add	1	Menu page timer 0x2b0 +1 every call unclamped; ORDERING: >58 (cmp #0x3a b.gt) in state 2/3, >118 in state 0, >=60 gate (f_7002499e60.c:26-48); 3.0 s page stay, set 0x3c at 0x2b0.
+main+0x24bf9b8	tick	add	1	Saturating counter 0x4a4: min(v,179)+1 while point is outside rect, reset 0 inside (f_70024bf7e0.c:110-123); reader/threshold (180?) not in this fn, ORDERING assumed (consumer not located).
+main+0x24e3b70	tick	add	1	Timer 0x760 +1 gated by f_7000c67620 flag; EQUALITY ==180 (cmp #0xb4 b.ne), fires once as it passes 180 (f_70024e3b50.c:17-19); frames60 0/1 keeps equality safe.
+main+0x24e3e08	tick	add	1	Countdown 0x7e0 -1 (sub w8,w9,#1); shows seconds while v>60 or v<-58 (unsigned cmp #0x77) and EQUALITY ==60 (0x3c) fires action (f_70024e3de0.c:22-40); also v/60 seconds text.
+main+0x25013f0	tick	add	1	Saturating counter 0x2138: min(v,29)+1 while condition ok, reset 0 else; flag 0x213c set when old>28: ORDERING (b.lt after add, f_7002501150.c:99-110); caller main+0x2500f40.
+main+0x2504bc0	tick	add	1	Timer 0xd20 +1 when f_7000c67620 flag; ORDERING >=51 (cmp #0x33 b.lt) then reset/page change (f_7002504a90.c:57-72).
+main+0x250e560	tick	add	1	Timer 0xe38 +1 gated by f_7000c67620 flag, EQUALITY ==300 (cmp #0x12c b.ne) once, then sets 0xe44 and changes state (f_700250e540.c:19-24).
+main+0x250e5e8	tick	add	1	Timer 0xe38 +1 only if bit 0xe40 clear and flag in obj, EQUALITY ==180 (cmp #0xb4 b.ne, f_700250e5b0.c:15-22); same field as f_700250e540 (==300 there).
+main+0x251ed78	tick	add	1	Counter at x23+0xb0 (= param_3+0x8590): min(v,29)+1 each call while target absent, set 30 when !f_7000c67620; EQUALITY ==30 (0x1e) then reset 0 (f_700251e7f0.c:226-249).
+main+0x2529484	tick	add	1	Timer 0x2294 +1 every call, ORDERING old>=119 (cmp #0x77 b.lt) -> state change event 9 (f_7002529480.c:17-21); keeps incrementing, state change each call after.
+main+0x25533ac	tick	add	1	0x13fe0 counts consecutive calls where bit 0x20 stays set (this fn sets it); result 2 when ORDERING >59 (0x3b <, f_70025532e0.c:23-28,74); 0x13fc8>0x77 is another counter set elsewhere.
+main+0x255d40c	tick	add	1	Camera-blend timer 0x1238 +1 while 0x11f0==1; ORDERING: old>4 (cmp #5 b.lt), >180 end (0xb4<), also /10 ramp and (ms*60/1000+5)< (f_700255b670.c:1449-1472,1500); caller of 0x255ed3c lerp.
+main+0x255dec8	tick	add	1	Counter 0x10e0 +1 while condition true, reset 0 otherwise (f_700255b670.c:1672-1690); ORDERING 'iVar34<0x14' i.e. old<20 (cmp #0x14 b.lt) = true for first 20 steps.
+main+0x255ed3c	lerp	load	0.300000012	Camera offset smoothing x+=(t-x)*0.3 for 0x123c,0x1240,0x1244 (f_700255b670.c:2150-2161); s6=0.3 (main+0x2d27688) used only by those 3 fmul 0x255ed68-70; 0.4 and ramp min(0x1238/10,1)*0.2 are other factors. (from main+0x255ed3c)
+main+0x2560610	tick	add	1	Timer 0x1250 +1 while condition, reset 0 else; ORDERING old>=30 (cmp #0x1e b.lt) AND cooldown 0x1254==0 (f_7002560550.c:40-45); sets 0x3c00000000 (0x1254=60) after sending.
+main+0x2561de8	tick	add	1	Timer 0x10fc +1 while target within 70 units, reset 0 else, first arm sets 1 (not add): ORDERING old>=150 (cmp #0x96 b.lt) then flag 0x10 set (f_7002561ce0.c:46-57).
+main+0x2562bf0	tick	add	1	Counter 0x60 +1 while target stays inside window, reset 0 otherwise; ORDERING old>0x77 (>=120, cmp #0x77 b.le) returns 1 (f_70025629f0.c:104-113); 0x70/0x7c compared at 0x1e/0xb4 are set elsewhere.
+main+0x23da898	tick	add	1	EXTRA: 0x214 +1 while flag 0x210==1, ORDERING old>=3599 then clears flag (f_70023da570.c:105-109); same function as 0x1f4.
+main+0x23daa08	tick	add	1	EXTRA: 0x1fc +1, ORDERING old>=180 (cmp #0xb4 b.lt) sets hint reason (f_70023da570.c:151-157); reset to 0 in else arm.
+main+0x23daa94	tick	add	1	EXTRA: 0x204 cooldown -1 (subs, stored only if >=0), set to 0x3c at 0x23da9bc; consumed as '<1' (csinc at 0x23daa80) = ORDERING (f_70023da570.c:204-207).
+main+0x23daab0	tick	add	1	EXTRA: hint accumulator 0x1e8 +1 capped 720 via csinc w8,w9,w8,gt (not add #1) when hint active; test 'iVar4<0x2d0' ORDERING (f_70023da570.c:213-222). -2 arm at 0x23dab14.
+main+0x23da6a0	tick	add	1	EXTRA: 0x218 +1 capped 60 via csinc (0x23da6a0, not add #1), state 0x21c==1; reaches 0x3c then -1 sentinel: ORDERING (f_70023da570.c:50-57); 1 s delay.
+main+0x2451a08	tick	add	1	EXTRA: 0x10 (param_1+2) +1 per call in the other arm; compared ORDERING with deadline 0x18 (= v+10/+180/+360, '<' at f_7002451810.c:84-86) so the +1 is the tick (f_7002451810.c:56-58).
+main+0x2505374	tick	add	1	EXTRA: 0xd2c +1 per call (f_7002505360.c:14-17), ORDERING v>=table[state] at main+0x2d9dc44 = {3,6,36} steps (b.lt, read from image); fires one round (0xd34/0xd38 count rounds).
+main+0x251ea30	tick	add	1	EXTRA: countdown x23+0xac (param_3+0x858c) -1 (subs), started at 0x14, EQUALITY ==0 then sets -1 and acts (f_700251e7f0.c:258-263); same function.
+main+0x255ddc4	tick	add	1	EXTRA: countdown 0x10f8 -1 (subs, floor 0) every call (f_700255b670.c:1693-1695); who tests it unknown (set elsewhere); ORDERING/zero assumed.
+main+0x25605f0	tick	add	1	EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0), test iVar4-1==0 = EQUALITY after clamp (cbnz at 0x2560620); reloaded 60 at send (f_7002560550.c:35-40).
+main+0x225bf20	lerp	load	0.100000001	k=0.1 pos lerp 0x2d0..0x2d8 toward 0x240.. (f_700225beb0.c:39-48); s6 only these 3 muls. Same fn also passes 0.02 (ldr 0x225bf60, main+0x2d2771c) to f_7000448d50 as a 2nd k (from main+0x225bf20)
+main+0x2272350	lerp	load	0.100000001	k=0.1 lerp 0x25c/0x260.. (f_7002271cd0.c:388-396); s6 = same k for 2 groups of 3 lerps. First-branch twin load at 0x227222c (c:357-365) is its own ldr (from main+0x2272350)
+main+0x2279370	lerp	load	0.0299999993	k=0.03 lerp of 0x7b0..0x7b8 (f_7002279320.c:70-76); s9 shared by 3 more lerp groups (0x2279714, 0x2279768); other branch has its own ldr (from main+0x2279370)
+main+0x227951c	lerp	load	0.0299999993	k=0.03 lerp 0x7a4..0x7ac (f_7002279320.c:41-45); s6 also used by 3 more muls (0x2279584..90, same k). Copy in other branch (c:174-178) has own ldr (from main+0x227951c)
+main+0x22795ec	lerp	load	0.100000001	k=0.1 lerp 0x430..0x438 (f_7002279320.c:32-36); s6 only these 3 muls. Twin in other branch at 0x22794cc (c:135-139) (from main+0x22795ec)
+main+0x2279a3c	lerp	load	0.100000001	k=0.1 lerp 0x794..0x79c toward 0x788.. (f_7002279850.c:233-241), done every step; target raycast every 15th step (counter %15, c:196-232) (from main+0x2279a3c)
+main+0x2282fa4	lerp	load	0.100000001	k=0.1 lerp 0x9c4..0x9cc toward 0x9b8.. every step (f_7002282e30.c:244-252); the target is re-raycast every 10th step (c:192); s6 only these 3 muls (from main+0x2282fa4)
+main+0x2283e44	lerp	load	0.0500000007	k=0.05 lerp 0x96c..0x974 toward stack target (f_7002283d00.c:116-120); ldr s6 main+0x2d27230 only used by these 3 muls (from main+0x2283e44)
+main+0x228932c	tick	add	1	0x36c +1 per step while state==1 and flag 0x80 set, fires (sets flag 1) when >299 = 300 steps; compared in same fn at 0x2289334 (f_7002289160.c:82-85). 0x378 +1 at 0x22891ec: unchecked
+main+0x22891d4	tick	add	1	EXTRA: 0x374 +1 per step in state 1 (f_7002289160.c:66), compared with 0x370 at 0x2289384 (c:92, minimum age gate); other timer of the same fn, not in input
+main+0x229dcb4	scale	load	0.555000007	0x360 += +-0x254*0.555 per step (rotation angle of a part, f_700229dc80.c:15-17; ldr s1 main+0x2d26ff4), s1 only used here; angle sent to f_70025500f0 (from main+0x229dcb4)
+main+0x229dd04	scale	load	0.340000004	0x370 += +-0x254*0.34 per step, second rotating part (f_700229dc80.c:22; ldr s1 main+0x2d26dc8), s1 only here (from main+0x229dd04)
+main+0x22a0910	scale	load	0.00462962966	1/216=1/(3.6*60): effect velocity vec * speed * 1/216 -> f_7002223db0 (f_70022a0770.c:186-188); s8 only these 3 muls. Same class as 0x22236d0 (c7.out.tsv:20) (from main+0x22a0910)
+main+0x22a69d8	tick	add	1	0x288 +1 per step while button held, flag 0x290=1 when >299 (300 steps); compared 0x22a69e0 same fn (f_70022a6910.c:67-71). 0x294 ramps +-0.05/step via 23abca0/abcc0: SCALE not in input
+main+0x22a6a20	tick	add	1	EXTRA: other arm, 0x28c +1 per step while not held, clears flag 0x290 when >=300 (f_70022a6910.c:63-66; compared 0x22a6a28..); 0x288 reset to 0 in same branch
+main+0x22a7b9c	lerp	load	0.100000001	k=0.1 lerp 0x23c..0x244 toward [0x208]+0x98.. (f_70022a7b10.c, asm 0x22a7ba0-bcc); s8 also used by one more fmadd at 0x22a7bf8, same k (from main+0x22a7b9c)
+main+0x22a7e5c	tick	add	1	0x3e4 +1 per call (negative=disabled), action when >=240 steps (cmp #0xef at 0x22a7e68, same fn); state timeout then f_70023a85e0 / reset
+main+0x22a7fec	tick	add	1	field +8 +1 per call, fn returns (old>239) i.e. true after 240 steps in the state (0x22a7ff0 cmp #0xef, f_70022a7f60.c:30-33)
+main+0x22be404	tick	add	1	0x2e8 +1 per step while 0x2ec active, compared >=420 (0x1a4) at 0x22be41c in same fn (a 7 s timeout: ends effect unless f_2268410==2)
+main+0x22d1464	lerp	load	0.100000001	k=0.1 lerp 0x278..0x280 toward [obj]+0x18.. (f_70022d1400 asm 0x22d1480-a0); s6 also feeds 3 more lerps at 0x22d14c4-cc, same k (from main+0x22d1464)
+main+0x22d4010	lerp	load	0.119999997	k=0.12 lerp of 0x248 toward clamp(+-1.5)*s8 (f_70022d3ee0.c:215-216; ldr s2 main+0x2d26f84, only used at 0x22d4034); 1.5 bounds are limits (from main+0x22d4010)
+main+0x22dce14	lerp	load	0.100000001	k=0.1 lerp 0x3a4..0x3ac toward [x8]+8.. (f_70022dcd20 asm 0x22dce18-44); s6 only these 3 muls (from main+0x22dce14)
+main+0x22df6c0	tick	add	1	0x46c +1 per step while moved-distance < s8 (reset to 0 otherwise), after >=120 (cmp #0x78 at 0x22df6c8, same fn) calls f_22deee0; stuck timer. s8 is per-step distance: halves at N=120 too
+main+0x22e26f0	lerp	load	0.100000001	k=0.1 for 0x368 lerp (f_70022e2690.c:78) AND slerp of 0x340 block (fmov s0,s8 at 0x22e2748, c:60); s8 shared by both, patching the ldr covers both (from main+0x22e26f0)
+main+0x22e609c	lerp	load	0.100000001	k=0.1 lerp 0x28c..0x294 toward [0x268]+0x98.. (f_70022e6010 asm 0x22e60a0-cc); s8 also used by one more fmadd at 0x22e60f8, same k (from main+0x22e609c)
+main+0x22e95a0	lerp	fmov	0.5	0x290 = (y+y')/2 i.e. k=0.5 half-way step unless |d|<=0.01 (then snaps) (f_70022e91e0.c:147-160). Sweep site 0x22e95a8 is the 0.01 epsilon (ldr main+0x2d27234), not k; s3 reloaded after fmov (from main+0x22e95a8)
+main+0x22ed144	lerp	load	0.100000001	k=0.1 lerp 0x2e4..0x2ec toward [0x2c0..]+0x98 (f_70022ecd80.c:180-184); s8 also one more fmadd 0x22ed1e4. Same fn has 20 countdown subs 0x22ece00-f30 (c:85-110) in no input (from main+0x22ed144)
+main+0xa4fec	tick	add	1	f_70000a3c00.c:696-720(state5)/743: obj+0x48 is a step countdown: state5 -1 per step while f_c131c0 polls; state6 -1 until 0 -> state 7 (asm 0xa46bc). test: order (<1 / b.gt); repeats: no (state changes). Init of +0x48 not located.
+main+0xa79f0	tick	add	1	f_70000a7700.c:206-222: obj+0x8 counts calls since init; <4 selects warm-up path (f_70000a7a18 sets slot timers), else full path; reset to 5 at :93,132. test: order; repeats: yes (warm-up path idempotent). Doubtful: only 4 steps.
+main+0xb38a4	tick	add	1	f_70000b3640.c:188: [obj+0x850]+0x40 +1 per update, read by f_70000ba0d0 asm 0xba1d4 cmp #0xef b.gt (acts while <=239 steps); fields.py --via 0x850 --field 0x40 finds no other reader. test: order; repeats: n/a. Reset not found; doubtful
+main+0xbbca8	tick	add	1	f_70000bbc20.c:60-72: +0xb4 +1 per call, clamp to limit +0x3c; at >= limit resets 0, clears flag +0x74, state(+8)=0 (hold timer). test: order; repeats: no (resets). csinc form: stored min(n+1,limit); +frames60 safe.
+main+0xa46bc	tick	add	1	EXTRA f_70000a3c00 state6: subs w8,w8,#1 on +0x48, b.gt keeps waiting, else state 7 (f_70000a3c00.c:723-727). test: order; repeats: no
+main+0xa78ac	tick	add	1	EXTRA f_70000a7700.c:172-176: per-slot countdown (+0x28 array, set to 0x3c=60 or 5 at :162-169) sub #1; <1 sets slot flag bit0. test: order; repeats: no
+main+0xa79dc	tick	add	1	EXTRA f_70000a7700.c:186-193: other arm of the same per-slot countdown (obj+0x98 !=0). test: order; repeats: no
+main+0x152580	tick	add	1	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x1525e8	tick	add	1	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x152650	tick	add	1	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x1526b8	tick	add	1	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x1df8c0	tick	add	1	stick-held step count +0x220: reset 0 when no input (f_70001de2e0.c:981), +1 per step (:1067) and drives a ramp threshold 60-n up to n=10 (:1013-1021); test: order; repeats: no. Doubtful: +1 is conditional
+main+0x1e0310	tick	add	1	random-interval countdown +0x360: pre-value<1 reloads random 30..90 (f_70001de2e0.c:1574-1585); a cosmetic jitter timer; test: order; repeats: no (always reloaded >0)
+main+0x1e0334	tick	add	1	random-interval countdown +0x378: pre-value<1 reloads 15..30 from +0x37c/+0x380 (f_70001de2e0.c:1587-1602); test: order; repeats: no (always reloaded >0)
+main+0x1e1418	tick	add	1	flick timer +0x2c4: >0x1e (30) flips state 0xb<->0xc and resets to 0, ramps at 30/50 steps (f_70001e12e0.c:24-86); test: order; repeats: no. Same fn has LERP k=0.15 at :56
+main+0x1f38b4	tick	add	1	ramp counter +0x1a4: +1 per step while stick held, reset 0 otherwise (f_70001f27a0.c:292-293,374); ramps at 24 and 120 steps (:298-317); test: order; repeats: no
+main+0x1fee7c	tick	add	1	debounce countdown +0xd60 (reload 0xf when other state): decrement while >0 else sets flag +0xd54=1 (f_70001fd180.c:1225-1229, 1234); test: order; repeats: no (flag set is idempotent). Other arm in EXTRA row 1ff0c4
+main+0x1ff0c4	tick	add	1	EXTRA: other arm of +0xd5c debounce (reload 0x78): sub w8,w8,#1 at 0x1ff0c4, taken if +0xd5c>0 (asm 0x1fe324-0x1fe32c; f_70001fd180.c:1235-1236); test: order; repeats: no (at 0 clears flag +0xd54, idempotent)
+main+0x20ce2c	tick	add	1	cooldown at +0x130 set to 10 (1 if flag 0x24000) f_70020ab90.c:1728, -1 while idle :1410; no reader in this class found; test: order; repeats: no
+main+0x2ed36c	tick	add	1	debounce at +0x1f0: reloaded to 4 while flag byte[8]&1 (f_70002eca00.c:912), counts down once flag clears; at 0 releases handle (:903-906); test: eq; repeats: yes (idempotent, also fires at <1; guard w>0)
+main+0x355630	tick	add	1	countdown +0x538 (param_1[0xa7]) guarded >0, only when vfunc slot 0x68 is the default (f_7000355300.c:689-693); setter/reader not located; test: order; repeats: n/a
+main+0x355f84	tick	add	1	timer +0x33c gated by flag byte +0x308==1; at 0 clears the flag (f_7000355300.c:104-109); setter not located; test: eq; repeats: no (flag cleared, guard 0<x)
+main+0x3565dc	tick	add	1	timer +0x2b0 (param_1[0x56]) gated by flag +0x2ad==1: <1 calls f_70020d2b20, reaching 0 calls vfunc 0x468(3,0) (f_7000355300.c:117-127); test: eq; repeats: yes at <1 (guard w>0)
+main+0x39ff0c	tick	add	1	6-step timer +0x358 set to 6 at the event (disasm 3a010c-3a0110); at <0 clears flags +0x30 and moves on (3a0150-3a0154); test: order; repeats: no (flags cleared)
+main+0x3fbf74	tick	add	1	180-step timer +0x2e78: set to 0xb4 when flag byte +0x31d==1, -1 per step, cleared to 0 on reset (f_70003f7b80.c:358-370,328); no reader found statically; test: order; repeats: n/a
+main+0x405b64	tick	add	1	hold timer +0x3314 reloaded to 0xf while flag 0x10000 is held, counts down after; at <=0 clears the flag (f_7000402260.c:955-968, disasm 405b74); test: eq; repeats: no (flag cleared)
+main+0x48b1bc	tick	add	1	random-duration timer +0x2fc (value drawn between two table values f_700048aff0.c:236-262); reaching 0 sets state uVar23=2 (:456-459); test: eq; repeats: yes at 0 with step 0 (guard w>0)
+main+0x4a4e4c	tick	add	1	grace timer +0xe0 (param_1[0x38]) while >0 sets flags 0x1005 and ramps outputs (f_70004a0fc0.c:4929-4943); setter not found (no direct store); test: order; repeats: n/a
+main+0x4ae5bc	tick	add	1	step timer +0x1c (param_1[7]): when <1 a new duration (0x14, table values, 0x40...) is chosen and stored at ae5c4 (f_70004ae590.c:38-361); test: order; repeats: no (reloaded; a few branches reload 0)
+main+0x5c2948	tick	add	1	countdown +0x25c: while >0 or not yet at 0 the update block runs, arrival at 0 takes the other branch (f_70005c2860.c:123-125,162); setter not located; test: eq; repeats: no
+main+0x5ca7a0	tick	add	1	effect delay +0xbc: reaching 0 spawns the effect once (f_70005ca280.c:467-481); test: eq; repeats: yes at 0 with step 0 (guard w>0)
+main+0x64c5fc	tick	add	1	countdown +0x194 (set elsewhere): while >0 it decrements and +0x198 grows +1.0 per step up to 45 (f_7000649a70.c:2743-2750; that +-1.0 is a per-step amount, not in input); test: order; repeats: n/a
+main+0x64d050	tick	add	1	state-1 countdown +0x1e0 loaded with 10 (0xa00000001 write :2820ff), <1 ends the state (f_7000649a70.c:2840-2844); +1 arm in state 0 is main+0x64cdcc; test: order; repeats: no (state reset to -1)
+main+0x672fe4	tick	add	1	stick-idle timeout +0x44 loaded from data uRam700378d2c0 when |stick|>0.05, <=0 resets the motion state (f_70006723b0.c:235-240,303-309); test: eq; repeats: yes (idempotent reset)
+main+0x685c00	tick	add	1	periodic timer +0x3c: <1 reloads 90 (0x5a) and fires an event, else -1 (f_7000685650.c:1407-1426); test: order; repeats: no (reloaded)
+main+0x757c5c	tick	add	1	per-item cooldown +0x104 set to 10 (757aec) or 0x28 (764b1c), -1 over item lists, gates with >0 (f_7000757b60.c:1837-1840, disasm 757ab8-757ac0); 2nd list arm is 757c8c; test: order; repeats: n/a
+main+0xbd79f4	tick	add	1	5-step hold +0x38 set to 5 at the event (f_7000bd77e0.c:91), -1 per step otherwise (:99-100); reader not located; same function smooths with k=0.05/0.1 via f_448d50; test: order; repeats: n/a
+main+0x2c6ef0	tick	add	1	frames since state entry (+0x234): reset 0 at f_70002c6d40.c:121, +1 per update at :201, tested 4 < n < 0x1e at :128-129 selects the color path. test: order. repeats: no (n is monotonic)
+main+0x2eda30	tick	add	1	UI ease timer +0x1f4 counted to duration +0x1f8 (int, f_70002eca00.c:734-737), eased as (t/dur)^2 into scale (:735). Saturating +1. test: order. repeats: no (saturates, no state change)
+main+0x2fa118	tick	add	1	interval counter +0x1b8 counted up to period +0x1bc (f_70002fa0d0.c:41-46), at >= period fires event and reset to 0 (:60). Called once per update. test: order. repeats: no (reset to 0)
+main+0x2ed9d4	tick	add	1	EXTRA. UI ease timer +0x1fc counted to 60 (cmp #0x3b b.gt saturate; f_70002eca00.c:727-730), used as (t/60)^2 scale at :728. add w8,w8,#1. test: order. repeats: no (saturates)
+main+0x20a418	tick	add	1	wheel/boost-like countdown set at f_7000209c80.c:392 (<=90, literal-derived), tested >0 at :402, -1 at :414; the 0x394 amount (0x3c343958) is added per step to 0x310 inside (:406): needs scaling too. test: order; repeats: n/a
+main+0x20a578	tick	add	1	countdown 0x398 (f_7000209c80.c:~453 `0<` then -1); inside, smoothing (t-x)*0.15 clamped +-0.12 per step (:444-452) also per step. test: order; repeats: n/a
+main+0x20bcac	tick	add	1	countdown 0x144: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests 5278/5377 (<1), set 5378. test: order; repeats: n/a (order, floors at 0)
+main+0x20bcc0	tick	add	1	countdown 0x14c: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests set 4283/4303/4528; no test in this function (reader elsewhere not found). test: order; repeats: n/a (order, floors at 0)
+main+0x20bcd4	tick	add	1	countdown 0x154: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 10/6; tests 3940/4799/5384 (<1), set 4165/5061/5517. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd04	tick	add	1	countdown 0x418: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x3c; tests set 4688; test not in this function. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd8c	tick	add	1	countdown 0x148: max(x,1)-1 (f_700020ab90.c:3410-3417), set 0x1e at :4170, `0<x` feeds bit 0x1b at :4180. `sub w23,w8,#1`. test: order; repeats: n/a
+main+0x20cae4	tick	add	1	0x214 steps in this contact state (+1 :3215, reset 0 :2722); only reader seen is main+0x214f48 `cmp #0x14` (obj chain not proven same). test: order; repeats: n/a. DOUBTFUL
+main+0x20ce1c	tick	add	1	0x118 steps since event: +1 :1409, reset :1722 (copy to 0x124), compared <6 (:1743), <0x10 (:1753), >0 (:2094). test: order; repeats: n/a
+main+0x20f8f4	tick	add	1	0x228 steps in this state: +1 f_700020ab90.c:2555, reset 0 :2562/:2325, tested `<0xb` (:2509). test: order; repeats: n/a
+main+0x210080	tick	add	1	0x1b4 steps since 0x1b0 started (:1196, reset :1083/1190); `==1b4 2` sets bit 0x400 of kart flags at :1199. test: eq; repeats: yes (idempotent bit set). Pairs with EXTRA 0x1b0
+main+0x21266c	tick	add	1	0x19c steps in state (+1 :1090, reset :1075/1104), compared with 10 or 25 at :1096. test: order; repeats: n/a
+main+0x20bc64	tick	add	1	EXTRA: 0x218 set 5 at f_700020ab90.c:3216, `subs w8,w8,#1` when >0 (:2724), tested <1 (:2681,2924,3006). test: order; repeats: n/a
+main+0x20bd1c	tick	add	1	EXTRA: 0x420 max(x,1)-1 per step (f_700020ab90.c:3265), tested <1 (:4218,5201,5213); setter not in this function. test: order; repeats: n/a
+main+0x20baf8	tick	add	1	EXTRA: 0x234 set 10 at f_700020ab90.c:2632 (when ==0), `subs w8,w8,#1` at :2560, tested <1/==0/>0 (:2167,2631,3193,4220). test: eq at :2631 (reset to 10) and order elsewhere; repeats: no (reset)
+main+0x20b56c	tick	add	1	EXTRA: 0x294 set 10 (main+0x211ba0), `subs w8,w8,#1` here (f_700020ab90.c:1401 `0<` guard). test: order; repeats: n/a
+main+0x20f0e8	tick	add	1	EXTRA: 0x1b0 set to (int)(k*22+10) at f_700020ab90.c:1163; `subs w9,#1` here; tested <1 at :1251. test: order; repeats: n/a
+main+0x249848	tick	add	1	EXTRA: 0x6c4 countdown, `subs w8,w8,#1` guarded >0 (f_70002497f0.c:114-116); consumer not in this function. test: order; repeats: n/a. DOUBTFUL
+main+0x24983c	tick	add	1	EXTRA: 0x6c0 camera ramp delay: `subs w8,w8,#1` (f_70002497f0.c:111-112), reloaded from [obj+0xac] at :243/main+0x24b1d0, tested <1 (:237,401). test: order; repeats: n/a
+main+0x249e94	tick	add	1	0x6b8 steps with no recorded sample (f_70002497f0.c:1927, reset :1930/2070), compared `*piVar11 < x` with a limit from camera data via f_700024cf40 (~:1930). test: order; repeats: n/a. DOUBTFUL (threshold from data)
+main+0x34cdd8	tick	add	1	state 0xe wait counter (+0x28, f_700034cc60.c:454, init 0 at :87/:299) compared >0x96 at 0x34cfc8 / <0x97 at :518 (150 steps); test: order; repeats: no (state moves to 0xf)
+main+0x34d130	tick	add	1	state 0xc countdown (+0x28, init 5 at f_700034cc60.c:250, -1 at :305) `subs; cmp w8,#0; b.gt`; test: order; repeats: yes (keeps passing while f_43fb10 not ready)
+main+0x356660	tick	add	1	step counter +0x394 compared (b.le at 0x3566b4) with an int from param table f_1fa64a0(obj+0x150); > fires vcall [vt+0x320] and resets to 0 (0x3566c8); test: order; repeats: no
+main+0x35f02c	tick	add	1	steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f028-0x35f038); compared >0x78 (0x35efd8,0x35f008,0x35f04c), >=0x19 (0x35eef4), >=0x1e (0x35f730); test: order; repeats: no (state change resets to 0)
+main+0x368940	tick	add	1	step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0xb5,b.lo at 0x36a110 in f_369690) then reset 0 at 0x36a138; test: order; repeats: no
+main+0x369780	tick	add	1	step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi at 0x369b38); reset 0 at 0x369f20; test: order; repeats: no (reset)
+main+0x371944	tick	add	1	frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...; reset 0 at 0x3718f8/0x36fe50), used as (c-start)/(end-start) with bounds read from data via obj+0x150 (0x3701c4-0x370204); test: order; repeats: n/a (clamped fraction)
+main+0x39f6c8	tick	add	1	countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz -> 0x39fe24) which stores -1 (idle); reloaded at 0x39fcb0/0x3a0080 etc.; test: eq; repeats: no (set to -1)
+main+0x3a1b00	tick	add	1	per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39: fires at old>=0x13c4 (60 steps later, 0x3a1b18 b.lt) then flag cleared and -1; flag +0x38 path fires at >=0x3b (0x3a1bac); test: order; repeats: no. Could be an OS/online service timeout: check before use
+main+0x3a3904	tick	add	1	steps-in-state counter +0x1ec (state +0x1e8): reset 0 at 0x3a3e9c/0x3a481c, +1 at 0x3a3904, compared <0x709 (1801 steps) at 0x3a41d0 else vcall 0x23b9850; test: order; repeats: yes (re-calls each step while >= unless state changes)
+main+0x34d05c	tick	add	1	EXTRA arm of case 7 countdown (+0x28, init 3 at f_700034cc60.c:187, `subs w8,w8,#1; b.gt` 0x34d058-0x34d064); test: order; repeats: no (state moves to 9)
+main+0x34d0d0	tick	add	1	EXTRA arm of case 9 countdown (+0x28, init 10 at 0x34d2ec, `subs; b.gt` 0x34d0cc-0x34d0d8, f_700034cc60.c:239-241); test: order; repeats: no (state moves to 0xc, +0x28=5)
+main+0x3a4fb4	tick	add	1	EXTRA: wait counter +0xec +1 per step until >= random +0xe8 (0x78+rand*0xb5>>32, 120..300; 0x3a4fa8 cmp, b.lt -> 0x3a5238); reset 0 at 0x3a536c; test: order; repeats: no
+main+0x3a513c	tick	add	1	EXTRA: animation frame +0x100 `add w8,w8,#1` (state 5): w8/30 drives interpolation when <=0x1e (0x3a5118-0x3a512c), ends at start+0x3c via b.eq (0x3a5138); test: eq; repeats: no (leaves to 0x3a5394)
+main+0x3689ac	skip	-	-	its register is also a threshold (f_7000368450.c:595)
+main+0x1cbbaf8	skip	-	-	its register weighs both k and 1-k (f_7001cbb280.c:433-435)
+main+0x2178fb4	skip	-	-	its 0.1 is a k and a +-0.1 threshold at once (c5 note)
+main+0x22e7df4	skip	-	-	its fmov 0.5 is also a half angle for sinf/cosf (c8 note)
+main+0x2282444	skip	-	-	a PID gain whose dt is already patched; unclear (c8 note)
+main+0x22e9968	skip	-	-	v = (v - 0.5) * 0.95 with gravity: order unknown (c8 note)
+main+0x22e995c	skip	-	-	v = (v - 0.5) * 0.95 with gravity: order unknown (c8 note)
+main+0x22f72bc	scale2	load	0.00300000003	acceleration a of the per-step velocity +0x48 (v+=a, pos +0x40 += v; also the brake cap sqrt(2da), right with the same a), f_70022f7200.c:44-77 (from main+0x22f72bc)
+main+0x22f7454	scale2	load	0.00300000003	acceleration a of the per-step velocity +0x48 (v+=a, pos +0x40 += v; also the brake cap sqrt(2da), right with the same a), f_70022f7200.c:44-77 (from main+0x22f7454)
+main+0x22f7528	scale2	load	0.00300000003	acceleration a of the per-step velocity +0x48 (v+=a, pos +0x40 += v; also the brake cap sqrt(2da), right with the same a), f_70022f7200.c:44-77 (from main+0x22f7528)
+main+0x22f744c	scale2	load	-0.00300000003	the same acceleration with its sign (f_70022f7200.c:40-47) (from main+0x22f744c)
+main+0x22f7544	scale2	load	-0.00300000003	the same acceleration with its sign (f_70022f7200.c:40-47) (from main+0x22f7544)
+main+0x22f7284	decay	load	0.949999988	+0x48 *= 0.95 per step (f_70022f7200.c:31) (from main+0x22f7284)
+main+0x22f7318	scale	load	0.0399999991	clamp of the per-step velocity +0x48 (f_70022f7200.c:~79) (from main+0x22f7318)
+main+0x22f7328	scale	load	-0.0399999991	its negative arm (from main+0x22f7328)
+main+0x23193c0	scale2	table	0.0666666701,0.02	gravity of a per-step velocity [+0x8c] -= g, g = table[n < 90] read at 0x231955c ([x27, w9, uxtw #2]); x27 holds only this table (f_7002319340.c:173)

@@ -10,6 +10,7 @@ Tests of [`tools/github/`](../../../tools/github/), mirrored from the source tre
 | `test_classify.py` | The issue moderation's reading of a report (tools/github/classify.py) on the shapes players have sent: the bug form, RecompLauncher's report without it, a bare title, and the replies that close an issue. |
 | `test_classify_toml_utf8.py` | The bot's signatures.toml and topics.toml are read as UTF-8 whatever the machine's code page. |
 | `test_discuss.py` | The Discussions moderation's reading (tools/github/discuss.py, topics.toml) on the titles and texts players have posted: a wrong topic or a wrong "bug report" closes a good question, so every discussion opened up to 17/11/2026 is a case here, with what the bot should have done. |
+| `test_logrow.py` | tools/github/logrow.py: a player's mkw.log as one row of fixed fields. |
 | `test_moderate.py` | What the issue bot does to a new issue (Moderator.on_issue in tools/github/moderate.py), against a stand-in for gh. |
 | `test_moderate_discussions.py` | What the Discussions bot (tools/github/moderate_discussions.py on_discussion) writes, with a GitHub stand-in that records each write instead of running it: |
 | `test_moderate_encoding.py` | The moderation bots and the archive read gh's JSON as UTF-8 whatever the machine's code page. |

@@ -116,8 +116,8 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
         if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
         else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
         else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
-        else rt_log("gfx: SDR output: the display offers no HDR10 format%s", vk_ctx()->has_colorspace ? "" :
-                    " (no VK_EXT_swapchain_colorspace)");
+        else rt_log("gfx: SDR output: the display offers no HDR10 format (%u surface formats)%s", n,
+                    vk_ctx()->has_colorspace ? "" : " (no VK_EXT_swapchain_colorspace)");
     }
     __atomic_store_n(&g_on, found, __ATOMIC_RELEASE);
     remember_system();

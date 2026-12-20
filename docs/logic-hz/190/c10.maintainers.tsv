@@ -1,0 +1,46 @@
+site	verdict	const_site	kind	value	note
+main+0x23d2d74	TICK	-	-	-	Step counter +1 at 0xb8 returns true once old>4 (>= 5 steps): ORDERING (cset gt, f_70023d2d70.c:10-12); vtable fn, no reset seen here.
+main+0x23da8f8	TICK	-	-	-	Idle (no-move) timer 0x1f4: +1 while pos delta<0.1, reset 0 on move; ORDERING old>=3600 (cmp #0xe10 b.lt) in same fn f_70023da570.c:121-131.
+main+0x23ee4f4	TICK	-	-	-	Hold timer 0x50: min(v,59)+1 per call while input held, fires when old>=59 (cmp #0x3b b.lt, flags of cmp not of add): ORDERING; cleared via stur xzr 0x4c (f_70023ede60.c:373-379).
+main+0x242012c	OUT	-	-	-	Red-black tree rebalance: path bit-stack depth (sub w,w,#1/#2 on [x2,#8]) of an intrusive tree insert, not time (f_7002420110.c:19-25).
+main+0x2432aac	TICK	-	-	-	Timer 8 +1 gated by flag 0xc&1, ORDERING old>=1200 (cmp #0x4b0 b.lt) = 20 s then resets to 0 and sends a message (f_7002432aa0.c:17-20); caller main+0x1d4ed20.
+main+0x2433d44	TICK	-	-	-	Wait timeout 0x10 in state 0/mode 1: +1 each call while flag set, ORDERING old>=599 (cmp #0x257 b.lt); else arm sets 600 = immediate (f_7002433ba0.c:62-70); may be online-lobby wait, UNVERIFIED which screen.
+main+0x24518ac	TICK	-	-	-	Idle timer 0x1c +1 while condition (0x5a bit clear), ORDERING old>=121 (cmp #0x79 b.ge) then jumps to action (f_7002451810.c:24-30); caller main+0x23e28b0.
+main+0x2470168	OUT	-	-	-	Ring cursor mod 5 of a 5-entry history (0xec0..) ((x+1)%5 via umull/lsr, f_700246fa50.c:160-165), one entry per event: not time.
+main+0x247052c	OUT	-	-	-	Same 5-entry ring cursor 0xed4 (f_700246fa50.c:242-247): index, not time.
+main+0x247060c	OUT	-	-	-	Same 5-entry ring cursor 0xed4 (f_700246fa50.c:389-394): index, not time.
+main+0x24891cc	OUT	-	-	-	Same red-black tree rebalance depth counter as f_7002420110 (identical code at [x2,#8], sub #1/#2): not time (f_70024891b0).
+main+0x249626c	TICK	-	-	-	Debounce 0x278: +1 capped 5 while 0x260&0x261 set else reset; fires when old>3: ORDERING (cset gt, f_7002496210.c:34-41).
+main+0x2499e88	TICK	-	-	-	Menu page timer 0x2b0 +1 every call unclamped; ORDERING: >58 (cmp #0x3a b.gt) in state 2/3, >118 in state 0, >=60 gate (f_7002499e60.c:26-48); 3.0 s page stay, set 0x3c at 0x2b0.
+main+0x24bf9b8	TICK	-	-	-	Saturating counter 0x4a4: min(v,179)+1 while point is outside rect, reset 0 inside (f_70024bf7e0.c:110-123); reader/threshold (180?) not in this fn, ORDERING assumed (consumer not located).
+main+0x24e3b70	TICK	-	-	-	Timer 0x760 +1 gated by f_7000c67620 flag; EQUALITY ==180 (cmp #0xb4 b.ne), fires once as it passes 180 (f_70024e3b50.c:17-19); frames60 0/1 keeps equality safe.
+main+0x24e3e08	TICK	-	-	-	Countdown 0x7e0 -1 (sub w8,w9,#1); shows seconds while v>60 or v<-58 (unsigned cmp #0x77) and EQUALITY ==60 (0x3c) fires action (f_70024e3de0.c:22-40); also v/60 seconds text.
+main+0x25013f0	TICK	-	-	-	Saturating counter 0x2138: min(v,29)+1 while condition ok, reset 0 else; flag 0x213c set when old>28: ORDERING (b.lt after add, f_7002501150.c:99-110); caller main+0x2500f40.
+main+0x2504bc0	TICK	-	-	-	Timer 0xd20 +1 when f_7000c67620 flag; ORDERING >=51 (cmp #0x33 b.lt) then reset/page change (f_7002504a90.c:57-72).
+main+0x2505454	OUT	-	-	-	Cycle index 0xd3c = (x+1)&7 (csneg mod 8) selecting a text id once per round (f_7002505360.c:44-50); round clock is 0xd2c (EXTRA row).
+main+0x2505474	OUT	-	-	-	0xd34 counts rounds (events fired by the 0xd2c timer) vs durations in 0xd08 table (f_7002505360.c:42-60): not per-step; fix lives in the 0xd2c tick.
+main+0x250e560	TICK	-	-	-	Timer 0xe38 +1 gated by f_7000c67620 flag, EQUALITY ==300 (cmp #0x12c b.ne) once, then sets 0xe44 and changes state (f_700250e540.c:19-24).
+main+0x250e5e8	TICK	-	-	-	Timer 0xe38 +1 only if bit 0xe40 clear and flag in obj, EQUALITY ==180 (cmp #0xb4 b.ne, f_700250e5b0.c:15-22); same field as f_700250e540 (==300 there).
+main+0x251ed78	TICK	-	-	-	Counter at x23+0xb0 (= param_3+0x8590): min(v,29)+1 each call while target absent, set 30 when !f_7000c67620; EQUALITY ==30 (0x1e) then reset 0 (f_700251e7f0.c:226-249).
+main+0x2529484	TICK	-	-	-	Timer 0x2294 +1 every call, ORDERING old>=119 (cmp #0x77 b.lt) -> state change event 9 (f_7002529480.c:17-21); keeps incrementing, state change each call after.
+main+0x25533ac	TICK	-	-	-	0x13fe0 counts consecutive calls where bit 0x20 stays set (this fn sets it); result 2 when ORDERING >59 (0x3b <, f_70025532e0.c:23-28,74); 0x13fc8>0x77 is another counter set elsewhere.
+main+0x2555aec	OUT	-	-	-	Not a smoothing: data 0.2 (main+0x2d27118) kept in s12/[sp+0x38] as the +-0.2 deadband of particle swirl 0x98 (f_7002555500.c:439-441); particle sim already scaled by dt param_1.
+main+0x2556fc0	OUT	-	-	-	Spawn init of one particle (once per event): 0.21 (main+0x2d26c80) is the initial scale stored in puVar1[0x29] (f_7002556d70.c:52-60,70); not smoothing.
+main+0x255d40c	TICK	-	-	-	Camera-blend timer 0x1238 +1 while 0x11f0==1; ORDERING: old>4 (cmp #5 b.lt), >180 end (0xb4<), also /10 ramp and (ms*60/1000+5)< (f_700255b670.c:1449-1472,1500); caller of 0x255ed3c lerp.
+main+0x255dec8	TICK	-	-	-	Counter 0x10e0 +1 while condition true, reset 0 otherwise (f_700255b670.c:1672-1690); ORDERING 'iVar34<0x14' i.e. old<20 (cmp #0x14 b.lt) = true for first 20 steps.
+main+0x255ed3c	LERP	main+0x255ed3c	load	0.3	Camera offset smoothing x+=(t-x)*0.3 for 0x123c,0x1240,0x1244 (f_700255b670.c:2150-2161); s6=0.3 (main+0x2d27688) used only by those 3 fmul 0x255ed68-70; 0.4 and ramp min(0x1238/10,1)*0.2 are other factors.
+main+0x2560610	TICK	-	-	-	Timer 0x1250 +1 while condition, reset 0 else; ORDERING old>=30 (cmp #0x1e b.lt) AND cooldown 0x1254==0 (f_7002560550.c:40-45); sets 0x3c00000000 (0x1254=60) after sending.
+main+0x2561de8	TICK	-	-	-	Timer 0x10fc +1 while target within 70 units, reset 0 else, first arm sets 1 (not add): ORDERING old>=150 (cmp #0x96 b.lt) then flag 0x10 set (f_7002561ce0.c:46-57).
+main+0x2562bf0	TICK	-	-	-	Counter 0x60 +1 while target stays inside window, reset 0 otherwise; ORDERING old>0x77 (>=120, cmp #0x77 b.le) returns 1 (f_70025629f0.c:104-113); 0x70/0x7c compared at 0x1e/0xb4 are set elsewhere.
+main+0x23da898	TICK	-	-	-	EXTRA: 0x214 +1 while flag 0x210==1, ORDERING old>=3599 then clears flag (f_70023da570.c:105-109); same function as 0x1f4.
+main+0x23daa08	TICK	-	-	-	EXTRA: 0x1fc +1, ORDERING old>=180 (cmp #0xb4 b.lt) sets hint reason (f_70023da570.c:151-157); reset to 0 in else arm.
+main+0x23daa94	TICK	-	-	-	EXTRA: 0x204 cooldown -1 (subs, stored only if >=0), set to 0x3c at 0x23da9bc; consumed as '<1' (csinc at 0x23daa80) = ORDERING (f_70023da570.c:204-207).
+main+0x23daab0	TICK	-	-	-	EXTRA: hint accumulator 0x1e8 +1 capped 720 via csinc w8,w9,w8,gt (not add #1) when hint active; test 'iVar4<0x2d0' ORDERING (f_70023da570.c:213-222). -2 arm at 0x23dab14.
+main+0x23dab14	SCALE	main+0x23dab14	imm	2	EXTRA: same 0x1e8 accumulator decays by 2 per step (subs w8,w8,#2, floor 0) when no hint (f_70023da570.c:207-211); per-step amount, scale by frames60.
+main+0x23da6a0	TICK	-	-	-	EXTRA: 0x218 +1 capped 60 via csinc (0x23da6a0, not add #1), state 0x21c==1; reaches 0x3c then -1 sentinel: ORDERING (f_70023da570.c:50-57); 1 s delay.
+main+0x2451a08	TICK	-	-	-	EXTRA: 0x10 (param_1+2) +1 per call in the other arm; compared ORDERING with deadline 0x18 (= v+10/+180/+360, '<' at f_7002451810.c:84-86) so the +1 is the tick (f_7002451810.c:56-58).
+main+0x2505374	TICK	-	-	-	EXTRA: 0xd2c +1 per call (f_7002505360.c:14-17), ORDERING v>=table[state] at main+0x2d9dc44 = {3,6,36} steps (b.lt, read from image); fires one round (0xd34/0xd38 count rounds).
+main+0x251ea30	TICK	-	-	-	EXTRA: countdown x23+0xac (param_3+0x858c) -1 (subs), started at 0x14, EQUALITY ==0 then sets -1 and acts (f_700251e7f0.c:258-263); same function.
+main+0x255d400	UNSURE	-	-	-	EXTRA: 0x1234 +1 beside 0x1238 while 0x11f0==1 (f_700255b670.c:1448); no reader in this fn nor other dc files; missing: who reads 0x1234 (field of f_700255b670 object).
+main+0x255ddc4	TICK	-	-	-	EXTRA: countdown 0x10f8 -1 (subs, floor 0) every call (f_700255b670.c:1693-1695); who tests it unknown (set elsewhere); ORDERING/zero assumed.
+main+0x25605f0	TICK	-	-	-	EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0), test iVar4-1==0 = EQUALITY after clamp (cbnz at 0x2560620); reloaded 60 at send (f_7002560550.c:35-40).

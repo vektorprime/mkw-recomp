@@ -25,7 +25,7 @@ with zipfile.ZipFile(buf, "w") as z:
 data = buf.getvalue()
 asset = {"name": "mkw-recomp-windows-x64.zip", "size": len(data), "browser_download_url": "u",
          "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
-update.latest_asset = lambda os_name: ("v9.9.9", asset)
+update.latest_asset = lambda os_name, game: ("v9.9.9", asset)
 update.get = lambda url, timeout: contextlib.closing(io.BytesIO(data))
 sys.argv = ["update.py", "fetch", "--tag", "v9.9.9", "--dest", dest, "--os", "windows"]
 update.main()

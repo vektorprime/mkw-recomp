@@ -8,7 +8,7 @@
       "id": "game",
       "label": "Decrypted Mario Kart World 1.0.0, 1.8.0 or 1.9.0 (.nup, .nx, or a folder with exefs and romfs)",
       "formats": [{ "type": "file", "extensions": ["nup", "nx"] }, { "type": "folder" }],
-      "check": { "file": "exefs/main" }
+      "check": { "file": "exefs/main", "ids": ["0400C3F00006E"] }
     }
   ],
   "start": {
@@ -36,8 +36,17 @@
   "saves": ["{data}/profile"],
   "folders": {
     "game": [{ "path": "{data}/romfs" }],
-    "logs": [{ "path": "{data}/logs" }]
+    "logs": [{ "path": "{data}/logs" }],
+    "mods": [{ "path": "{data}/mods" }]
   },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Each mod is a folder here. Turn mods on in the game's Mods page: hold View / Select on the controller while the game starts.",
+      "open": "mods"
+    }
+  ],
   "settings": [
     {
       "id": "resolution",

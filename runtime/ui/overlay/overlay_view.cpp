@@ -639,4 +639,10 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
     return true;
 }
 
+bool View::OpaqueAt(uint64_t now) const {
+    if (!showing_ || pending_ || !with_picture_) return false;
+    if (!open_ && kit::Progress(now, moved_at_, kReturnMs) >= 1.0f) return false;
+    return true;
+}
+
 } // namespace overlay

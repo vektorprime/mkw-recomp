@@ -34,3 +34,25 @@ def test_key_only_rows_stay_in_order() -> None:
     """K rows are alphabetical so two additions land in different places."""
     ks = [m.group(2) for m in ROW.finditer(BODY) if m.group(1) == "K"]
     assert ks == sorted(ks), "K rows out of alphabetical order: " + str([a for a, b in zip(ks, sorted(ks)) if a != b][:3])
+
+
+READ = re.compile(
+    r'\b(?:cfg_get|cfg_value|cfg_bool|cfg_int|cfg_int_in|cfg_double|knob_ms|env_u32)\("MKW_([A-Z0-9_]+)"'
+    r'|\brt_knob\w*\("([A-Z0-9_]+)"'
+)
+
+
+def test_each_name_the_runtime_reads_has_a_row() -> None:
+    """An mkw.ini key outside the table is logged as "not one of the settings' keys", so a name the runtime reads
+    without a row looked ignored to the player while it was applied (#637 REPLAY_PAR, #1213 PASS_HAZARDS: 269 names
+    had no row on 18/12/2026)."""
+    root = Path(__file__).resolve().parents[4] / "runtime"
+    keys = {m.group(2) for m in ROW.finditer(BODY)}
+    read = set()
+    for f in root.rglob("*.c*"):
+        if "probes" in f.parts:
+            continue
+        for m in READ.finditer(f.read_text(errors="replace")):
+            read.add(m.group(1) or m.group(2))
+    missing = sorted(read - keys)
+    assert not missing, f"names read by the runtime with no row in cfg.c rows[] (add a K row): {missing[:10]}"

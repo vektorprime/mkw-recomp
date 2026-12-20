@@ -1,0 +1,40 @@
+site	verdict	const_site	kind	value	note
+main+0x21990c4	TICK	-	-	-	Per-object timer +1 per step (obj+0x10), compared with 0x94 (148) in the same function f_7002199040.c:94-95; list entries dropped at >148 steps (cutscene update)
+main+0x219bce8	TICK	-	-	-	Per-entry age (+0x10) +1 per step, f_700219bc60.c:31-32 compared 0x3b (59) and later 0x12/0x1f/0x26 (18/30/38 steps); runs once per step over the ring
+main+0x21a11f8	TICK	-	-	-	Counter +0x1b8 +1 per step while condition holds, reset to 0 otherwise; returns 0x59<n (90 steps) f_70021a1180.c:21-30
+main+0x21a16f0	OUT	-	-	-	0.5 splits a chain-constraint correction between two points (clamp at +-15), geometric not time: f_70021a16e0.c:41-60; idempotent relaxation, no per-step smoothing
+main+0x21a90ac	SCALE	main+0x21a90ac	load	0.04	Idle-wobble phase step: 0x1ea0 += 0.04 per step (ldr [x8,#0xa4c]), f_70021a8e60.c:95. Sweep field 0x1e84 is wrong (reset each step from 0xa8). Same fn: 0.03 phase (21a9048), +0.005/-0.04 ramp of 0x1e98 too
+main+0x21a926c	LERP	main+0x21a926c	load	0.15	k=0.15 (ldr s5,[x9,#0xac]) for the 3 lerps of 0x50/0x54/0x58 toward the target, f_70021a9190.c:36-53; s5 only used for those
+main+0x21a9a50	TICK	-	-	-	Counter 0x1f2c +1 per step, compared 0xf (>=16 steps) then the effect ends, f_70021a99a0.c:39-43 (called per step from 21a8190)
+main+0x21a9e10	OUT	-	-	-	0x1f30 counts hit events (+1 only when 0x1f34==0), compared 1<n f_70021a9c20.c:146-150; not time. Its cooldown 0x1f34 is the real timer (EXTRA row below)
+main+0x21adc84	SCALE	main+0x21adc84	load	0.05	Slew limit: 0x1dc and 0x1e0 move +-0.05 per step toward the target (ldr s11,[x8,#0x230]); same s11 is also the snap threshold abs(d)>=0.05 (both stay coherent). f_70021adbc0.c:51-69
+main+0x21ae904	TICK	-	-	-	0x32c +1 per step while 0x33c<0.6, fires when >89 (90 steps) f_70021ae880.c:28-33; it is compared in the same function
+main+0x21ae970	TICK	-	-	-	0x334 +1 per step while the object is near its anchor (<0.1), reset otherwise, fires when >89 f_70021ae880.c:41-47
+main+0x21aebb0	TICK	-	-	-	Counter 0x324 +1 per step, compared 0xf (16 steps) then effect ends, f_70021aeb00.c:36-40
+main+0x21af40c	LERP	main+0x21af434	load	0.15	Real k for 0x27c is 0.15 (ldr s2,[x9,#0xac]) f_70021af2b0.c:99-100; the swept 0.2 (s10, 21af40c) is the target scale. Same fn also has 0.05 lerps (0x1e8..) and a 0.965/0.0003 spring
+main+0x21afba4	OUT	-	-	-	0.01 is the snap-to-zero threshold of 0x59c after the decay (fcmp, f_70021af690.c:190), not a factor; the k is 0.054 at 21afb94 (EXTRA row) and 21afc00
+main+0x21afc00	LERP	main+0x21afc00	load	0.0540405512	k for 0x59c toward target (ldr s2,[x8,#0x154]) f_70021af690.c:207; s2 only used there. Same data as the decay at 21afb94 (EXTRA row). Fn also adds 0.03/step to 0x598 (not listed)
+main+0x21b0ce8	LERP	main+0x21b0ce8	load	0.05	k=0.05 (ldr s6,[x8,#0x230]) for the 3 lerps of 0x29c/0x2a0/0x2a4 to the target, f_70021b08e0.c:210-216; s6 used only there. 0x290 has another 0.5 lerp, not listed
+main+0x21b0e64	TICK	-	-	-	0x294 +1 per step while y>=0x290 limit, reset to 0 otherwise, true when >59 (60 steps) f_70021b08e0.c:176-189
+main+0x21b3e2c	TICK	-	-	-	0xfc +1 per step while the condition >0.49999997 holds, reset otherwise; >59 (60 steps) sets flags 0x1800, f_70021b3d30.c:39-51
+main+0x21b3fe4	TICK	-	-	-	Counter 0x21c +1 per step, compared 0xf (16 steps) then effect ends, f_70021b3f10.c:53-57 (also a 0.1 lerp of 0x60 in the fn, not listed)
+main+0x21b45e4	TICK	-	-	-	0x228 +1 per step while within 0.1 of target, reset otherwise; >0x59 (90 steps) calls f_70021b4ed0, f_70021b4140.c:290-298
+main+0x21b4634	TICK	-	-	-	0x224 +1 per step, every 60 steps checks displacement <1.0 and resets (stuck check), f_70021b4140.c:87-102
+main+0x21b4770	TICK	-	-	-	0x134 +1 per step while flag bVar4, >0x59 (90 steps) calls f_70021b4ed0, f_70021b4140.c:267-273
+main+0x21b4d7c	TICK	-	-	-	0x408 +1 per step while conditions hold (0.65<=0xbc), compared 0xe, then spawns f_7000497140; reset to 0 otherwise f_70021b4b00.c:48-54
+main+0x21b5ca4	LERP	main+0x21b5ca4	load	0.05	k=0.05 (ldr s6,[x9,#0x230]) for lerps of 0x1a8/0x1ac/0x1b0 toward the target, f_70021b5750.c:180-186; s6 used only for these three
+main+0x21b5f74	TICK	-	-	-	0x1a0 +1 per step while condition holds, reset to 0 else; >=60 steps, f_70021b5750.c:149-159
+main+0x21b8a28	OUT	-	-	-	0.2 in s8 is the speed threshold (speed>=0.2) and the scale of a transient offset on 0x1e84 that is reset every step from 0xa8 (f_70021b88e0.c:65,86); not smoothing. Real step amounts elsewhere: +0.03/+0.04 phases, 0.005/-0.04 ramp
+main+0x21b9440	TICK	-	-	-	Counter 0x1f28 +1 per step, compared 0xf (16 steps) then effect ends, f_70021b93a0.c:36-40
+main+0x21b985c	TICK	-	-	-	0x1f2c +1 per step while bVar7&bVar8 hold, reset to 0 else; >=0x1e (30 steps) sets flag 0x4000, f_70021b9610.c:122-132
+main+0x21bd178	SCALE	main+0x21bd178	load	0.02	Rate limit: 0x2d8 moves +0.02 per step toward target (ldr s2,[x8,#0x71c]), f_70021bcb50.c:183-188. The -0.02 direction is a separate load at 21bd1d8 ([x8@7002d26000,#0xe24]), same value, also needs it
+main+0x21bd718	TICK	-	-	-	0x23c +1 per step while the cond is below fVar5 (0.1), reset otherwise; >0x59 (90 steps) -> f_70021bd76c, f_70021bd660.c:35-40
+main+0x21c2c04	TICK	-	-	-	Age counter obj+0x1c +1 per step: <0x28 (40) / <0x5a (90) thresholds in the same function f_70021c2be0.c:19-25
+main+0x21dacd0	OUT	-	-	-	-1 on +0x10 of a list node is a reference/entry count when unlinking (f_70021dac60.c:42,66), not a time
+main+0x21e6ec4	LERP	main+0x21e6ec4	load	0.1	k=0.1 (ldr s6,[x8,#0x60c]) for the 3 lerps of 0x530/0x534/0x538, f_70021e6e10.c:49-56; s6 only used there; fn has no direct caller (virtual)
+main+0x21e701c	OUT	-	-	-	Not a smoothing: 1/60 as dt for phase 0x548 += (0x54c/p)*dt; already patched (recomp/patches-mkw-190.txt:400 'site logichz main 21e701c'). Note: 0x54c += 0.25/step (fmov at 21e7014) and 0.2 lerps are not patched
+main+0x21a9e48	TICK	-	-	-	EXTRA: 0x1f34 cooldown (set to 30 at 21a9e1c) counts down 1 per step: subs w8,w8,#1 (not add/sub), clamped at 0 (b.lt), f_70021a9c20.c:156-158
+main+0x21aea14	TICK	-	-	-	EXTRA: 0x280 countdown from 0xf (set at 21aeaa8), subs w8,w8,#1 per step while flag bit 0x800; reaches 0 -> action, f_70021ae880.c:121-133 (disasm 21aea10-21aea20)
+main+0x21bd740	TICK	-	-	-	EXTRA: 0x304 +1 per step while 0x300>0, >0x3b (60 steps) -> f_70021bd76c, reset when 0x300<=0, f_70021bd660.c:42-48
+main+0x21c2c44	TICK	-	-	-	EXTRA: 0x18 +1 per step, reset to 0 and checked every 0x1e (30 steps), f_70021c2be0.c:27-31
+main+0x21afb94	LERP	main+0x21afb94	load	0.0540405512	EXTRA: k of the decay of 0x59c toward 0 (ldr s2,[x9,#0x154]), f_70021af690.c:188; same data word as the load at 21afc00

@@ -1,0 +1,81 @@
+site	verdict	const_site	kind	value	note
+main+0x20a418	TICK	-	-	-	wheel/boost-like countdown set at f_7000209c80.c:392 (<=90, literal-derived), tested >0 at :402, -1 at :414; the 0x394 amount (0x3c343958) is added per step to 0x310 inside (:406): needs scaling too. test: order; repeats: n/a
+main+0x20a578	TICK	-	-	-	countdown 0x398 (f_7000209c80.c:~453 `0<` then -1); inside, smoothing (t-x)*0.15 clamped +-0.12 per step (:444-452) also per step. test: order; repeats: n/a
+main+0x20a7d8	OUT	-	-	-	0x4a0 reset 0 at f_7000209c80.c:320 and +1 per step (:550), only sign-tested (-1<x, :473 / asm 0x20a6ac tbnz); no threshold or other reader found (fields.py --off 0x4a0 in this class): active flag
+main+0x20b8c0	OUT	-	-	-	0x138 event counter: +1 at f_700020ab90.c:1723 together with 0x118:=0 (end of a step run), reset :1407, only `1<x` at :2033; counts occurrences, not steps
+main+0x20bcac	TICK	-	-	-	countdown 0x144: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests 5278/5377 (<1), set 5378. test: order; repeats: n/a (order, floors at 0)
+main+0x20bcc0	TICK	-	-	-	countdown 0x14c: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests set 4283/4303/4528; no test in this function (reader elsewhere not found). test: order; repeats: n/a (order, floors at 0)
+main+0x20bcd4	TICK	-	-	-	countdown 0x154: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 10/6; tests 3940/4799/5384 (<1), set 4165/5061/5517. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd04	TICK	-	-	-	countdown 0x418: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x3c; tests set 4688; test not in this function. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd8c	TICK	-	-	-	countdown 0x148: max(x,1)-1 (f_700020ab90.c:3410-3417), set 0x1e at :4170, `0<x` feeds bit 0x1b at :4180. `sub w23,w8,#1`. test: order; repeats: n/a
+main+0x20cae4	TICK	-	-	-	0x214 steps in this contact state (+1 :3215, reset 0 :2722); only reader seen is main+0x214f48 `cmp #0x14` (obj chain not proven same). test: order; repeats: n/a. DOUBTFUL
+main+0x20cb08	OUT	-	-	-	0x224 counts steps while >=0 (f_700020ab90.c:3221; init -1/0 at :2944); no reader found anywhere (fields.py --off 0x224: only these 3 accesses)
+main+0x20ce1c	TICK	-	-	-	0x118 steps since event: +1 :1409, reset :1722 (copy to 0x124), compared <6 (:1743), <0x10 (:1753), >0 (:2094). test: order; repeats: n/a
+main+0x20ce40	OUT	-	-	-	0x13c steps since reset (f_700020ab90.c:1416/1732), only ==0 tested (:991, asm main+0x2127e8 cbnz): first-step edge, no duration
+main+0x20ebf8	OUT	-	-	-	0x180 +1 per step (:1052), reset :931, only ==1 tested (:1122, asm main+0x20f0e0): second-step edge, not a duration (other readers main+0x1fa44c are another object)
+main+0x20ec4c	OUT	-	-	-	not a counter: `sub w8,w8,#1` of ubfx bit17 builds 0x224 := flag-1 (-1/0) (f_700020ab90.c:2944); counting arm is main+0x20cb08
+main+0x20f8f4	TICK	-	-	-	0x228 steps in this state: +1 f_700020ab90.c:2555, reset 0 :2562/:2325, tested `<0xb` (:2509). test: order; repeats: n/a
+main+0x20fe00	OUT	-	-	-	0x2ac ring cursor (x+1)%3 over 3 records (f_700020ab90.c:4160, 5057)
+main+0x210080	TICK	-	-	-	0x1b4 steps since 0x1b0 started (:1196, reset :1083/1190); `==1b4 2` sets bit 0x400 of kart flags at :1199. test: eq; repeats: yes (idempotent bit set). Pairs with EXTRA 0x1b0
+main+0x21266c	TICK	-	-	-	0x19c steps in state (+1 :1090, reset :1075/1104), compared with 10 or 25 at :1096. test: order; repeats: n/a
+main+0x20bc64	TICK	-	-	-	EXTRA: 0x218 set 5 at f_700020ab90.c:3216, `subs w8,w8,#1` when >0 (:2724), tested <1 (:2681,2924,3006). test: order; repeats: n/a
+main+0x20bd1c	TICK	-	-	-	EXTRA: 0x420 max(x,1)-1 per step (f_700020ab90.c:3265), tested <1 (:4218,5201,5213); setter not in this function. test: order; repeats: n/a
+main+0x20ce2c	TICK	-	-	-	EXTRA: 0x130 set 10 (or 1) at f_700020ab90.c~:1727, `subs` -1 when >0 (~:1405-1407). test: order; repeats: n/a
+main+0x20baf8	TICK	-	-	-	EXTRA: 0x234 set 10 at f_700020ab90.c:2632 (when ==0), `subs w8,w8,#1` at :2560, tested <1/==0/>0 (:2167,2631,3193,4220). test: eq at :2631 (reset to 10) and order elsewhere; repeats: no (reset)
+main+0x20b56c	TICK	-	-	-	EXTRA: 0x294 set 10 (main+0x211ba0), `subs w8,w8,#1` here (f_700020ab90.c:1401 `0<` guard). test: order; repeats: n/a
+main+0x20f0e8	TICK	-	-	-	EXTRA: 0x1b0 set to (int)(k*22+10) at f_700020ab90.c:1163; `subs w9,#1` here; tested <1 at :1251. test: order; repeats: n/a
+main+0x249848	TICK	-	-	-	EXTRA: 0x6c4 countdown, `subs w8,w8,#1` guarded >0 (f_70002497f0.c:114-116); consumer not in this function. test: order; repeats: n/a. DOUBTFUL
+main+0x24983c	TICK	-	-	-	EXTRA: 0x6c0 camera ramp delay: `subs w8,w8,#1` (f_70002497f0.c:111-112), reloaded from [obj+0xac] at :243/main+0x24b1d0, tested <1 (:237,401). test: order; repeats: n/a
+main+0x21ee84	OUT	-	-	-	0x250 ring cursor mod capacity (iVar5) (f_700021e5a0.c:240-404)
+main+0x21f770	OUT	-	-	-	0x74 per-light/hit tally, capped at 9 (f_700021e5a0.c:361,378,500): count of items, not time
+main+0x21f79c	OUT	-	-	-	0x74 per-light/hit tally, capped at 9 (f_700021e5a0.c:361,378,500): count of items, not time
+main+0x21f7c8	OUT	-	-	-	0x3c per-light/hit tally, capped at 9 (f_700021e5a0.c:298,315,439): count of items, not time
+main+0x21f7f4	OUT	-	-	-	0x3c per-light/hit tally, capped at 9 (f_700021e5a0.c:298,315,439): count of items, not time
+main+0x21f8e8	OUT	-	-	-	0x254 per-call tally, reset :408/:542, tested <3 (f_700021e5a0.c:570,621): item cap, not time
+main+0x21f994	OUT	-	-	-	0x254 per-call tally, reset :408/:542, tested <3 (f_700021e5a0.c:570,621): item cap, not time
+main+0x2205cc	OUT	-	-	-	0x248 count of entries in the array (f_700021e5a0.c:103,235,...), loop bound
+main+0x221dac	OUT	-	-	-	0xe8 object count: -1 when an entry is deleted (f_70002218d0.c:31)
+main+0x2222d0	OUT	-	-	-	list size +1 under mutex lock (0x18 + UnlockMutex, f_7000221f50.c:170)
+main+0x2228e4	OUT	-	-	-	list size +1 under mutex lock (f_70002226c0.c:180)
+main+0x222c90	OUT	-	-	-	list size +1 under mutex lock (f_70002226c0.c:272)
+main+0x224880	OUT	-	-	-	field 4 sequence number: +1 only when a pending job existed (f_7000224790.c:26-27); event counter
+main+0x224934	OUT	-	-	-	list size +1 (0x40) in f_70002248f0 (asm 0x224930-0x224938, linked-list insert)
+main+0x224998	OUT	-	-	-	list size +1 (0x40) in f_70002248f0 (asm 0x224990-0x224998, linked-list insert)
+main+0x224c04	OUT	-	-	-	list size -1 (0x18) on removal in f_7000224b70 (asm 0x224bfc-0x224c08)
+main+0x224cb8	OUT	-	-	-	0x50 event tally +1 when flag mask test fails (f_7000224c40.c:~22 `plVar1[10]+1`); not time
+main+0x2251ac	OUT	-	-	-	0x40 list/array size +1 in f_7000225130 (asm 2251..: ldr/add/str of a count next to array base)
+main+0x2251e4	OUT	-	-	-	0x270 list/array size +1 in f_7000225130 (asm 2251..: ldr/add/str of a count next to array base)
+main+0x225214	OUT	-	-	-	0x300 list/array size +1 in f_7000225130 (asm 2252..: ldr/add/str of a count next to array base)
+main+0x225f2c	OUT	-	-	-	list size -1 (0x18) on removal in f_70002258b0 (asm 0x225f28-0x225f30)
+main+0x22d5a4	OUT	-	-	-	array size +1 after storing an element (str x11,[x10,x9,lsl#3]) in f_700022d4e0
+main+0x22e874	OUT	-	-	-	0x30 count +1 after pool node init loop (f_700022e7f0.c:139-177, asm 0x22e870): allocator count
+main+0x22f354	OUT	-	-	-	0x34 ring/queue read index (+1 then compared with capacity [x]), asm 22f354: cursor
+main+0x22f3c0	OUT	-	-	-	0x34 ring/queue read index (+1 then compared with capacity [x]), asm 22f3c0: cursor
+main+0x230858	OUT	-	-	-	0x34 ring/queue read index (+1 then compared with capacity [x]), asm 230858: cursor
+main+0x234344	OUT	-	-	-	0x34 ring/queue read index (+1 then compared with capacity [x]), asm 234344: cursor
+main+0x23cc78	OUT	-	-	-	0x34 ring/queue read index (+1 then compared with capacity [x]), asm 23cc78: cursor
+main+0x230440	OUT	-	-	-	0x34 queue head index +1 per dequeued item (f_70002303d0.c:43-60), cursor
+main+0x230518	OUT	-	-	-	0x10 refcount -1 of an entry (f_70002303d0.c:26,32)
+main+0x232400	OUT	-	-	-	0x90 list size -1 on removal (f_70002321b0, asm 0x2323f8-0x232404)
+main+0x2329d0	OUT	-	-	-	0x50 list size -1 on removal (f_7000232960, asm 0x2329c8-0x2329d4)
+main+0x2329e8	OUT	-	-	-	0x20 list size +1 on insert (f_7000232960, asm 0x2329e4-0x2329ec)
+main+0x2340c0	OUT	-	-	-	not a counter: `sub w11,w11,#1` computes capacity-1 mask for a ring index (asm 0x2340b8-0x2340c4)
+main+0x23e628	OUT	-	-	-	0x20 list size +1 after linking a node (f_700023d0f0, asm 0x23e618-0x23e62c)
+main+0x23e834	OUT	-	-	-	0x10 list/refcount -1 after unlinking a node (f_700023d0f0, asm 23e834)
+main+0x240858	OUT	-	-	-	0x10 list/refcount -1 after unlinking a node (f_700023d0f0, asm 240858)
+main+0x240fd8	OUT	-	-	-	0x28 per-call tally of entries with 0<float and type 2 (f_7000240ec0.c:122 reset, :164 +1)
+main+0x249e94	TICK	-	-	-	0x6b8 steps with no recorded sample (f_70002497f0.c:1927, reset :1930/2070), compared `*piVar11 < x` with a limit from camera data via f_700024cf40 (~:1930). test: order; repeats: n/a. DOUBTFUL (threshold from data)
+main+0x24a5b0	OUT	-	-	-	0x1038 record count of a 20-slot array (<0x14 / %0x14 checks, f_70002497f0.c:1124,1161), cursor
+main+0x24c284	OUT	-	-	-	0x103c record count of a 20-slot array (<0x14 / %0x14 checks, f_70002497f0.c:1124,1161), cursor
+main+0x24b18c	OUT	-	-	-	0x6bc ramp index: +1 only when the 0x6c0 countdown expired (f_70002497f0.c:238,402), value*index capped (:249); cadence = EXTRA 0x6c0 timer, so fix that one
+main+0x24b9f4	OUT	-	-	-	0x6bc ramp index: +1 only when the 0x6c0 countdown expired (f_70002497f0.c:238,402), value*index capped (:249); cadence = EXTRA 0x6c0 timer, so fix that one
+main+0x25f1e8	OUT	-	-	-	0x110 array element count (+1 after each memcpy'd record), f_700025ed40
+main+0x25f4a0	OUT	-	-	-	0x110 array element count (+1 after each memcpy'd record), f_700025ed40
+main+0x25f5b0	OUT	-	-	-	0x114 array element count capped <0x80 (f_700025ed40.c:386,459)
+main+0x25f950	OUT	-	-	-	0x114 array element count capped <0x80 (f_700025ed40.c:386,459)
+main+0x26422c	OUT	-	-	-	loop index x23+1 in f_70002638a0 (field 8 is a flags word, asm 0x26422c is add x23,x23,#1)
+main+0x268090	OUT	-	-	-	not a counter: `sub w8,w8,#1` capacity-1 ring mask in f_7000267ee0
+main+0x26aba8	OUT	-	-	-	0x4f8 array count with capacity check <0x4fc (f_7000269780.c:880-886,981-987)
+main+0x26b1d8	OUT	-	-	-	0x4f8 array count with capacity check <0x4fc (f_7000269780.c:880-886,981-987)
+main+0x26ba6c	OUT	-	-	-	0x1d8 record count of an array being filled (f_700026b7a0 asm)
+main+0x26c00c	OUT	-	-	-	0x1d8 record count of an array being filled (f_700026b7a0 asm)

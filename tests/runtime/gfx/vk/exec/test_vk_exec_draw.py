@@ -7,6 +7,9 @@
   counted; a second run is published to the queue order at once, on the replay thread only. The walk of a submission
   in chunks takes the census and commits it only if the frame did not turn over meanwhile (#600: chunk threads only
   read it).
+- feedback_prepare / feedback_scan / FeedMemo: early-outs when !fb_dirty && !fbl_mask && !dopt_img; keys FeedMemo by
+  texture id (bits 0..19) so sampler-only handle changes hit without re-querying sampled_sub; memoizes feedback_scan
+  on fs_tex_serial rather than tex_serial.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_draw.py
 """
@@ -148,6 +151,119 @@ def test_shadow_census_counts_runs_and_maps(exe: Path) -> None:
 
 def test_the_walk_commits_its_census(exe: Path) -> None:
     assert out(exe, "walk") == ["walk runs 2, census 0", "views 2", "committed census 2"]
+
+
+FB_HARNESS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef uint64_t VkImage;
+enum { NVN_STAGE_FS = 4, GFX_RES_TEX = 1, VK_FEEDBACK_OFF = 0, VK_FEEDBACK_LAYOUT = 2 };
+typedef struct { int32_t slot; uint16_t count; } GfxShaderRes;
+typedef struct GfxShader { int unused; } GfxShader;
+typedef struct { int depth_sampled, fb_usage, fb_learned; } VkTexImage;
+typedef struct { VkImage image; uint32_t level, base_layer, layers; int is3d; const VkTexImage *img; } VkExecTarget;
+typedef struct { VkImage image; uint32_t l0, l1, a0, a1; } SubRange;
+typedef struct {
+    int in_pass;
+    uint32_t pass_ncolor, fb_dirty, fbl_mask;
+    VkImage dopt_img;
+    VkExecTarget color[8], depth;
+    uint64_t tex[8][128];
+    const void *fb_fs;
+    uint32_t fb_serial, fb_pass, fb_sampled, tex_serial, fs_tex_serial, pass_serial;
+} VkExec;
+
+typedef struct { int feedback; } VkCtx;
+static VkCtx ctx = {VK_FEEDBACK_LAYOUT};
+static VkCtx *vk_ctx(void) { return &ctx; }
+static struct { int dopt_restarts, fb_draws, fb_restarts; } vk_exec_frame;
+static const GfxShaderRes fs_res[] = {{0, 1}};
+static int gfx_shader_resources(const GfxShader *s, int kind, const GfxShaderRes **res) {
+    (void)s, (void)kind;
+    *res = fs_res;
+    return 1;
+}
+static int td_mode(void) { return 1; }
+static uint32_t slot_gen = 1;
+static uint32_t vk_texture_slots_gen(void) { return slot_gen; }
+static uint64_t token_of(uint64_t h) { return (h & 0xfffff) ? (h & 0xfffff) + 100 : 0; }
+static int slot_still(uint32_t *egen, uint64_t etok, uint64_t h, uint32_t gen) {
+    if (*egen == gen) return 1;
+    uint64_t t = token_of(h);
+    if (!t || t != etok) return 0;
+    *egen = gen;
+    return 1;
+}
+static int lookups;
+static SubRange sampled_sub(uint64_t h) {
+    lookups++;
+    return (SubRange){.image = (VkImage)(h & 0xfffff), .l0 = 0, .l1 = 1, .a0 = 0, .a1 = 1};
+}
+static void vk_exec_pass_end(VkExec *ex) { ex->in_pass = 0; }
+static void vk_exec_pass_begin(VkExec *ex) { ex->in_pass = 1; ex->fb_dirty = 0; ex->pass_serial++; }
+static void rt_fatal(const char *f, ...) { (void)f; abort(); }
+
+#include "fb.inc"
+
+int main(void) {
+    static FeedMemo fm_buf[FM_N];
+    FM = fm_buf;
+    VkExec ex = {.in_pass = 1, .pass_ncolor = 1, .pass_serial = 1};
+    ex.color[0] = (VkExecTarget){.image = 0x123, .level = 0, .base_layer = 0, .layers = 1};
+    ex.tex[NVN_STAGE_FS][0] = (1ull << 20) | 0x123;
+    GfxShader fs = {0};
+
+    // 1. Early-out when !fb_dirty && !fbl_mask && !dopt_img: zero lookups
+    assert(feedback_prepare(&ex, &fs) == 0 && lookups == 0);
+
+    // 2. Enable fbl_mask -> feedback_scan runs once and caches in FeedMemo & ex.fb_*
+    ex.fbl_mask = 1;
+    assert(feedback_prepare(&ex, &fs) == 1 && lookups == 1);
+
+    // 3. Bumping tex_serial alone (VS/IMG bind) does NOT invalidate feedback_scan
+    ex.tex_serial++;
+    assert(feedback_prepare(&ex, &fs) == 1 && lookups == 1);
+
+    // 4. Same texture id (0x123) with a DIFFERENT sampler in upper bits + fs_tex_serial bump:
+    //    feedback_scan re-runs, but FeedMemo hits on id 0x123 -> zero new sampled_sub lookups!
+    ex.tex[NVN_STAGE_FS][0] = (7ull << 20) | 0x123;
+    ex.fs_tex_serial++;
+    assert(feedback_prepare(&ex, &fs) == 1 && lookups == 1);
+
+    // 5. Different texture id (0x456) + fs_tex_serial bump: misses FeedMemo -> lookup runs, no feedback hit
+    ex.tex[NVN_STAGE_FS][0] = (7ull << 20) | 0x456;
+    ex.fs_tex_serial++;
+    assert(feedback_prepare(&ex, &fs) == 0 && lookups == 2);
+
+    puts("ok");
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def fb_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    fb = (
+        srccut.function(SOURCE, "static uint32_t attached_as(")
+        + srccut.between(SOURCE, "#define FM_N", "// One lookup per texture lock")
+        + srccut.function(SOURCE, "static uint32_t feedback_scan(")
+        + srccut.function(SOURCE, "static uint32_t feedback_prepare(")
+    )
+    return srccut.build(
+        tmp_path_factory.mktemp("vk_exec_draw_fb"),
+        FB_HARNESS,
+        {"fb.inc": fb},
+        flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"),
+    )
+
+
+def test_feedback_early_out_and_memo(fb_exe: Path) -> None:
+    r = srccut.run(fb_exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
 
 
 def test_the_walk_drops_its_census_when_the_frame_turned_over(exe: Path) -> None:

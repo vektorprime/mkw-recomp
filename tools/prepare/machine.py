@@ -52,6 +52,16 @@ class Failed(Exception):
 
 
 # ---- the package's tools (setup/ next to the executable), else the system's
+def runtime_exe(runtime: Path) -> Path:
+    """The runtime's executable in runtime/: the one that started this setup when it is there (MKW_RUNTIME_EXE, set by
+    runtime/core/boot/main.c: a renamed mkw.exe, #1283), else mkw.exe or mkw. An update's setup runs from the version
+    still played and prepares the new one beside it: that executable is not the new folder's."""
+    own = os.environ.get("MKW_RUNTIME_EXE", "")
+    if own and Path(own).parent.resolve() == runtime.resolve() and Path(own).is_file():
+        return Path(own)
+    return runtime / ("mkw.exe" if os.name == "nt" else "mkw")
+
+
 def package_dir(game: Path) -> Path:
     # In a release the sources live in setup/src. Tools stay there when the player chooses another installation
     # folder; resolving this file also follows the AppImage's setup symlink into its current mount.
@@ -193,6 +203,30 @@ def own_children() -> None:
 
 
 _JOB = None  # own_children's job on Windows: children_cpu reads its accounting
+
+ES_CONTINUOUS_SYSTEM_REQUIRED = 0x80000001
+_AWAKE = None
+
+
+def hold_awake() -> None:
+    if os.name == "nt":
+        import ctypes  # noqa: PLC0415
+
+        held = ctypes.WinDLL("kernel32").SetThreadExecutionState(ES_CONTINUOUS_SYSTEM_REQUIRED)
+        state = "held off" if held else "not held off"
+        print(f"setup: system sleep {state} while the setup runs; the screen may sleep", file=sys.stderr)
+        return
+    inhibit = shutil.which("systemd-inhibit")
+    if not inhibit:
+        print("setup: no systemd-inhibit: the system may sleep during the setup", file=sys.stderr)
+        return
+    global _AWAKE
+    _AWAKE = subprocess.Popen(
+        [inhibit, "--what=sleep", "--mode=block", "--who=mkw-recomp", "--why=Setting the game up",
+         "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    print("setup: system sleep held off while the setup runs (systemd-inhibit); the screen may sleep", file=sys.stderr)
 
 
 def children_cpu() -> float:

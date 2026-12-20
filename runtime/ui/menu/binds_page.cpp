@@ -19,7 +19,7 @@ extern "C" {
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
 
-static_assert(UI_BIND_FPCAM - UI_BIND_A == ACTION_COUNT - 1, "UI_BIND_* follow the actions");
+static_assert(UI_BIND_SHAKE - UI_BIND_A == ACTION_COUNT - 1, "UI_BIND_* follow the actions");
 static_assert(UI_BIND_DESC_MINUS - UI_BIND_DESC_A == B_MINUS, "UI_BIND_DESC_* follow the actions");
 static_assert(UI_KEY_PAGEDOWN - UI_KEY_SPACE == KEY_PAGEDOWN - KEY_SPACE, "UI_KEY_* follow the key ids");
 static_assert(UI_PAD_ZR - UI_PAD_SOUTH == PAD_ZR - PAD_SOUTH, "UI_PAD_* follow the pad ids");
@@ -30,7 +30,7 @@ enum { CAPTURE_SECONDS = 5 };
 static const uint64_t kDoneNs = 350000000ull;
 
 static const int kButtons[] = {B_A, B_B, B_X, B_Y, B_L, B_R, B_ZL, B_ZR, B_STICK_L, B_STICK_R, B_PLUS, B_MINUS,
-                               B_UP, B_DOWN, B_LEFT, B_RIGHT, B_MUTE, B_FPCAM};
+                               B_UP, B_DOWN, B_LEFT, B_RIGHT, B_MUTE, B_FPCAM, B_SHAKE};
 static const int kMove[] = {B_SL_UP, B_SL_DOWN, B_SL_LEFT, B_SL_RIGHT};
 static const int kCamera[] = {B_SR_UP, B_SR_DOWN, B_SR_LEFT, B_SR_RIGHT};
 
@@ -50,6 +50,7 @@ static UiTextId action_desc(int a) {
     if (a <= B_DOWN) return UI_BIND_DESC_DPAD;
     if (a == B_MUTE) return UI_BIND_DESC_MUTE;
     if (a == B_FPCAM) return UI_BIND_DESC_FPCAM;
+    if (a == B_SHAKE) return UI_BIND_DESC_SHAKE;
     return a <= B_SL_DOWN ? UI_BIND_DESC_MOVE : UI_BIND_DESC_CAMERA;
 }
 
@@ -201,8 +202,9 @@ static bool capture_poll(void) {
     if (!g_cap.done) {
         int id = 0, got = input_capture(g_cap.reset, &id);
         g_cap.reset = false;
-        if (got == INPUT_CAPTURE_KEY && g_cap.action >= B_MUTE &&   // the mouse and the hacks' F2-F5 stay theirs
-            ((id >= KEY_MOUSE_L && id <= KEY_MOUSE_X2) || (id >= KEY_F2 && id <= KEY_F5)))
+        // the hacks' F2-F5 stay theirs, and the mouse the toggles' (shaking may take a mouse button, as the game's rows)
+        if (got == INPUT_CAPTURE_KEY && g_cap.action >= B_MUTE &&
+            ((g_cap.action != B_SHAKE && id >= KEY_MOUSE_L && id <= KEY_MOUSE_X2) || (id >= KEY_F2 && id <= KEY_F5)))
             got = INPUT_CAPTURE_NONE;
         if (got == INPUT_CAPTURE_KEY && !pad_cell) change(g_cap.action, g_cap.cell, id);
         if (got == INPUT_CAPTURE_PAD && pad_cell) change(g_cap.action, g_cap.cell, id);

@@ -78,6 +78,16 @@ int plat_file_write_atomic(const char *path, const void *data, size_t size) {
 const RtGame *rt_game_builtin(void) { return NULL; }
 void *plat_lib_open(const char *path) { (void)path; return NULL; }
 void *plat_lib_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
+#ifdef _WIN32   // what gamelib.c hands mkwgame.dll (cpu.h RtImports); never called here
+void rt_dispatch(Cpu *c) { (void)c; }
+void rt_sj_owner(Cpu *c, GuestFn body, uint64_t lo, uint64_t hi) { (void)c, (void)body, (void)lo, (void)hi; }
+void rt_spin_gate(Cpu *c, uint64_t head) { (void)c, (void)head; }
+void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) { (void)c, (void)imm, (void)pc; }
+void rt_udf(Cpu *c, uint64_t pc) { (void)c, (void)pc; abort(); }
+uint64_t rt_ticks(void) { return 0; }
+void rt_fpcr_directed(const Cpu *c) { (void)c; }
+void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0) { (void)addr, (void)lr, (void)x0; }
+#endif
 const char *rt_log_path(void) { return getenv("TEST_LOG_PATH"); }
 int plat_stderr_path(char *out, size_t cap) {
     const char *path = getenv("TEST_STDERR_PATH");

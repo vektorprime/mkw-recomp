@@ -1,0 +1,40 @@
+site	verdict	const_site	kind	value	note
+main+0x6c1320	OUT	-	-	-	+0x20 is the element count of an intrusive list (list push, then averaging x1/(n+1) of the position), f_70006c12a0.c:47-71; event-driven, not time
+main+0x6d86d4	OUT	-	-	-	+0xb8 is the node count of an intrusive sorted list (insert + insertion sort) under a mutex, f_70006d8670.c:30-36; one-shot event
+main+0x7394ac	OUT	-	-	-	Red-black tree rebalance: the counter is the depth/path counter (param_3[1]), f_7000739490.c:18-22; not time
+main+0x7b5638	OUT	-	-	-	Not a smoothing: rotates two axis vectors by an angle param (sinf/cosf, f_70007b55e0.c:20-39); the sweep's site is a plain vector load [x8,#8]
+main+0x8272d0	OUT	-	-	-	w22 is an array cursor (umaddl w22*0x18 into a command list, str w22,[x9,#8] at 0x8272b8-0x8272cc); +0x128 is a flags word (orr 0x20), f_7000825c40.c
+main+0x831d0c	OUT	-	-	-	Same red-black tree rebalance template as 0x7394ac: depth counter param_3[1], f_7000831cf0.c:18-22
+main+0x85bce4	OUT	-	-	-	Heap free: +0xe0 is the free-list node count after list insert, f_700085b940.c:150-165 (asm 0x85bce0-0x85bce8)
+main+0x85bd38	OUT	-	-	-	Heap free: sub #1 of the free-list count +0xe0 when a block is unlinked (asm 0x85bd34-0x85bd3c); the 8 is an alignment compare, f_700085b940.c
+main+0x87befc	OUT	-	-	-	+0x118 (= param_2[0x46]) is the fill index of a 16-entry render-command list; cap 0xf, f_700087be60.c:25-33
+main+0x87bfa4	OUT	-	-	-	+0x430 is the fill count of a 16-entry command list (asm 0x87bfa0-0x87bfa8), f_700087be60.c:130-150
+main+0x87c0c0	OUT	-	-	-	+0x220 (= param_2[0x88]) is the fill index of a 16-entry command list, f_700087be60.c:43-51
+main+0x87c10c	OUT	-	-	-	+0x538 is the fill count of a command list (asm 0x87c108-0x87c110), f_700087be60.c:142-160; array cursor
+main+0x87c1b0	OUT	-	-	-	+0x328 (= param_2[0xca]) is the fill index of a 16-entry command list, f_700087be60.c:57-65
+main+0x87cea4	TICK	-	-	-	+0x288 frame timer saturating at 0xef (239), reset to 0 when +0x44==0 (f_700087ce10.c:37,116-119); compared in same fn with 0x77/0x76/0xef (:104). One +1 per call (asm 0x87cea0-0x87cea8)
+main+0x8865ac	OUT	-	-	-	Same red-black tree rebalance template (depth counter param_3[1]), f_7000886590.c:18-22
+main+0x8929ec	OUT	-	-	-	Same red-black tree rebalance template (depth counter), f_70008929d0.c:18-22
+main+0x94e9d4	OUT	-	-	-	+0x228 is decremented (csinc floor 0) only when a message (0x77923f8e via f_7000b37840) is posted in a flag/event-gated branch (asm 0x94e9c8-0x94e9d8, 0x94e55c-0x94e56c); event counter. Not seen incremented here: medium
+main+0x98fae8	OUT	-	-	-	Refcount: *(+0x10) of a linked object decremented on unlink, f_700098fa90.c:34,53 (asm 0x98fae4-0x98faec)
+main+0xa0639c	OUT	-	-	-	Same red-black tree rebalance template (depth counter param_3[1]), f_7000a06380.c
+main+0xa0bb38	OUT	-	-	-	+0x40 (param_1[0x10]) is the element count of a pool list (push at 0xa0bb1c-0xa0bb3c), f_7000a0ba80.c:68,108
+main+0xa73c6c	OUT	-	-	-	9.09e-14 is the normalize epsilon (|v|<=eps -> zero vector, else 1/len), f_7000a73b50.c:58-71; not a smoothing
+main+0xa8d184	OUT	-	-	-	+0x1938 is the count of a ring buffer of free pool indices (pop at +0x1934 cursor), f_7000a8d090.c:90-95; not time
+main+0xa91410	TICK	-	-	-	+0xfc counts steps of stillness: +1 per call while active, reset to 0 otherwise; >0x95 (150) and moved <10 units (dist^2<100) triggers flag at +8 (f_7000a913d0.c:25-38). Same fn also has +0x100 (extra row)
+main+0xa91428	TICK	-	-	-	EXTRA (not in input): +0x100 is a second per-call counter, add at 0xa91428, compared >=0x1e (30) then reset to 0 (f_7000a913d0.c:42-45); periodic check every 30 steps
+main+0xa91808	LERP	main+0xa91808	load	0.1	ldr s18,[0x7002d2760c]=0.1 at 0xa91808: normal velocity component removed 10% per step (f_7000a915b0.c:185-187). Same data word is also the +0.1 slew at 0xa91a80 (extra rows)
+main+0xa91a80	SCALE	main+0xa91a80	load	0.1	EXTRA: +0x84 angle (deg) slews toward target by +0.1 per step (ldr s16,[0x7002d2760c] at 0xa91a80, f_7000a915b0.c:119); same data word as the 0.1 LERP at 0xa91808
+main+0xa91760	SCALE	main+0xa91760	load	-0.1	EXTRA: +0x84 slews down by -0.1 per step (ldr s16,[0x7002d2769c]=-0.1, asm 0xa91760-0xa91764, f_7000a915b0.c:124). Same fn also has per-step +0.003 (:206) and +-0.02 (:218) clamps, not separated
+main+0xa91aa4	TICK	-	-	-	EXTRA (not in input): +0x90 countdown, sub #1 per step (asm 0xa91aa4), when <1 a check runs and resets to 0x14=20 (f_7000a915b0.c:174-181)
+main+0xa97248	OUT	-	-	-	+0x20 is the element count of a pool list (push at lVar7+0x10, then +1), f_7000a970d0.c:79
+main+0xa9f364	TICK	-	-	-	+0x124 state timeout counter: +1 per call in case 2 (waits flags 0x44 in +0x120); >=10 steps without them aborts to 0xa9d7b0 (f_7000a9d240.c:214-218; asm 0xa9f35c-0xa9f37c). Other arm in extra row
+main+0xa992b8	TICK	-	-	-	EXTRA (not in input): case 1 of the same state machine, tail-called b 0xa992a0 from 0xa9f598: +0x124 +1 per call (asm 0xa992b8), flags 0x22 wait, >=0xb (11) aborts (cmp #0xb at 0xa9930c)
+main+0xab1be0	OUT	-	-	-	+0x30 is the element count of a pool list (list push then +1), f_7000ab1b60.c:33; one-shot per alloc
+main+0xab218c	OUT	-	-	-	+0x20 is the element count of a pool list, f_7000ab2110.c:31; one-shot per alloc
+main+0xab2d74	OUT	-	-	-	+0x30 is the element count of a pool list, f_7000ab2b40.c:125
+main+0xab2e0c	OUT	-	-	-	+0x20 is the element count of a pool list, f_7000ab2b40.c:155
+main+0xab5ed8	OUT	-	-	-	+0x20 is the element count of a pool list, f_7000ab59f0.c:199
+main+0xafb250	TICK	-	-	-	+0x20c +1 per call (asm 0xafb248-0xafb254) compared in the same fn with a data threshold from f_7000afb710/afb8e0/1fa5320 (iVar13, not literal 7: that 7 is the +0x60 state) -> virtual call +800 (f_7000afad30.c:295-312). Reset elsewhere
+main+0xafda44	OUT	-	-	-	1e-05 is a normalize epsilon (len<1e-5 -> fallback vector, ldr [0x7002d27964]) at f_7000afd700.c:326; +0x208 is a vector component, not a smoothing
+main+0xb05fd0	OUT	-	-	-	+0x7a8 is an array cursor with capacity +0x7ac (bounds check cmp then str to +0x7b0 array), f_7000b05d40.c:40-53

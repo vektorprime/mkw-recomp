@@ -1,7 +1,7 @@
 # Source of docs/project/roadmap.md (tools/docs/roadmap.py builds the page; `uv run cog -r -I tools/docs
 # docs/project/roadmap.md`). Keep it short: one line of state per item, the numbers live in performance.md and the
 # CHANGELOG. tools/docs/check.py fails when `updated` is more than 7 days older than the last commit of code.
-updated = "2026-12-03"
+updated = "2026-12-11"
 
 [[section]]
 title = "Nothing hangs the GPU"
@@ -43,5 +43,6 @@ items = [
 [[section]]
 title = "Game versions"
 items = [
+  "Game logic above 60 Hz (the `logichz` patch set, 1.9.0 only, off by default): each fixed 1/60 s step is being rescaled site by site; the remaining sites are open to contributors in [docs/logic-hz](../logic-hz/README.md).",
   "1.0.0, 1.8.0 and 1.9.0 work, with the same patch sets (ultrawide aspect, shadow map size, fixed seed). Each update is a different executable, so another version needs someone who owns it to run the tools on their own dump and contribute the result ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).",
 ]

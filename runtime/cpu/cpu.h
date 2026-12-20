@@ -48,6 +48,35 @@ void rt_udf(Cpu *c, uint64_t pc) __attribute__((noreturn));
 #define RT_TICK_HZ 31250000u
 #define RT_TICK_NS 32u
 uint64_t rt_ticks(void);
+void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);   // FN_ENTER below (core/diag/seqwatch.c)
+void rt_fpcr_directed(const Cpu *c);   // rt_fpcr_sync below
+
+// What the game code calls in the runtime. The game code library on Windows calls it through rt_imports, which the
+// runtime fills when it loads the library (core/boot/gamelib.c), not through an import of mkw.exe: Windows resolves an
+// import by the executable's file name, and a renamed mkw.exe (AMD Adrenalin gives its game profiles only to longer
+// names, #1283) loaded the library against another runtime or none. One indirect call each, as through the import table.
+typedef struct RtImports {
+    void (*dispatch)(Cpu *c);
+    void (*sj_owner)(Cpu *c, GuestFn body, uint64_t lo, uint64_t hi);
+    void (*spin_gate)(Cpu *c, uint64_t head);
+    void (*svc)(Cpu *c, uint32_t imm, uint64_t pc);
+    void (*udf)(Cpu *c, uint64_t pc) __attribute__((noreturn));
+    uint64_t (*ticks)(void);
+    void (*fpcr_directed)(const Cpu *c);
+    void (*fnprof_hit)(uint64_t addr, uint64_t lr, uint64_t x0);
+} RtImports;
+#define RT_IMPORTS_INIT {rt_dispatch, rt_sj_owner, rt_spin_gate, rt_svc, rt_udf, rt_ticks, rt_fpcr_directed, fnprof_hit}
+#ifdef RT_GAME_IMPORTS   // the game code of mkwgame.dll (tools/prepare/gamecode.py, tools/build/build.py)
+extern RtImports rt_imports __attribute__((visibility("hidden")));
+#define rt_dispatch (*rt_imports.dispatch)
+#define rt_sj_owner (*rt_imports.sj_owner)
+#define rt_spin_gate (*rt_imports.spin_gate)
+#define rt_svc (*rt_imports.svc)
+#define rt_udf (*rt_imports.udf)
+#define rt_ticks (*rt_imports.ticks)
+#define rt_fpcr_directed (*rt_imports.fpcr_directed)
+#define fnprof_hit (*rt_imports.fnprof_hit)
+#endif
 
 // Host FP state is not the guest's: code lifted with --simd=c keeps FPCR/FPSR in Cpu (c->fpcr, zeroed with the
 // Cpu), so the host-side reset in thread start-up has nothing to do. Every host, AArch64 too, runs the --simd=c code.
@@ -58,7 +87,6 @@ CPU_FL void rt_set_fpsr(uint64_t v) { (void)v; }
 // FPCR.RMode other than nearest: the FP fast paths (simd_fp.h FN(op), FN(vop)) assume nearest and no longer test it per
 // operation; MSR FPCR logs it once with the writer (cpu/hostfn.c). The game never sets it: of its 8 FPCR writes, only
 // fesetround's sets RMode, reached only from fmal, which nothing calls (census 06/12/2026, longshot PLAN idea 2).
-void rt_fpcr_directed(const Cpu *c);
 #define RT_FPCR_RMODE (3ull << 22)
 #if defined(__aarch64__)
 // The host FPCR of a thread running guest code mirrors c->fpcr's FZ (bit 24 on both; the host's FZ flushes inputs and
@@ -95,7 +123,6 @@ typedef uint8_t __attribute__((may_alias)) u8a;
 // library reads them directly rather than through an import.
 extern volatile int g_fnprof __attribute__((visibility("hidden")));
 extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
-void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);
 #define FN_ENTER(a) do { if (__builtin_expect(g_fnprof, 0)) fnprof_hit(a, c->x[30], c->x[0]); } while (0)
 
 #define LD8(a)  (*(const u8a *)(uintptr_t)(a))

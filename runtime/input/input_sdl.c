@@ -6,14 +6,17 @@
 // The capture follows totk-pc-recomp's Win32 back end (input_win.c): captured while the window has the focus, the mouse
 // camera is on and no text entry or menu is open; Esc releases it until a click in the window (and closing the menu
 // opened by that Esc gives it back); losing the focus releases it until the window has the focus again.
+#include <stdlib.h>
 #include <string.h>
 
 #include <SDL3/SDL.h>
 
+#include "gfx.h"
 #include "host.h"
 #include "input.h"
 #include "input_map.h"
 #include "input_sdl.h"
+#include "input_touch.h"
 #include "input_wsys.h"
 #include "platform/platform.h"
 
@@ -184,6 +187,97 @@ void input_sdl_idle(void) {
     if (cur_pending) cursor_apply();
 }
 
+enum { SCREEN_IDLE_MS = 5 * 60 * 1000, AXIS_WAKE = 11000 };
+static uint64_t input_at_ms;
+
+static int wakes_screen(const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        return 1;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        return abs(e->gaxis.value) > AXIS_WAKE;
+    }
+    return 0;
+}
+
+static uint64_t now_ms(void) { return plat_now_ns() / 1000000u; }
+
+static void note_input(const SDL_Event *e) {
+    if (wakes_screen(e)) input_at_ms = now_ms();
+}
+
+void input_sdl_screen_keep(void) {
+    uint64_t now = now_ms();
+    if (!input_at_ms) input_at_ms = now;
+    int want = now - input_at_ms < SCREEN_IDLE_MS;
+    if (want == !SDL_ScreenSaverEnabled()) return;
+    if (want) {
+        SDL_DisableScreenSaver();
+        rt_log("input: input again: the screen stays on");
+    } else {
+        SDL_EnableScreenSaver();
+        rt_log("input: no input for %d minutes: the screen may sleep", SCREEN_IDLE_MS / 60000);
+    }
+}
+
+// A click SDL made up from a touch (SDL_HINT_TOUCH_MOUSE_EVENTS): the touch reaches the game as itself (touch below),
+// not as the left button's binding nor as a click that captures the cursor
+static int touch_click(const SDL_Event *e) {
+    return (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+           e->button.which == SDL_TOUCH_MOUSEID;
+}
+
+// The left button is a finger (MKW_MOUSE_TOUCH, input_touch_mode 2): held from a press on the picture
+static int mouse_finger;
+
+// ---- the touch screen (window thread): the window's fingers, and the left button as one with MKW_MOUSE_TOUCH, to the
+// game's panel (input_touch.c). A finger put down outside the picture (the bars) is not a touch; one that moves out of
+// it keeps its last point. Lifts count while the game's input is blocked (a finger held as the menu opens).
+static void touch_at(uint64_t id, float nx, float ny, int first) {
+    float pic[4], px, py;
+    gfx_picture_rect(pic);
+    if (input_touch_panel(nx, ny, pic, &px, &py)) input_touch_event(id, 1, px, py);
+    else if (first) input_touch_event(id, 0, 0, 0);
+}
+
+static void touch(const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+        if (e->tfinger.touchID != SDL_MOUSE_TOUCHID && input_touch_mode())
+            touch_at(e->tfinger.fingerID, e->tfinger.x, e->tfinger.y, e->type == SDL_EVENT_FINGER_DOWN);
+        break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        input_touch_event(e->tfinger.fingerID, 0, 0, 0);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_MOTION: {
+        int down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        if (down ? e->button.button != SDL_BUTTON_LEFT || e->button.which == SDL_TOUCH_MOUSEID : !mouse_finger) break;
+        int w = 0, h = 0;
+        if (!win || input_touch_mode() != 2 || !SDL_GetWindowSize(win, &w, &h) || w <= 0 || h <= 0) break;
+        float x = down ? e->button.x : e->motion.x, y = down ? e->button.y : e->motion.y;
+        if (down) mouse_finger = 1;
+        touch_at(TOUCH_MOUSE_FINGER, x / (float)w, y / (float)h, down);
+        break;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (e->button.button == SDL_BUTTON_LEFT && mouse_finger) {
+            mouse_finger = 0;
+            input_touch_event(TOUCH_MOUSE_FINGER, 0, 0, 0);
+        }
+        break;
+    }
+}
+
 // The keys and mouse buttons held (key_held, esc_held, f8_held), from a key or button event of either window.
 static void hold(const SDL_Event *e) {
     if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
@@ -192,8 +286,9 @@ static void hold(const SDL_Event *e) {
         if (e->key.scancode == SDL_SCANCODE_F8) plat_xchg32(&f8_held, down);
         int k = key_of_sc(e->key.scancode);
         if (k) key_held[k] = (uint8_t)down;
-    } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    } else if ((e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) && !touch_click(e)) {
         int k = mouse_key(e->button.button);
+        if (k == KEY_MOUSE_L && e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && input_touch_mode() == 2) k = 0;   // a finger
         if (k) key_held[k] = (uint8_t)(e->type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
 }
@@ -214,13 +309,16 @@ void input_sdl_menu_event(SDL_Window *w, const SDL_Event *e) {
         plat_xchg32(&focused, 0);
         return;
     }
+    note_input(e);
     plat_xchg32(&focused, (SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS) != 0);
     if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST) let_go();   // the key-ups go elsewhere
     else hold(e);
 }
 
 void input_sdl_event(const SDL_Event *e) {
+    note_input(e);
     hold(e);
+    touch(e);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
         // Esc is unbound in the game layout: it releases the cursor and opens the menu (ui/menu/menu_sdl.cpp)
@@ -228,7 +326,7 @@ void input_sdl_event(const SDL_Event *e) {
             plat_xchg32(&cur_rel, CUR_REL | CUR_ESC);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (cur_rel & CUR_REL) plat_xchg32(&cur_rel, 0);   // a click in the window captures again
+        if ((cur_rel & CUR_REL) && !touch_click(e)) plat_xchg32(&cur_rel, 0);   // a click in the window captures again
         break;
     case SDL_EVENT_MOUSE_MOTION:
         if (captured) {
@@ -247,6 +345,8 @@ void input_sdl_event(const SDL_Event *e) {
         plat_xchg32(&focused, 0);
         plat_xchg32(&cur_rel, 0);   // coming back (Alt+Tab) captures again
         let_go();                   // the key-ups go elsewhere
+        mouse_finger = 0;
+        input_touch_lift_all();
         break;
     }
     cursor_apply();

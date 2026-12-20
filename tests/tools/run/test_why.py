@@ -4,6 +4,7 @@ tools/runner/need.py, build/cap) so its paths from BASH_SOURCE resolve there:
 - under Claude Code (CLAUDECODE=1) a run without MKW_RUN_WHY stops, naming the captures a replay could use instead;
   with it, need.py check runs on the run's name (MKW_RUN_NAME first, else the script's argument) and a refusal stops
   the run.
+- a replay or a probe (--probe-*) skips need.py: they are the out-of-game checks it sends runs to.
 - by hand nothing is asked; whoever gives MKW_RUN_WHY has it appended to build/run/why.log with the run's name.
 
 Usage: uv run pytest tests/tools/run/test_why.py
@@ -75,3 +76,19 @@ def test_the_reason_is_logged(tree: Path) -> None:
     source(tree, "r2", CLAUDECODE="1", MKW_RUN_WHY="second", MKW_RUN_NAME="named")
     rows = [line.split("\t")[1:] for line in (tree / "build/run/why.log").read_text(encoding="utf-8").splitlines()]
     assert rows == [["r1", "first"], ["named", "second"]]
+
+
+def test_a_replay_skips_need(tree: Path) -> None:
+    # win.sh replay starts `run --replay CAP`: the replay is the out-of-game check need.py points to, so a refusing
+    # need.py does not stop it (it stopped the replay of #1188 on the Windows PC, 09/12/2026); MKW_RUN_WHY still goes.
+    r = source(tree, "--replay", CLAUDECODE="1", MKW_RUN_WHY="expect the ref", NEED_EXIT="1")
+    assert r.returncode == 0 and r.stdout.splitlines() == ["ran"]
+    assert "--replay\texpect the ref" in (tree / "build/run/why.log").read_text(encoding="utf-8")
+
+
+def test_a_probe_skips_need(tree: Path) -> None:
+    # win.sh run --probe-astc: a probe starts no game, it is an out-of-game check too (11/12/2026, refused as a run)
+    r = source(tree, "--probe-astc", CLAUDECODE="1", MKW_RUN_WHY="expect the copy for BC arrays", NEED_EXIT="1")
+    assert r.returncode == 0 and r.stdout.splitlines() == ["ran"]
+    r = source(tree, "--play", CLAUDECODE="1", MKW_RUN_WHY="a run", NEED_EXIT="1")
+    assert r.returncode == 1 and "ran" not in r.stdout

@@ -48,9 +48,42 @@ static bool find_tool(const char *exe_dir, const char *rel, char *python, char *
     return plat_file_exists(python) && plat_file_exists(script);
 }
 
+// The version a package's recomplauncher.json sets its setup up for (its prepare args: "--port", "0.1.26"), into out;
+// false without one.
+static bool manifest_port(const char *json, char *out, size_t cap) {
+    const char *at = json ? strstr(json, "\"--port\"") : nullptr;
+    if (!at || !(at = strchr(at + 8, '"'))) return false;
+    const char *end = strchr(++at, '"');
+    if (!end || end == at || (size_t)(end - at) >= cap) return false;
+    memcpy(out, at, (size_t)(end - at));
+    out[end - at] = 0;
+    return true;
+}
+
+// The package's setup/ is the one that came with this program: a player who updated by extracting only mkw.exe kept
+// the old version's setup/, whose prepare.py builds game code for the old runtime, and the start screen then said
+// "not set up" after every setup (#1279). The package's recomplauncher.json names the version it came with.
+static bool tools_match(const char *exe_dir) {
+    char path[1200], port[64];
+    snprintf(path, sizeof path, "%s/recomplauncher.json", exe_dir);
+    uint64_t size = 0;
+    char *json = (char *)plat_file_read(path, &size);   // NUL-terminated
+    if (!json) return true;   // a source checkout's build/mkw: no manifest
+    const bool found = manifest_port(json, port, sizeof port);
+    free(json);
+    if (!found || !strcmp(port, rt_port_version)) return true;
+    static bool logged;
+    if (!logged)
+        rt_log("launcher: setup/ and recomplauncher.json beside the program are from version %s, the program is %s "
+               "(only mkw.exe was replaced?): extract the whole release over the folder", port, rt_port_version);
+    logged = true;
+    return false;
+}
+
 int setup_available(const char *exe_dir) {
     char python[1200], script[1200];
-    return find_tool(exe_dir, "prepare/prepare.py", python, script, sizeof python);
+    if (!find_tool(exe_dir, "prepare/prepare.py", python, script, sizeof python)) return 0;
+    return !strstr(script, "/setup/src/") || tools_match(exe_dir);
 }
 
 // The package's Python and a tool under tools/ (import.py), for pages that run scripts like the setup does.

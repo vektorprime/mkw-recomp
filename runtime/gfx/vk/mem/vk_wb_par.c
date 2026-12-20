@@ -3,7 +3,9 @@
 // write back, so elsewhere the threads are never started. The default follows the in-run A/Bs and their inverted twins
 // on an i7-14700F with an RX 6700 XT (RADV, Linux, 21/11/2026): 4 players -2.07 / -1.68 ms a frame (~30 ms), 2 players
 // -0.05 / -1.00 (near the 60 fps cap), 1 player 0 (at the cap); RTX 3090 Linux, 3-4 players, -1.6 to -2.1 ms (#641).
-// Off below 6 cores, as MKW_REPLAY_PAR: on a Steam Deck's 4 the threads would take the game's CPU (not measured).
+// Off below 6 cores: on a Steam Deck's 4 the threads would take the game's CPU (not measured). MKW_REPLAY_PAR, off
+// there too until its 4-core runs (08/12/2026), could not settle this one: those ran on Windows, which never writes
+// back.
 // Before a fence's waiters are released the completion thread writes back what the GPU wrote into guest memory
 // (cb_done -> vk_gpu_written -> merge_back): in a 3-player race ~600 ranges and ~23 MiB a frame, 3.2 of the 3.7 ms
 // between the GPU reaching the value and the game being released (MKW_WB_CENSUS, MKW_TRACE_TL; RTX 3090, Core Ultra 7

@@ -157,6 +157,7 @@ static const RtVersion versions[] = {
         .random_ctor_lr = 0xcf4b08,
         .random_ctor2_lr = 0x16e23f0,
         .ui_text_lr = 0x1847420,
+        .ui_renderer_vtable = 0x36e42e0,   // 1.8.0's 36b1340: the same five slots' twins
         .fx_group_lr = 0x1c5f7c,    // 1.8.0's 137f4c: bl main+0x16e3d0 (1.8.0's 139570), the view copy in main+0x16e900
         .fx_group_frame = 1,
         .fx_group_word = 6,

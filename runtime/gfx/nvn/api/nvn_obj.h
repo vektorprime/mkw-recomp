@@ -95,8 +95,10 @@ typedef struct {
     void *ctl; size_t ctl_size;          // control memory given by the game; recording copies live as long as it
     size_t game_size;                    // command memory the game added (accounting only; not used for storage)
     uintptr_t cmd_base;                  // pool storage address + offset of the command memory the game added
-    size_t cmd_used, ctl_used, rec_start;   // rec_start: cmd_used when the current recording began
-    size_t hw_used, last_rec, hw_start;            // command memory the real NVN driver would have consumed (what GetCommandMemoryUsed reports; the game sizes resource heaps from it), size of the last record           // usage reported to the game since the memory was added (main+0x711e4c submits only non-empty buffers)
+    size_t ctl_used;                     // control memory usage reported to the game since AddControlMemory
+    size_t hw_used, last_rec, hw_start;  // command memory the real NVN driver would have consumed (GetCommandMemoryUsed), size of the last record, hw_used at BeginRecording
+    uint32_t *def_offs;                  // byte offsets from seg of submit-time ops (deferred binds, indirect snaps, counters, events)
+    uint32_t def_n, def_cap;
 } cmd_t;                                                                                     FITS(cmd_t, NVNcommandBuffer);
 _Static_assert(__builtin_offsetof(cmd_t, guest_flags) == 0x10, "NVN inline dirty flag");
 _Static_assert(__builtin_offsetof(cmd_t, inline_cur) == 0x20 && __builtin_offsetof(cmd_t, inline_end) == 0x28, "NVN inline fast-path fields");

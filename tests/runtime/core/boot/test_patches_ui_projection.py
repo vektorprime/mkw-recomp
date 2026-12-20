@@ -16,7 +16,12 @@ sys.path.insert(0, str(ROOT / "recomp"))
 import patches  # noqa: E402
 
 
-def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot():
+# The patches file of each version with the set, its patch page and its DrawInfo projection copy (#561: 1.9.0 had none).
+VERSIONS = [("180", 0x37F0000, 0x2F47F0), ("190", 0x3820000, 0x324BB0)]
+
+
+@pytest.mark.parametrize("number,page,copy", VERSIONS)
+def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot(number, page, copy):
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
     host = int(re.search(r"#define UI_SET_HOST (0x[0-9a-f]+)", source)[1], 16)
     for path in (ROOT / "runtime").rglob("*.c"):
@@ -24,9 +29,9 @@ def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot():
             continue
         assert not re.search(rf"#define \w+_HOST 0x{host:x}\b", path.read_text(encoding="utf-8"))
     table = patches.load(
-        ROOT / "recomp/patches-mkw-180.txt",
+        ROOT / f"recomp/patches-mkw-{number}.txt",
         [
-            ("main", 0, 0x37F0000),
+            ("main", 0, page),
             ("subsdk0", 0x5000000, 0),
             ("subsdk1", 0x6000000, 0),
             ("sdk", 0x7000000, 0),
@@ -37,7 +42,7 @@ def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot():
     assert len(sites) == 9
     for at, (_, replacement, guard) in sites.items():
         assert guard >> 26 == 0x25
-        assert patches.branch_target(guard ^ 0x80000000, at) == 0x2F47F0
+        assert patches.branch_target(guard ^ 0x80000000, at) == copy
         assert len(replacement) == 1 and replacement[0] >> 26 == 0x25
         assert patches.branch_target(replacement[0] ^ 0x80000000, at) == table.page + host
         module = SimpleNamespace(base=0, in_text=lambda _: True, word=lambda _, w=guard: w)
@@ -68,7 +73,7 @@ static uint64_t rt_main_addr(uint64_t p) { return p; }
 static uint64_t frame_step_ticks(void) { return 1; }
 static int ov_movie_playing(void) { return 0; }
 static int seqwatch_probe(void) { return 0; }
-#define rt_log(...) ((void)0)
+static void rt_log(const char *f, ...) { (void)f; }
 static int pane_readable(uint64_t p, size_t n) {
     unsigned char *bases[] = {info, layer, render};
     size_t sizes[] = {sizeof info, sizeof layer, sizeof render};

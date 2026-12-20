@@ -374,6 +374,7 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
             }
     }
     uint32_t swz = (uint32_t)sw[0] | (uint32_t)sw[1] << 8 | (uint32_t)sw[2] << 16 | (uint32_t)sw[3] << 24;
+    if (storage) swz |= 0x80000000u;   // keep storage views separate from sampled views narrowed by VkImageViewUsageCreateInfo
     VkFormat vf = view_format(img, v, hv, storage, res_format, aspect);
     if (storage && res_format == 11 && img->format != VK_FORMAT_R32_UINT && texel32(img->format) && img->listed)
         warn_once(W_LISTED_R32, "a storage view of a listed image (format %d) wants R32_UINT texels: its own format is used",
@@ -392,9 +393,11 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
                                 .subresourceRange = {aspect, l0, nl, y0, ny}};
     VkImageViewUsageCreateInfo use = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO,
                                       .usage = VK_IMAGE_USAGE_SAMPLED_BIT};
-    // The image's COLOR_ATTACHMENT usage is its block views' (vk_texture.c); a view in another format (the sRGB twin,
-    // R32_UINT texels) would inherit the image's STORAGE usage, which RGBA8_SRGB lacks on RADV (VUID usage-02275).
-    if (img->block_views || vf != img->format) {
+    // The image's COLOR_ATTACHMENT usage is its block views' (vk_texture.c); ASTC direct-store images carry STORAGE
+    // only for vk_astc.c's uncompressed views, which BC1/BC7 and sRGB formats lack (VUID-VkImageViewCreateInfo-usage-02275,
+    // seen on BC1_RGB_SRGB_BLOCK and BC7_SRGB_BLOCK under Vulkan 1.4.363.1 validation); a view in another format (the
+    // sRGB twin, R32_UINT texels) would inherit the image's STORAGE usage too.
+    if (img->block_views || img->astc_store || vf != img->format) {
         if (storage) use.usage = VK_IMAGE_USAGE_STORAGE_BIT;
         ci.pNext = &use;
     }
@@ -497,4 +500,40 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
     }
     if (!samp) samp = r->type & 0x400 ? Z.samp_shadow : Z.samp;
     *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
+}
+
+// Read-only fast path of tex_info_full under vk_texture_lock_shared (tex_lock shared -> slots_lock shared -> view_lock).
+// Returns 1 on hit; 0 when an exclusive lock is needed (slot resolve/freshness, depth twin, first storage census, or uncached sampler).
+int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                         VkDescriptorImageInfo *out, VkImage *image) {
+    int ms = (r->type & 0x200) != 0;
+    *image = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkSampler samp = VK_NULL_HANDLE;
+    VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
+    if (h) {
+        view_t v;
+        int hv = 0;
+        const VkTexImage *img = NULL;
+        if (!vk_texture_by_id_shared((int)(h & 0xfffff), &v, &hv, &img)) return 0;
+        if (img && !storage && (r->type & 0x400) && !(img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
+        if (img && storage && !vk_texture_storage_bound_shared(img)) return 0;
+        if (!storage && !separate) {
+            int sid = (int)(h >> 20 & 0xfff);
+            int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
+                        vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
+            int ok = point ? vk_sampler_point_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
+            if (!ok) return 0;
+        }
+        if (img) view = get_view(ex, img, &v, hv, r->type, storage, r->format), *image = img->image;
+        if (img && !storage) vk_tmp_sampled(image, &view);
+        if (img && !storage && ex->nfbl && in_fbl(ex, img->image)) layout = VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT;
+    }
+    if (!view) {
+        int di = dummy_index(res_view_type(r->type), ms);
+        view = storage ? storage_dummy(di, r->format) : r->type & 0x400 ? shadow_dummy(di) : Z.img[di].view;
+    }
+    if (!samp) samp = r->type & 0x400 ? Z.samp_shadow : Z.samp;
+    *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
+    return 1;
 }

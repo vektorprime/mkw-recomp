@@ -204,9 +204,15 @@ def encode(text: str) -> bytes:
 
 
 # ---- folders and translations
+def archives(folder: Path) -> list[Path]:
+    """The folder's message archives. Dot-files are not the game's: the ._ file macOS writes beside each file it copies
+    to another file system has the archive's name and suffix but not its data (#1199)."""
+    return sorted(p for p in folder.glob("*.msarc") if not p.name.startswith("."))
+
+
 def folder_lines(folder: Path, tags: bool = False) -> list[tuple[str, str]]:
     lines = []
-    for arc in sorted(folder.glob("*.msarc")):
+    for arc in archives(folder):
         for name, blob in sorted(sarc_files(arc.read_bytes()).items()):
             if name.endswith(".msbt"):
                 stem = f"{arc.stem}/{name.removesuffix('.msbt')}"
@@ -289,7 +295,7 @@ def build(lang: str, out: Path, romfs: Path | None = None, strict: bool = True, 
 
         texts = {k: devanagari.encode(v) for k, v in texts.items()}
     manifest = []
-    for arc in sorted(folder.glob("*.msarc")):
+    for arc in archives(folder):
         orig = arc.read_bytes()
         new = {}
         for name, blob in sarc_files(orig).items():

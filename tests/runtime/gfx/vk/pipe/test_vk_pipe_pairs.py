@@ -129,6 +129,9 @@ static VkPipeline lib_build(Lib *b, int kind, const VkPipeState *s, const GKey *
     return NULL;
 }
 static void lib_drop(Lib *b) { printf("drop %d\n", b->id); }
+typedef enum { VK_PREWARM_IDLE = 0, VK_PREWARM_LOADING, VK_PREWARM_PAIRS, VK_PREWARM_KEYS } VkPrewarmPhase;
+static void prewarm_progress_set(VkPrewarmPhase ph, uint32_t done, uint32_t total) { (void)ph, (void)done, (void)total; }
+static void prewarm_progress_inc(VkPrewarmPhase ph) { (void)ph; }
 static int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first) {
     printf("warm %c %u\n", cs->key[0], first);
     return 1;

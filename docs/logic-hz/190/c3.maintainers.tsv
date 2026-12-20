@@ -1,0 +1,43 @@
+site	verdict	const_site	kind	value	note
+main+0xb08308	OUT	-	-	-	+0x118 (param_2[0x46]) is the entry count of a 16-slot array being filled once per init pass, f_7000b08000.c:49-61,66; not time
+main+0xb08474	OUT	-	-	-	+0x220 (param_2[0x88]) entry count of a 16-slot array appended while scanning slots, f_7000b08000.c:48-120 (cap 0xf check); not time
+main+0xb085c0	OUT	-	-	-	+0x430 (param_2[0x10c]) append count with bounds check `<0x10` (the 16), f_7000b08000.c:210-221; array cursor, not a timer
+main+0xb087f0	OUT	-	-	-	+0x328 (param_2[0xca]) append count, cap 0xf, f_7000b08000.c:121-129; array cursor
+main+0xb088c8	OUT	-	-	-	+0x538 (param_2[0x14e]) append count of a 16-slot array, same pattern as f_7000b08a20.c:240-248; array cursor
+main+0xb08d28	OUT	-	-	-	Array-append count (param_2[0x46]) of a 16-slot list, f_7000b08a20.c:89-99; array cursor, not time
+main+0xb08ea4	OUT	-	-	-	Array-append count (param_2[0x88]) of a 16-slot list, f_7000b08a20.c:109-117; array cursor, not time
+main+0xb08ff0	OUT	-	-	-	Array-append count (param_2[0x10c]) of a 16-slot list, f_7000b08a20.c:212-223; array cursor, not time
+main+0xb09220	OUT	-	-	-	Array-append count (param_2[0xca]) of a 16-slot list, f_7000b08a20.c:123-131; array cursor, not time
+main+0xb092f8	OUT	-	-	-	Array-append count (param_2[0x14e]) of a 16-slot list, f_7000b08a20.c:240-248; array cursor, not time
+main+0xbb877c	OUT	-	-	-	+0x50 is the length of a mutex-protected pointer queue of console/text events (cap +0x54), f_7000bb8640.c:107-109; one push per event
+main+0xbd9524	TICK	-	-	-	+0xa4 of the sub-object at parent+0x178 counts up once per call of f_7000bd91d0 while state>1 and flag 0x9c==0, set flag at >299 (f_7000bd91d0.c:55-57); same function; 300 steps
+main+0xbd9260	TICK	-	-	-	EXTRA: +0x98 countdown, `subs w8,w8,#1` guarded by >0 (f_7000bd91d0.c:45-46); set elsewhere (not in input). Same object as +0xa4; not read for any 300 threshold
+main+0xbd9404	TICK	-	-	-	EXTRA: +0xa0 `add w8,w8,#1` once per call while flag 0x9c==1; the madd/ror test (verified in python) fires every 120 steps -> f_7002193cd0 (f_7000bd91d0.c:48-52)
+main+0xbd9358	TICK	-	-	-	EXTRA: parent+0x100 countdown `subs w8,w8,#1` guarded >0 (f_7000bd91d0.c:107-108); arm set elsewhere, compare is the >0 guard (read in other functions not checked)
+main+0xbdc83c	OUT	-	-	-	Red-black tree erase rebalance: +8 of param_3 is the path-depth counter (iVar2-1), f_7000bdc820.c:21-25; not time
+main+0xc31dd0	TICK	-	-	-	+0x2ccc is set to 3 (f_7000c31d30.c:38) when a flag at +0x2cd0 is raised and counted down each call; at <2 it fires one tally step (+0x2cdc count, f_7000c31d30.c:41-47); other arm (set 3) is in the same function
+main+0x1031ab0	OUT	-	-	-	+4 is an init reference count of a module (0 -> run init, ==2 handled), f_7001031a80.c:19-70; one-shot
+main+0x10aca00	OUT	-	-	-	+0x40 counts messages whose type byte is 11 (callback, f_70010ac9f0.c:8-10); event counter
+main+0x11459f8	OUT	-	-	-	zlib deflate: lookahead `sub w8,w8,#1` after consuming a byte (compare 262=MIN_LOOKAHEAD), f_70011459a0.c:30; compression, not time
+main+0x1147e50	OUT	-	-	-	zlib inflate: input-bytes-left `sub w28,w28,#1` while loading a byte into the bit buffer (orr w3,#8); parser
+main+0x114ae04	OUT	-	-	-	zlib deflate: output buffer pending count +1 in f_700114acd0 (_tr_stored_block/flush path, field +0x28/0x1730); compression
+main+0x114b570	OUT	-	-	-	zlib deflate: sym_next/last_lit +1 and bit-buffer count (+0x1734) in f_700114ae40; compression
+main+0x114b73c	OUT	-	-	-	zlib deflate: same pattern as 114b570 (bit count +0x1734, symbol count +1) in f_700114ae40; compression
+main+0x114bc88	OUT	-	-	-	zlib deflate: loop index x11 over the length/code tables inside f_700114b900 (add x11,x11,#1, not a w field); compression
+main+0x11670a0	OUT	-	-	-	SQLite lock/busy retry counter (+0x1f0, abort at >0xc), f_7001166fe0.c:61-62,85-90; counts retries per call, not frames
+main+0x11670d4	OUT	-	-	-	SQLite lock/busy retry counter (+0x1f0, abort at >0xc), f_7001166fe0.c:68-69,85-90; counts retries per call, not frames
+main+0x11673f8	OUT	-	-	-	SQLite busy-handler retry counter (+0x1f0, error at >=0xd), f_70011673e0.c:13-28; per retry event
+main+0x1169940	OUT	-	-	-	SQLite pager retry counter (+0x18f4, ==5 gives up), main+0x116993c..0x116994c; per event
+main+0x116bf74	OUT	-	-	-	SQLite pager retry counter (+0x18f4, ==5), main+0x116bf70..0x116bf80; per event
+main+0x116d3a0	OUT	-	-	-	`sub x12,x11,#1` is a string-length/scan pointer decrement (64-bit, cbz x12), main+0x116d39c; parser
+main+0x123709c	OUT	-	-	-	+0x28 call counter (wraps at 0x20 -> triggers f_70012371c0 on the 32nd call, else reset), f_7001237070.c:41-52,56; per-call sampling counter, not time
+main+0x165fb94	OUT	-	-	-	+0x1118 is the entry count of a 16-byte-element array: stp x21,x22 to [base+idx*16] then count+1, main+0x165fb84..0x165fb98; list append
+main+0x167d2c8	OUT	-	-	-	+0xdc counts calls of this nn::err-wrapped request function (f_700167d2a0.c:19); statistic of events
+main+0x168c5dc	OUT	-	-	-	+0x14 counts executions of a worker task (f_700168c560.c:36), stats for a log; event counter
+main+0x1705aa0	OUT	-	-	-	+0xa4 is a connection/retry attempt counter (<3 -> state set), after a real-time check (clock vs +0xa8), f_7001705960.c:33-43; not step-driven
+main+0x1745b2c	OUT	-	-	-	w[x29+0x16c] is a stack-frame local (x29 = frame base): consecutive-match counter reset to 0 at main+0x1745b58 in a malloc/memcpy parsing loop (disasm 0x1745b28-0x1745b58); not time
+main+0x181083c	OUT	-	-	-	Index count of a ribbon mesh: csinc w10,w8,wzr then sub #1 = max(n,1)-1 segment count, f_7001810740.c:64-72; geometry, not time
+main+0x181242c	UNSURE	-	-	-	+0x80 is the node count of a ribbon/trail (grows 1 per call up to max param_3+0xc-1, f_7001812380.c:600-601) and a node ring rotates each call; trail length in steps: not a plain +1 fix, node insertion must be gated by frames60 too
+main+0x1814604	OUT	-	-	-	Index count of a ribbon mesh: max(n,1)-1 times (2*tbl+2) + ..., f_70018145b0.c:19-26; geometry
+main+0x184ad74	OUT	-	-	-	Not a smoothing: layout centring in a list of widgets (x += width*0.5 for align mode 0), f_700184ab80.c:115-123; the 0.5 is a half-width, no per-step use
+main+0x184adfc	OUT	-	-	-	Not a smoothing: layout centring (x -= half of width for align mode 0), f_700184ab80.c:126-134; the 0.5 is a half-width

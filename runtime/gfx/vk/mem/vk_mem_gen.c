@@ -141,18 +141,23 @@ static void stamp_range(uint64_t lo, uint64_t hi, uint32_t g, int cpu) {
 // waited ~1.3 ms there while a shadow sync queried the write watch, 1.47 s in a 12 s race (rt-n3, MKW_LOCK_PROF), so
 // the fence was done that much later. A stamp applied later is one made after the wait the lock would have cost.
 typedef struct { uint64_t lo, hi; int cpu; } GStamp;
-static GStamp *gstamp;
-static int ngstamp, cgstamp;
+static GStamp *gstamp, *gdrain;
+static int ngstamp, cgstamp, cgdrain;
 static volatile int32_t gstamp_n;           // ngstamp, read without the lock
 static PlatMutex gstamp_lock = PLAT_MUTEX_INIT;   // after gen_lock
 
 static void gen_drain(void) {   // gen_lock exclusive
     if (!__atomic_load_n(&gstamp_n, __ATOMIC_ACQUIRE)) return;
+    // Swap the pending array out under gstamp_lock so concurrent written_stamp() callers do not wait behind
+    // stamp_range() page loops or chunk allocations.
     plat_mutex_lock(&gstamp_lock);
-    for (int i = 0; i < ngstamp; i++) stamp_range(gstamp[i].lo, gstamp[i].hi, ++gen_now, gstamp[i].cpu);
-    ngstamp = 0;
+    GStamp *a = gstamp;
+    int n = ngstamp, cap = cgstamp;
+    gstamp = gdrain, cgstamp = cgdrain, ngstamp = 0;
+    gdrain = a, cgdrain = cap;
     __atomic_store_n(&gstamp_n, 0, __ATOMIC_RELEASE);
     plat_mutex_unlock(&gstamp_lock);
+    for (int i = 0; i < n; i++) stamp_range(a[i].lo, a[i].hi, ++gen_now, a[i].cpu);
 }
 
 void gen_lock_x(void) {
@@ -181,6 +186,10 @@ static void written_stamp(uint64_t addr, uint64_t size, int cpu) {
         return;
     }
     plat_mutex_lock(&gstamp_lock);
+    if (ngstamp && gstamp[ngstamp - 1].lo == lo && gstamp[ngstamp - 1].hi == hi && gstamp[ngstamp - 1].cpu == cpu) {
+        plat_mutex_unlock(&gstamp_lock);
+        return;
+    }
     if (ngstamp == cgstamp) vk_mem_grow((void **)&gstamp, &cgstamp, sizeof *gstamp);
     gstamp[ngstamp++] = (GStamp){lo, hi, cpu};
     __atomic_store_n(&gstamp_n, ngstamp, __ATOMIC_RELEASE);
@@ -347,6 +356,91 @@ int vk_mem_changed_snap(uint64_t addr, uint64_t size, uint32_t since, uint32_t e
     if (excl) plat_mutex_unlock(&gen_lock);
     else plat_mutex_unlock_shared(&gen_lock);
     return untracked ? -1 : changed;
+}
+
+// Batched variant of vk_mem_changed_snap for replay precheck: acquires gen_lock once shared for all already-snapped
+// textures (~98% of slots) and at most once exclusively for the few regions needing snap_regions(), avoiding ~1,800
+// lock/unlock pairs and atomic RMWs per submission.
+void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, const uint32_t *sinces, uint32_t epoch,
+                               int n, uint32_t *now_out, int8_t *ch_out) {
+    if (n <= 0) return;
+    if (!epoch) {
+        uint32_t now = 0, checked_at;
+        for (int i = 0; i < n; i++) {
+            ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &checked_at);
+            if (!i) now = checked_at;
+        }
+        *now_out = now;
+        return;
+    }
+    int need_excl = 0, need_fallback = 0;
+    uint64_t checks = 0, untracked_n = 0;
+    gen_lock_s();
+    for (int i = 0; i < n; i++) {
+        uint64_t size = sizes[i];
+        if (!size) { ch_out[i] = 0; continue; }
+        uint64_t lo = addrs[i] & ~0xfffull, hi = (addrs[i] + size + 0xfff) & ~0xfffull;
+        uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+        if (r1 >= SNAP_REGIONS) { ch_out[i] = -3; need_fallback = 1; continue; }
+        if (ww_vol_mode)
+            for (uint64_t r = r0; r <= r1; r++) __atomic_store_n(&reg_tex[r], ww_ep, __ATOMIC_RELAXED);
+        int miss = 0;
+        for (uint64_t r = r0; r <= r1; r++)
+            if (snap_at[r] != epoch) { miss = 1; break; }
+        if (miss) { ch_out[i] = -2; need_excl = 1; continue; }
+        int untracked = 0, changed = 0;
+        for (uint64_t r = r0; r <= r1; r++) untracked |= snap_untracked[r];
+        uint32_t since = sinces[i];
+        for (uint64_t r = r0; !untracked && r <= r1 && !changed; r++) {
+            if (reg_max[r] <= since) continue;
+            uint64_t a = r << REG_SHIFT > lo ? r << REG_SHIFT : lo, b = (r + 1) << REG_SHIFT < hi ? (r + 1) << REG_SHIFT : hi;
+            for (; a < b && !changed; a += 1ull << GEN_PAGE_SHIFT) {
+                uint32_t *s = gen_slot(a, 0);
+                if (s && *s > since) changed = 1;
+            }
+        }
+        ch_out[i] = (int8_t)(untracked ? -1 : changed);
+        checks++;
+        if (untracked) untracked_n++;
+    }
+    // A common watermark must precede every check. Upgrading the lock or a fallback can observe newer stamps
+    // without rechecking earlier clean ranges; publishing that newer generation would hide their writes forever.
+    // Retaining this lower bound may repeat a check next epoch, but adds no rescans or locks to precheck.
+    uint32_t now = gen_now;
+    plat_mutex_unlock_shared(&gen_lock);
+    if (need_excl) {
+        gen_lock_x();
+        ww_who = WW_TEX;
+        for (int i = 0; i < n; i++) {
+            if (ch_out[i] != -2) continue;
+            uint64_t lo = addrs[i] & ~0xfffull, hi = (addrs[i] + sizes[i] + 0xfff) & ~0xfffull;
+            uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+            n_snap_calls += snap_regions(r0, r1, epoch);
+            int untracked = 0, changed = 0;
+            for (uint64_t r = r0; r <= r1; r++) untracked |= snap_untracked[r];
+            uint32_t since = sinces[i];
+            for (uint64_t r = r0; !untracked && r <= r1 && !changed; r++) {
+                if (reg_max[r] <= since) continue;
+                uint64_t a = r << REG_SHIFT > lo ? r << REG_SHIFT : lo, b = (r + 1) << REG_SHIFT < hi ? (r + 1) << REG_SHIFT : hi;
+                for (; a < b && !changed; a += 1ull << GEN_PAGE_SHIFT) {
+                    uint32_t *s = gen_slot(a, 0);
+                    if (s && *s > since) changed = 1;
+                }
+            }
+            ch_out[i] = (int8_t)(untracked ? -1 : changed);
+            checks++;
+            if (untracked) untracked_n++;
+        }
+        plat_mutex_unlock(&gen_lock);
+    }
+    if (checks) __atomic_add_fetch(&n_snap_checks, checks, __ATOMIC_RELAXED);
+    if (untracked_n) __atomic_add_fetch(&n_snap_untracked, untracked_n, __ATOMIC_RELAXED);
+    if (need_fallback) {
+        uint32_t checked_at;
+        for (int i = 0; i < n; i++)
+            if (ch_out[i] == -3) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &checked_at);
+    }
+    *now_out = now;
 }
 
 void vk_mem_snap_stats(uint64_t *checks, uint64_t *calls, uint64_t *untracked) {

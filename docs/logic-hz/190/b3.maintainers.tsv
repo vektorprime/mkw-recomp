@@ -1,0 +1,46 @@
+site	verdict	const_site	kind	value	note
+main+0x4d2d3c	OUT	-	-	-	ldr of 1e-5 is the zero-length epsilon of a vector normalize (fcmp len,eps at 0x4d2d44 -> fallback); 0x208 is the normalized z, not a smoothing. disasm 0x4d2d0c-0x4d2d64
+main+0x4dd2e8	TICK	-	-	-	f_70004dd200.c:34-48 +0xc steps counter; >0x26 starts fading +0x554 -= f_70023abcc0() per step (:40-45, extra per-step amount), >0x3b resets. Compared in same fn
+main+0x503cd4	TICK	-	-	-	f_70005031e0.c:282-284 state 3 delay +0x94, fires when old value >0xb4 (181), reset at :335/:366. Compared in same fn
+main+0x503e04	TICK	-	-	-	f_70005031e0.c:313-315 state 2 delay +0x94, fires when old value >0x3c (61), sets state 3 and zeroes counter. Same fn
+main+0x50855c	TICK	-	-	-	f_70005070e0.c:874-877 +0x228 counted while flag bit1 set; at >2 clears bit and pins 3; zeroed at :868/:882. Same fn
+main+0x516af0	TICK	-	-	-	f_7000515d20.c:297-299 per-object +0x14 steps timer, >0x13 (20) with +0x58==0 ends object; same objects have per-step rotation +0.2617994 (:329) as SCALE, not in list
+main+0x51751c	TICK	-	-	-	f_7000515d20.c:341-345 per-object +0xc timer, >0x58 (89) switches phase (sets 13/2); same per-step amounts -0.0034906585 rotation nearby
+main+0x522fc0	OUT	-	-	-	disasm 0x522fa0-0x522fec: +0x10 is a node count of an inline pool/heap list (add 1, cmp 4 then walk list); not time
+main+0x539920	OUT	-	-	-	same inline allocator pattern as 0x522fc0 (disasm 0x539900-0x53994c): list node count, not time
+main+0x5602f4	TICK	-	-	-	f_700055ffa0.c:256-257 +0x274 counts steps with no kart within radius (zeroed :249 when one is), >0xb (12) clears state at :258-266. Same fn
+main+0x5c6480	TICK	-	-	-	f_70005c5a30.c:617-620 +0x20 timer (>=0x3b=59) gating ramp. Same entry also has per-step +/-0.05 add (:621,:672) and 0.1 lerp (:662) as separate sites
+main+0x5c8ef4	TICK	-	-	-	f_70005c8b80.c:706-707 +0x528 countdown (sub 1) loaded with 300 at :517, expiry test w8<2 at disasm 0x5c8f0c, set to 0 at :711
+main+0x5e6f04	OUT	-	-	-	f_70005e6000.c:599-611 +0x410 on camera sub-object (+0x1f0) only used as &3 phase to pick f_7002619c20 mode 1/2 (a camera recompute); no time threshold found. Doubtful
+main+0x60488c	TICK	-	-	-	f_7000604780.c:93-95 state 2 delay +0x3c, returns while old<9
+main+0x6048c0	TICK	-	-	-	f_7000604780.c:66-68 state 1 delay +0x3c, returns while old<3 (reset to 0 at :63)
+main+0x604960	TICK	-	-	-	f_7000604780.c:109-111 state 3 retry delay +0x3c, old<0x78 (120) returns
+main+0x604ab8	TICK	-	-	-	f_7000604780.c:191 +0x3c +1 in state 3 search; compared >=0x78 (120) at :210 (disasm 0x604ae0) which then resets and changes state; add is the counting instr
+main+0x604ad0	TICK	-	-	-	f_7000604780.c:203 +0x3c +1 (failed search); same 120 compare at :210 (disasm 0x604ae0)
+main+0x60ca44	TICK	-	-	-	f_700060c3e0.c:253-259 +0x1f4 stuck counter (zeroed when moved, :250), >=0xe10 (3600) sets stuck flag. Same fn
+main+0x60cafc	TICK	-	-	-	f_700060c3e0.c:285-290 +0x1fc no-progress counter, >0xb3 (180) sets flag, zeroed at :295. Same fn
+main+0x61f47c	TICK	-	-	-	f_700061ec70.c:104-107 +0x480 timer in state 1, >0x3c (61) then advances (:105-108); zeroed at :125
+main+0x620d08	TICK	-	-	-	f_7000620b00.c:111-113 per-request retry count +0x84, one try per dispatch, >=0x3b (59) tries marks request failed. A timeout in steps; slightly doubtful
+main+0x632ac0	TICK	-	-	-	f_7000631b40 disasm 0x632abc-0x632ac8: +0xf48 counted while cond, >=0x13 (19) then ramp +0xf44 += data 0x2d27a4c per step (0x632ad8, extra SCALE); field absent from pseudo-C
+main+0x632d60	TICK	-	-	-	disasm 0x632d48-0x632d68: +0xf60 saturating up counter (min(x,9)+1) while flag bit17; counted down by sub 1 at 0x632ec0 otherwise (second instruction to change)
+main+0x6422a4	TICK	-	-	-	f_7000640ee0 disasm 0x642294-0x6422a8: +0x210 frames counter saturating at 99; compared 30/31/10 (0x6423c8,0x6430cc,0x6439e8); zeroed 0x643720,0x643e88
+main+0x646020	TICK	-	-	-	f_7000645c40.c:89-90 +0x2c countdown sub 1 in steer/anim state; reload 0x19 (:209) or +0x50 (:229); expiry old<2. Same fn
+main+0x64616c	TICK	-	-	-	f_7000645c40.c:112-113 +0x2c countdown sub 1, test old>1 (disasm 0x646174 cmp w8,#2)
+main+0x6464fc	TICK	-	-	-	f_7000645c40.c:139-140 +0x2c countdown sub 1, same expiry old<2
+main+0x646750	TICK	-	-	-	f_7000645c40.c:173-175 +0x2c countdown sub 1, cmp w8,#2 at disasm 0x646758
+main+0x646a3c	TICK	-	-	-	f_7000645c40.c:334-335 +0x2c countdown sub 1, cmp w10,#2 at disasm 0x646a44
+main+0x648284	TICK	-	-	-	f_7000646d80.c:266 +0x7c steps since start, fed as t to linear ramp f_7002584840(1.0,0.1,0,400,t) at :476-484 (disasm 0x2584840): a 400-step ramp. (Compare 0x79 is on +0x70, other add)
+main+0x6484ac	SCALE	main+0x6484ac	load	0.023	f_7000646d80.c:1494-1517 mag 0.023 (or 0.03 at 0x647828 data 0x2d27754) x dir -> f_70002095c0 once per step (velocity/impulse add). Data 0x2d273c4 used only here
+main+0x64b628	TICK	-	-	-	f_7000649a70.c:2454-2459 +0x1b4 timer, old>0x4f (80) triggers f_70009ad6e0 and zeroes; reset :2451. Same fn
+main+0x64c834	LERP	main+0x64c810	load	0.15	site given is the 0.002 snap epsilon (data 0x2d26b68, f_7000649a70.c:3190). Real k: ldr [0x2d270ac]=0.15 at 0x64c810, x+=(1-x)*k on +0xd0 (:3184); data word shared by 7 other sites
+main+0x64cc5c	TICK	-	-	-	f_7000649a70.c:2688-2692 +0x1b8 cycles 0..0x4e (79), also read as >0x1d/<0x1e at :411,:510 (0x4e=78 compare at disasm 0x64cc64)
+main+0x64e22c	SCALE	main+0x64e22c	load	0.02	f_7000649a70.c:2192-2194 v(+0x160)=v*0.97+in*0.02; this is the 0.02 gain (data 0x2d2771c); partner decay 0.97 is ldr at 0x64e224 (0x2d27318), both must change together
+main+0x66bf00	OUT	-	-	-	f_700066be20.c:348-352 +0xe90 round-robin cursor over <=4 player slots (idx+1<count else 0), not time
+main+0x673a38	OUT	-	-	-	f_70006738d0.c:45-50, disasm 0x673a20-0x673a4c: +0xc ray cursor wrapping at count [0x260]; angle=idx/count*2pi; one ray per step sensor sweep, not a timer
+main+0x678984	TICK	-	-	-	f_7000678280.c:189-191 list entry +0x1c age counter, acts when old>2 (3 updates delay) then queries global manager. Purpose of the delay unclear; medium confidence
+main+0x6856ac	LERP	main+0x6856ac	load	0.1	ldr s2 [0x2d2760c]=0.1 hoisted above the loop; used as +0x4c += d*0.1 clamp (f_7000685650.c:1048, disasm 0x6857f8) and +0x6c lerp (:1140, disasm 0x685904). Data word shared by many fns
+main+0x68791c	TICK	-	-	-	f_7000685650.c disasm 0x687918-0x687928: +0xfc old>=0x1f4 (500) then stuck/position check; zeroed at :1461
+main+0x693b1c	OUT	-	-	-	disasm 0x693b1c-0x693b88: +0xac is a cursor advanced through a ring array of timed entries while entry time (+0xc)+dur <= float s8; time is a float, cursor is index
+main+0x6caca8	OUT	-	-	-	disasm 0x6caca4-0x6cacb4: +0x91c round-robin index into a 5-slot object pool (idx+1<n else 0), not time
+main+0x6cbfd8	LERP	main+0x6cbfd8	load	0.3	f_70006cba80.c:335-336 x(+0x274)+=(t-x)*0.3, same for +0x278; k is ldr [0x2d27688] at 0x6cbfd8 (consts.py confirms)
+main+0x6cc4c0	OUT	-	-	-	f_70006cba80.c:280-286 +0x29c +1 capped at 10 in the idle-with-target branch; fields.py --off 0x29c finds no other reader on this class (6cd690 uses a different struct). Doubtful: dead/unknown use

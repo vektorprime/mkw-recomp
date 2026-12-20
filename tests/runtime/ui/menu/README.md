@@ -6,6 +6,7 @@ Tests of [`runtime/ui/menu/`](../../../../runtime/ui/menu/), mirrored from the s
 
 | File | What it checks |
 |---|---|
-| `test_menu.py` | The performance overlay's counter and the overlay's Vulkan error log in runtime/ui/menu/menu.cpp, cut from the real source and built as C++ without ImGui or Vulkan: |
+| `test_menu.py` | The performance overlay's counter, its upscaler's name and the overlay's Vulkan error log in runtime/ui/menu/menu.cpp, cut from the real source and built as C++ without ImGui or Vulkan: |
+| `test_menu_sdl.py` | The keys that open and close the in-game menu in runtime/ui/menu/menu_sdl.cpp (toggles_menu), cut from the real source and built as C++ without SDL or ImGui: F1 always; Esc only while the menu does not take the keys (with it open, Esc goes back inside the menu) and only while MKW_MENU_ESC is on, so a front end that quits the game with Esc (LaunchBox) no longer flashes the menu open (discussion #1286); a held key's repeats toggle nothing. |
 | `test_option_rows.py` | The settings recorder and the slider rows of runtime/ui/menu/option_rows.cpp, cut from the real source and built as C++ without ImGui: between opt_sink_begin and opt_sink_end a row reports itself as a plugin's MkwSettingRow and takes an injected value as the player's change would. |
-| `test_settings_tabs.py` | The game language row and the presentation note of the settings menu (runtime/ui/menu/settings_tabs.cpp), cut from the real source with ui_text_lang (runtime/gfx/nvn/host/ui_text.c) and built as C++ without ImGui: the row's values are what reaches MKW_LANG and the game. |
+| `test_settings_tabs.py` | The game language row, the presentation note and the upscaler row of the settings menu (runtime/ui/menu/settings_tabs.cpp), cut from the real source (the language row with ui_text_lang, runtime/gfx/nvn/host/ui_text.c) and built as C++ without ImGui: the rows' values are what reaches MKW_LANG, MKW_TEMPORAL and the game. |

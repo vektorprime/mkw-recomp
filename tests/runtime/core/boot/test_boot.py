@@ -72,7 +72,7 @@ static int plat_file_mkdir_p(const char *path) {   // every parent, then the fol
 typedef struct Cpu Cpu;
 typedef struct PlatThread PlatThread;
 #define SDL_MESSAGEBOX_ERROR 16
-static struct { const char *profile_base, *exefs; int shot; } config = {"prof", "exefs", 0};
+static struct { const char *profile_base, *exefs, *gpu; int shot; } config = {"prof", "exefs", NULL, 0};
 static struct { int npatch_sets; uint64_t patch_page; } game = {1, 0x1000};
 static const void *rt_config_(void) { return &config; }
 #define rt_config() ((const typeof(config) *)rt_config_())
@@ -86,7 +86,7 @@ static int SDL_ShowSimpleMessageBox(int flags, const char *title, const char *ms
 }
 #define STEP(name) static void name(void) { printf(#name "\n"); }
 STEP(check_npdm) STEP(presence_start) STEP(power_hold_start) STEP(vk_pipeline_async_enable) STEP(plugins_load)
-STEP(rt_patches_init) STEP(seqwatch_init) STEP(impcensus_init) STEP(plugins_game_loaded) STEP(hostfn_seal)
+STEP(rt_patches_init) STEP(seqwatch_init) STEP(impcensus_init) STEP(fncensus_init) STEP(plugins_game_loaded) STEP(hostfn_seal)
 STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
 static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
@@ -101,6 +101,24 @@ static PlatThread *plat_thread_new(void (*fn)(void *), void *arg, const char *na
     return (PlatThread *)&game;
 }
 static void plat_thread_join(PlatThread *t) { (void)t; printf("join prewarm\n"); }
+typedef enum { VK_PREWARM_IDLE = 0, VK_PREWARM_LOADING, VK_PREWARM_PAIRS, VK_PREWARM_KEYS } VkPrewarmPhase;
+typedef struct { VkPrewarmPhase phase; uint32_t done, total; } VkPrewarmProgress;
+static int join_polls;   // how many plat_thread_join_ns calls return 0 before the prewarm thread finishes
+static int join_calls;
+static int plat_thread_join_ns(PlatThread *t, uint64_t ns) {
+    (void)t, (void)ns;
+    if (join_calls++ < join_polls) return 0;
+    printf("join prewarm\n");
+    return 1;
+}
+static void vk_pipeline_prewarm_progress(VkPrewarmProgress *out) {
+    out->phase = VK_PREWARM_PAIRS;
+    out->done = (uint32_t)(join_calls * 10);
+    out->total = 100;
+}
+static void gfx_window_prewarm(int phase, uint32_t done, uint32_t total) {
+    printf("gfx_window_prewarm %d %u/%u\n", phase, done, total);
+}
 static uint64_t plat_now_ms(void) { return 0; }
 static uint64_t plat_process_uptime_ns(void) { return 0; }
 static uint64_t kern_now_ns(void) { return 0; }
@@ -130,7 +148,11 @@ int main(int argc, char **argv) {
         printf("plays\n");
     }
     if (!strcmp(s, "boot")) {
-        config.shot = argc > 2;
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--shot")) config.shot = 1;
+            else if (!strcmp(argv[i], "--null")) config.gpu = "null";
+            else if (!strncmp(argv[i], "--polls=", 8)) join_polls = atoi(argv[i] + 8);
+        }
         rt_boot();
     }
     return 0;
@@ -146,6 +168,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "void rt_write_png("),
         "boot.inc": "uint64_t cb_addr[3];\n"
         + srccut.function(SOURCE, "static void lock_profile(")
+        + srccut.between(SOURCE, "#define PREWARM_UI_GRACE_NS", "void rt_boot(")
         + srccut.function(SOURCE, "void rt_boot("),
     }
     flags = ("-std=gnu11", "-Wall", "-Werror")
@@ -229,3 +252,26 @@ def test_boot_order(exe: Path) -> None:
 
 def test_a_shot_run_builds_pipelines_in_order(exe: Path) -> None:
     assert "vk_pipeline_async_enable" not in out(exe, "boot", "--shot")
+
+
+def test_fast_prewarm_skips_progress_window(exe: Path) -> None:
+    """A prewarm that finishes within the grace period opens no progress overlay (#1166)."""
+    steps = out(exe, "boot")
+    assert not any(s.startswith("gfx_window_prewarm") for s in steps)
+    assert "gfx_window_early" in steps
+
+
+def test_slow_prewarm_shows_progress_before_autosave_and_early_window(exe: Path) -> None:
+    """A prewarm still running past the grace period draws live progress until it finishes (#1166)."""
+    steps = out(exe, "boot", "--polls=2")
+    at = steps.index
+    assert steps.count("gfx_window_prewarm 2 10/100") == 1
+    assert steps.count("gfx_window_prewarm 2 20/100") == 1
+    assert at("gfx_window_prewarm 2 10/100") < at("gfx_window_prewarm 2 20/100")
+    assert at("gfx_window_prewarm 2 20/100") < at("join prewarm") < at("vk_pipeline_autosave") < at("gfx_window_early")
+
+
+def test_null_gpu_never_opens_prewarm_progress_window(exe: Path) -> None:
+    steps = out(exe, "boot", "--null", "--polls=3")
+    assert not any(s.startswith("gfx_window_prewarm") for s in steps)
+    assert "join prewarm" in steps

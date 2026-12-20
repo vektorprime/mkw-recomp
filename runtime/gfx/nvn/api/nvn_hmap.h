@@ -74,3 +74,73 @@ static inline void nvn_hm_clear(nvn_hmap *m, void (*rel)(void *)) {
     for (uint32_t i = 0; i < m->cap; i++) if (m->vals[i]) { if (rel) rel(m->vals[i]); m->vals[i] = NULL; }
     m->n = 0;
 }
+
+// Specialized open-addressing hash table for 64-bit integer keys -> non-NULL pointers.
+// Interleaved slots keep key and value in one cache line and compare keys with `==` instead of `memcmp`.
+typedef struct { uint64_t key; void *val; } nvn_hm64_slot;
+typedef struct { nvn_hm64_slot *slots; uint32_t cap, n; } nvn_hmap64;
+
+static inline uint64_t nvn_hm64_hash(uint64_t k) {
+    k ^= k >> 33;
+    k *= 0xff51afd7ed558ccdull;
+    k ^= k >> 33;
+    k *= 0xc4ceb9fe1a85ec53ull;
+    k ^= k >> 33;
+    return k;
+}
+static inline void nvn_hm64_init(nvn_hmap64 *m) { memset(m, 0, sizeof *m); }
+static inline void *nvn_hm64_get(const nvn_hmap64 *m, uint64_t k) {
+    if (!m->n) return NULL;
+    uint32_t mask = m->cap - 1;
+    for (uint32_t i = (uint32_t)nvn_hm64_hash(k) & mask;; i = (i + 1) & mask) {
+        void *v = m->slots[i].val;
+        if (!v) return NULL;
+        if (m->slots[i].key == k) return v;
+    }
+}
+static inline void *nvn_hm64_put(nvn_hmap64 *m, uint64_t k, void *v);
+static inline void nvn_hm64_grow(nvn_hmap64 *m) {
+    nvn_hmap64 o = *m;
+    m->cap = o.cap ? o.cap * 2 : 64;
+    m->n = 0;
+    m->slots = calloc(m->cap, sizeof *m->slots);
+    if (!m->slots) abort();
+    for (uint32_t i = 0; i < o.cap; i++)
+        if (o.slots[i].val) nvn_hm64_put(m, o.slots[i].key, o.slots[i].val);
+    free(o.slots);
+}
+// v must not be NULL; returns the old value for the same key (NULL if none)
+static inline void *nvn_hm64_put(nvn_hmap64 *m, uint64_t k, void *v) {
+    if ((m->n + 1) * 4 > m->cap * 3) nvn_hm64_grow(m);   // Load factor <= 3/4
+    uint32_t mask = m->cap - 1;
+    for (uint32_t i = (uint32_t)nvn_hm64_hash(k) & mask;; i = (i + 1) & mask) {
+        if (!m->slots[i].val) { m->slots[i].key = k; m->slots[i].val = v; m->n++; return NULL; }
+        if (m->slots[i].key == k) { void *old = m->slots[i].val; m->slots[i].val = v; return old; }
+    }
+}
+static inline void *nvn_hm64_del(nvn_hmap64 *m, uint64_t k) {
+    if (!m->n) return NULL;
+    uint32_t mask = m->cap - 1, i = (uint32_t)nvn_hm64_hash(k) & mask;
+    for (;; i = (i + 1) & mask) {
+        if (!m->slots[i].val) return NULL;
+        if (m->slots[i].key == k) break;
+    }
+    void *old = m->slots[i].val;
+    for (uint32_t j = i;;) {
+        m->slots[i].val = NULL;
+        for (;;) {
+            j = (j + 1) & mask;
+            if (!m->slots[j].val) { m->n--; return old; }
+            uint32_t h = (uint32_t)nvn_hm64_hash(m->slots[j].key) & mask;
+            if (i <= j ? (i < h && h <= j) : (i < h || h <= j)) continue;
+            break;
+        }
+        m->slots[i] = m->slots[j];
+        i = j;
+    }
+}
+static inline void nvn_hm64_clear(nvn_hmap64 *m, void (*rel)(void *)) {
+    for (uint32_t i = 0; i < m->cap; i++)
+        if (m->slots[i].val) { if (rel) rel(m->slots[i].val); m->slots[i].val = NULL; }
+    m->n = 0;
+}

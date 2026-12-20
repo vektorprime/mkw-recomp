@@ -16,12 +16,15 @@ Rules (never on maintainers' posts, nor where a maintainer or the bot already re
   words of a failure also fill posts that share ideas or ask for features, #944 measurements of a PS5 port and #563 a
   feature request were closed as bugs; Adrià: «evita que se cierren en un futuro»)
 - its author replying after the bot closed it: reopened
+- a maintainer's reply that settles it closes it (10/12/2026: #1203 and others closed by hand in the same step):
+  "Fixed in vX", "is in `main`" or "is not part of this project" as RESOLVED, "is the same as #N" as DUPLICATE
 
 Usage: uv run tools/github/moderate_discussions.py discussion N | comment N | backlog [--apply]
 """
 
 import argparse
 import os
+import re
 import subprocess
 
 import classify
@@ -156,10 +159,28 @@ def on_discussion(gh: GitHub, d: dict, releases: set[str], topics: list, sigs: l
     print("  left to a person")
 
 
+# a fix that landed: a discussion asks for a change, so "in `main`" settles it (an issue waits for the release)
+IN_MAIN = re.compile(r"\b(?:is|are) (?:now )?in `main`", re.I)
+
+
+def settled(body: str) -> str | None:
+    """How a maintainer's reply closes a discussion: RESOLVED, DUPLICATE or None (left open)."""
+    decision = classify.reply_decision(body)
+    if decision:
+        return "DUPLICATE" if decision[0] == "duplicate" else "RESOLVED"
+    return "RESOLVED" if IN_MAIN.search(body) else None
+
+
 def on_comment(gh: GitHub, d: dict) -> None:
-    """Its author's latest comment on a discussion the bot closed reopens it (the bot's reading was wrong, or there is
-    more to it); a person reads it next."""
+    """A maintainer's latest comment that settles an open discussion closes it (settled); its author's latest comment
+    on a discussion the bot closed reopens it (the bot's reading was wrong, or there is more to it)."""
     comments = posts(d)
+    if not d["closed"] and comments and comments[-1]["authorAssociation"] in MAINTAINERS:
+        why = settled(comments[-1]["body"])
+        if why:
+            print(f"#{d['number']} {d['title'][:70]}: a maintainer's reply settles it ({why})")
+            gh.write(f"close {why}", CLOSE, id=d["id"], why=why)
+        return
     if not d["closed"] or not comments or login(comments[-1]) != login(d):
         return
     if any(c["authorAssociation"] in MAINTAINERS for c in comments) or not any(

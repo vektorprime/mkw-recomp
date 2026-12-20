@@ -38,7 +38,7 @@ from nvn2_procs import procs
 from versions import modules as exefs_modules
 
 DEFAULT_EXEFS = Path(os.environ.get("MKW_GAME", "game")) / "exefs"
-LOOKAHEAD = 4  # instructions after an ADRP searched for the ADD/LDR that completes the address
+LOOKAHEAD = 64  # instructions after an ADRP searched for the ADD/LDRs that use its page
 STRING = re.compile(rb"[\x20-\x7e\t\n]{4,}\x00")
 
 SCHEMA = """
@@ -92,14 +92,20 @@ def branches(words: np.ndarray, pcs: np.ndarray) -> list[tuple[int, int, str]]:
 
 
 def adrp_refs(words: np.ndarray, pcs: np.ndarray) -> list[tuple[int, int, str]]:
-    """(site of the completing instruction, address, kind) for ADRP + ADD / ADRP + load-store pairs."""
+    """(site of the completing instruction, address, kind) for ADRP + ADD / ADRP + load-store pairs.
+
+    Every use of the page register counts, not only the first: compilers keep the page in a register and load
+    several literals of it further down (fps-libres 10/12/2026: 78 loads of 1/60 and -1/60 in 1.9.0 were missing,
+    so a function got one load patched and three not). The register is followed linearly until something writes it,
+    a call clobbers it (x0-x18) or the code leaves (B, BR, RET)."""
     adrp = np.nonzero((words & 0x9F000000) == 0x90000000)[0]
     w = words[adrp].astype(np.int64)
     imm = sext(((w >> 5) & 0x7FFFF) << 2 | ((w >> 29) & 3), 21) << 12
     page = (pcs[adrp] & ~0xFFF) + imm
     rd = w & 31
-    out, done = [], np.zeros(len(adrp), bool)
+    out, alive = [], np.ones(len(adrp), bool)
     for k in range(1, LOOKAHEAD + 1):
+        alive &= adrp + k < len(words)
         j = np.minimum(adrp + k, len(words) - 1)
         nxt = words[j].astype(np.int64)
         rn = (nxt >> 5) & 31
@@ -107,9 +113,20 @@ def adrp_refs(words: np.ndarray, pcs: np.ndarray) -> list[tuple[int, int, str]]:
         ldst = ((nxt & 0x3B000000) == 0x39000000) & (rn == rd)
         scale = np.where((nxt >> 26) & 1 & (nxt >> 23) & 1 & ((nxt >> 30) == 0), 4, nxt >> 30)
         for m, off, kind in ((add, (nxt >> 10) & 0xFFF, "add"), (ldst, ((nxt >> 10) & 0xFFF) << scale, "ldst")):
-            m = m & ~done
+            m = m & alive
             out += [(int(s), int(t), kind) for s, t in zip(pcs[j[m]], page[m] + off[m], strict=True)]
-            done |= m
+        # what ends the page register: a write of it (bits 0-4 are the destination of nearly every instruction
+        # but stores, compare-and-branch and conditional branches; LDP's second register too), or leaving
+        loadstore = (nxt & 0x0A000000) == 0x08000000
+        store = loadstore & (((nxt >> 22) & 1) == 0)
+        reads_only = store | ((nxt & 0xFF000010) == 0x54000000) | ((nxt & 0x7C000000) == 0x34000000)
+        pair2 = ((nxt & 0x3A000000) == 0x28000000) & (((nxt >> 22) & 1) == 1) & (((nxt >> 10) & 31) == rd)
+        writes = (((nxt & 31) == rd) & ~reads_only) | pair2
+        jump = (nxt & 0x7C000000) == 0x14000000  # B, BL
+        branch_reg = (nxt & 0xFE000000) == 0xD6000000  # BR, BLR, RET
+        call = (jump & ((nxt >> 31) == 1)) | (branch_reg & (((nxt >> 21) & 0xF) == 1))
+        leave = (jump | branch_reg) & ~call
+        alive &= ~(writes | leave | (call & (rd <= 18)))
     return out
 
 

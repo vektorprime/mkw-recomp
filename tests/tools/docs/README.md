@@ -8,4 +8,4 @@ Tests of [`tools/docs/`](../../../tools/docs/), mirrored from the source tree ([
 |---|---|
 | `test_check_encoding.py` | The pre-commit hook's checks read the repository's UTF-8 files whatever the machine's code page. |
 | `test_i18n_readme.py` | tools/docs/i18n_readme.py over a model docs/i18n folder: the translated READMEs' shared parts and their stamps. |
-| `test_perf_table.py` | tools/docs/perf_table.py, the order of docs/project/performance.md's table, over a model document: |
+| `test_perf_runs.py` | tools/docs/perf_runs.py, the runs of docs/project/performance.tsv, over a model issue folder and TSV: |

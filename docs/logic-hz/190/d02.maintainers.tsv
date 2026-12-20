@@ -1,0 +1,118 @@
+site	verdict	const_site	kind	value	note
+main+0xc279c	OUT	-	-	-	Sample count (+1 after a ring-buffer push of param_1; field 0x44*4 beside a running sum): average statistic, not time (f_70000c26d0.c:57).
+main+0xcc92c	OUT	-	-	-	Intrusive list element count, -1 when an item is popped (f_70000cc7e0.c:254).
+main+0xcd0b0	OUT	-	-	-	Intrusive list element count, -1 when an item is popped (f_70000cce30.c:579).
+main+0xce9e0	OUT	-	-	-	Pool free-list use count +1 when an entry is taken (f_70000ce670.c:56), capped by 0x4fc.
+main+0xd6f18	OUT	-	-	-	Instruction is add x9,x9,#1 (64-bit loop index, cmp x9,x19), the 0x74 field of the census is another access (disasm main+0xd6f18).
+main+0xf8c48	OUT	-	-	-	Bounded array push: count 0x118 < cap 0x11c, store then +1 (f_70000f8b00.c:68-70).
+main+0xf8cbc	OUT	-	-	-	Bounded array push: count 0x118 < cap 0x11c, store then +1 (f_70000f8b00.c:68-70).
+main+0x1433c4	OUT	-	-	-	Per-call statistic (0x398/0x39c zeroed at entry, f_7000142fe0.c:60, then counted per item) of a collision/walk loop, not a timer.
+main+0x143540	OUT	-	-	-	Per-call statistic (0x398/0x39c zeroed at entry, f_7000142fe0.c:60, then counted per item) of a collision/walk loop, not a timer.
+main+0x143bc8	OUT	-	-	-	Per-call statistic (0x398/0x39c zeroed at entry, f_7000142fe0.c:60, then counted per item) of a collision/walk loop, not a timer.
+main+0x144d8c	OUT	-	-	-	Bounded array push (count < cap at +0x174/+0xdc, store, +1), f_7000144860.c:346-349,362-367.
+main+0x144de0	OUT	-	-	-	Bounded array push (count < cap at +0x174/+0xdc, store, +1), f_7000144860.c:346-349,362-367.
+main+0x144f1c	OUT	-	-	-	Bounded array push (count < cap at +0x174/+0xdc, store, +1), f_7000144860.c:346-349,362-367.
+main+0x144f70	OUT	-	-	-	Bounded array push (count < cap at +0x174/+0xdc, store, +1), f_7000144860.c:346-349,362-367.
+main+0x146158	OUT	-	-	-	Reference count at +8 of a smart-pointer-like object, +1 right before a virtual call (disasm main+0x146154..); no compare.
+main+0x1461fc	OUT	-	-	-	Reference count at +8 of a smart-pointer-like object, +1 right before a virtual call (disasm main+0x146154..); no compare.
+main+0x14637c	OUT	-	-	-	Reference count at +8 of a smart-pointer-like object, +1 right before a virtual call (disasm main+0x146154..); no compare.
+main+0x14647c	OUT	-	-	-	Reference count at +8 of a smart-pointer-like object, +1 right before a virtual call (disasm main+0x146154..); no compare.
+main+0x1465e4	OUT	-	-	-	Reference count at +8 of a smart-pointer-like object, +1 right before a virtual call (disasm main+0x146154..); no compare.
+main+0x14b280	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b2d0	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b370	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b3c0	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b460	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b4b0	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b554	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b5a4	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b648	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b698	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b738	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x14b788	OUT	-	-	-	Fill count of a per-slot ring queue (count, start, cap=0x228/0x250; wraps with cap), +1 on enqueue (f_7000147ee0.c:3705-3710).
+main+0x152580	TICK	-	-	-	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x1525e8	TICK	-	-	-	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x152650	TICK	-	-	-	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x1526b8	TICK	-	-	-	Per-entry countdown 0x2c/0x34/0x3c/0x44 (one per list), -1 per step, fires f_70023cf160 when <1 (f_70001524e0.c:20-25...). test: order. repeats: yes (no reset here). Initial value copied from a stack struct (f_7000152ac0 main+0x154940); meaning unconfirmed.
+main+0x152a34	OUT	-	-	-	List element count under mutex, -1 on removal (f_7000152780.c:147).
+main+0x152e0c	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x152e0c).
+main+0x15309c	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x15309c).
+main+0x153388	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x1533d0	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x1534b4	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x153500	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x15364c	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x153680	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x1536dc	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x153724	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154234	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x154234).
+main+0x1542d8	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x1542d8).
+main+0x15437c	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x15437c).
+main+0x154434	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x154434).
+main+0x154634	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x154634).
+main+0x1546e0	OUT	-	-	-	Array erase: memmove then count-1 (list size), f_7000152ac0.c (disasm main+0x1546e0).
+main+0x1549c4	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154a90	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154dec	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154edc	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154f38	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154f98	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x154ff8	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x15507c	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x15524c	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x1552cc	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x155348	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (f_7000152ac0.c:~430-470,disasm).
+main+0x155cb8	OUT	-	-	-	Per-item attach count +1 ([x20,#0x20]) after the push above (disasm main+0x155d08).
+main+0x155d00	OUT	-	-	-	Per-item attach count +1 ([x20,#0x20]) after the push above (disasm main+0x155d08).
+main+0x155d1c	OUT	-	-	-	Per-item attach count +1 ([x20,#0x20]) after the push above (disasm main+0x155d08).
+main+0x1560dc	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x1560dc
+main+0x156198	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156198
+main+0x156444	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156444
+main+0x156494	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156494
+main+0x156524	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156524
+main+0x156598	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156598
+main+0x15669c	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x15669c
+main+0x156738	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156738
+main+0x1567e8	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x1567e8
+main+0x1568b8	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x1568b8
+main+0x1569b0	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x1569b0
+main+0x156a24	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156a24
+main+0x156ba8	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156ba8
+main+0x156ca4	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156ca4
+main+0x156cbc	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x).0x156cbc
+main+0x156e60	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x156ec0).
+main+0x156ec8	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x156ec0).
+main+0x1591b4	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x1591ac).
+main+0x16e7f8	OUT	-	-	-	Append of a 16-byte entry (count 0x814 used as index, then +1), f_700016e720.c; fill count.
+main+0x16e8d0	OUT	-	-	-	Append of a 16-byte entry (count 0x814 used as index, then +1), f_700016e720.c; fill count.
+main+0x17812c	OUT	-	-	-	[out+4] processed-items count of a job result, +1 per run (disasm main+0x178128); work-split bookkeeping.
+main+0x1789cc	OUT	-	-	-	[out+4] processed-items count of a job result, +1 per run (disasm main+0x178128); work-split bookkeeping.
+main+0x17bb08	OUT	-	-	-	param_2[1] items-done count of a work-split job, added to the shared done count at +0xfc (f_700017b990.c:119-130).
+main+0x17ca70	OUT	-	-	-	Change sequence number at 0x3b6c bumped when the slot set changed, compared for equality with a copy at 0x27c (f_700017bca0.c:355,596-618).
+main+0x17cf74	OUT	-	-	-	param_3[4] items-done count +1 (f_700017ce60.c:220), job bookkeeping, no time.
+main+0x17e95c	OUT	-	-	-	Segment count of a vertex strip (+1 per emitted segment, reset 0 at f_700017e100.c:1349, tests ==0 and >0x1d at :200,:268) with geometry, not elapsed time.
+main+0x17ec84	OUT	-	-	-	Local index (x26 value +1) for a history ring entry, f_700017e100.c (disasm main+0x17ec84); not a counter field.
+main+0x17f254	OUT	-	-	-	Segment count of a vertex strip (+1 per emitted segment, reset 0 at f_700017e100.c:1349, tests ==0 and >0x1d at :200,:268) with geometry, not elapsed time.
+main+0x17f584	OUT	-	-	-	Local index (x26 value +1) for a history ring entry, f_700017e100.c (disasm main+0x17f584); not a counter field.
+main+0x17fb54	OUT	-	-	-	Segment count of a vertex strip (+1 per emitted segment, reset 0 at f_700017e100.c:1349, tests ==0 and >0x1d at :200,:268) with geometry, not elapsed time.
+main+0x17fe84	OUT	-	-	-	Local index (x26 value +1) for a history ring entry, f_700017e100.c (disasm main+0x17fe84); not a counter field.
+main+0x18044c	OUT	-	-	-	Segment count of a vertex strip (+1 per emitted segment, reset 0 at f_700017e100.c:1349, tests ==0 and >0x1d at :200,:268) with geometry, not elapsed time.
+main+0x180764	OUT	-	-	-	Local index (x26 value +1) for a history ring entry, f_700017e100.c (disasm main+0x180764); not a counter field.
+main+0x181088	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x1813c8	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x181708	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x181a30	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x1828a4	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x182a5c	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x182c14	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x182dcc	OUT	-	-	-	Ring write cursor (+1 wrapping at cap 0x170 via csinc), f_700017e100.c:895-898.
+main+0x1877a8	OUT	-	-	-	Array push count 0x88 (store at [base+idx*8], then +1), f_7000187660.c:109-114.
+main+0x187818	OUT	-	-	-	Array push count 0x88 (store at [base+idx*8], then +1), f_7000187660.c:109-114.
+main+0x1878ac	OUT	-	-	-	Run counter 0x90 stored with GetSystemTick at 0x98 (stats); no compare in f_7000187880.c:62.
+main+0x187f48	OUT	-	-	-	Run counter 0x90 stored with GetSystemTick at 0x98 (stats); no compare (f_7000187ba0.c:400).
+main+0x187fb4	OUT	-	-	-	Run counter 0x90 stored with GetSystemTick at 0x98 (stats); no compare (f_7000187ba0.c:400).
+main+0x18801c	OUT	-	-	-	Run counter 0x90 stored with GetSystemTick at 0x98 (stats); no compare (f_7000187ba0.c:400).
+main+0x189734	OUT	-	-	-	Run counter 0x118 stored with GetSystemTick at 0x120 (stats), f_7000189700.c:63.
+main+0x18ab58	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x18ab4c-18ab5c).
+main+0x18ac44	OUT	-	-	-	Appends a pointer/entry to an array (store at [base+count*N], then count+1); fill counter of a pool or list, not time (disasm main+0x18ab4c-18ab5c).
+main+0x18c218	OUT	-	-	-	Count 0x260 of matching entries copied to an array (f_700018c160.c:23-28); reset to 0 per call.

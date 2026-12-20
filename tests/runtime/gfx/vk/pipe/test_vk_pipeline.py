@@ -8,6 +8,9 @@
 - compare_op, stencil_op, polygon_mode, blend_factor, blend_op: NVN's numbering to Vulkan's.
 - vk_pipeline_topology and topology_class: quads strips as triangle strips, polygons as fans, the classes a static
   topology fixes.
+- vk_pipeline_set_dynamic: skips blend/mask array construction when target count, blend state, channel masks, colour
+  formats, and fragment-shader output map are unchanged, while still updating write masks when a new fragment shader
+  has a different output map or target count grows.
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipeline.py
 """
@@ -150,4 +153,158 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_pipeline_pieces(exe: Path) -> None:
     r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+DYN_HARNESS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef void *VkCommandBuffer;
+typedef uint32_t VkBool32, VkCullModeFlags, VkColorComponentFlags, VkFormat;
+typedef int VkFrontFace, VkPrimitiveTopology, VkCompareOp, VkStencilOp, VkPolygonMode, VkBlendFactor, VkBlendOp;
+typedef struct { VkBlendFactor a, b; VkBlendOp c; VkBlendFactor d, e; VkBlendOp f; } VkColorBlendEquationEXT;
+typedef void (*PFN_vkCmdSetDepthClampEnableEXT)(VkCommandBuffer, VkBool32);
+enum {
+    VK_STENCIL_FACE_FRONT_BIT = 1, VK_STENCIL_FACE_BACK_BIT = 2,
+    VK_FRONT_FACE_COUNTER_CLOCKWISE = 0, VK_FRONT_FACE_CLOCKWISE = 1,
+    NVN_FRONT_FACE_CW = 0, NVN_POLYGON_MODE_FILL = 2,
+    NVN_BLEND_FUNC_SRC1_COLOR = 0x10, NVN_BLEND_FUNC_ONE_MINUS_SRC1_ALPHA = 0x13,
+};
+typedef struct { uint32_t out_mask; } GfxShader;
+typedef struct { unsigned cull, front, mode, offset_en; } poly_st;
+typedef struct { int dt, dw, df, st, fail_f, zpass_f, zfail_f, sf_f, fail_b, zpass_b, zfail_b, sf_b; } ds_st;
+typedef struct { uint32_t blend_en; } color_st;
+typedef struct { unsigned src_rgb, dst_rgb, eq_rgb, src_a, dst_a, eq_a; } blend_st;
+typedef struct { uint32_t mask; } chmask_st;
+typedef struct { int a2c; } ms_st;
+typedef struct {
+    const GfxShader *vs, *fs;
+    poly_st poly;
+    ds_st ds;
+    color_st color;
+    blend_st blend[8];
+    chmask_st chmask;
+    ms_st ms;
+    uint32_t color_fmt[8];
+    int prim, raster_discard, prim_restart, depth_clamp;
+    int vattr[16], vstream[16];
+} VkPipeState;
+typedef struct { int n_bind, b, n_attr, a; } VtxInput;
+
+static struct {
+    int dyn_vi, dyn_clamp, dyn_poly, dyn_a2c, dyn_blend_en, dyn_blend_eq, dyn_wmask, f_dual_src;
+    void *set_vi, *set_clamp, *set_poly, *set_a2c, *set_blend_en, *set_blend_eq, *set_wmask;
+} P = {.dyn_blend_en = 1, .dyn_blend_eq = 1, .dyn_wmask = 1};
+
+static int blend_en_calls, blend_eq_calls, wmask_calls, wmask_last[8];
+static int ensure_init(void) { return 1; }
+static int mesh_pipe(const VkPipeState *s) { (void)s; return 0; }
+static uint32_t gfx_shader_outputs(const GfxShader *s, void *io) { (void)io; return s->out_mask; }
+static VkFormat target_format(uint32_t fmt, int *d, int *st) { (void)d, (void)st; return fmt; }
+static int blendable(VkFormat f) { return f != 0; }
+static VkBlendFactor blend_factor(unsigned v) { return (VkBlendFactor)v; }
+static VkBlendOp blend_op(unsigned v) { return (VkBlendOp)v; }
+static VkPrimitiveTopology vk_pipeline_topology(int p) { return p; }
+static VkCompareOp compare_op(int v) { return v; }
+static VkStencilOp stencil_op(int v) { return v; }
+static VkPolygonMode polygon_mode(unsigned v) { return (VkPolygonMode)v; }
+static void vertex_input(const VkPipeState *s, VtxInput *v) { (void)s; memset(v, 0, sizeof *v); }
+static void vkCmdSetCullMode(VkCommandBuffer cb, VkCullModeFlags m) { (void)cb, (void)m; }
+static void vkCmdSetFrontFace(VkCommandBuffer cb, VkFrontFace f) { (void)cb, (void)f; }
+static void vkCmdSetPrimitiveTopology(VkCommandBuffer cb, VkPrimitiveTopology t) { (void)cb, (void)t; }
+static void vkCmdSetDepthTestEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void vkCmdSetDepthWriteEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void vkCmdSetDepthCompareOp(VkCommandBuffer cb, VkCompareOp op) { (void)cb, (void)op; }
+static void vkCmdSetStencilTestEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void vkCmdSetStencilOp(VkCommandBuffer cb, int f, VkStencilOp a, VkStencilOp b, VkStencilOp c, VkCompareOp d) {
+    (void)cb, (void)f, (void)a, (void)b, (void)c, (void)d;
+}
+static void vkCmdSetDepthBiasEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void vkCmdSetRasterizerDiscardEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void vkCmdSetPrimitiveRestartEnable(VkCommandBuffer cb, VkBool32 e) { (void)cb, (void)e; }
+static void rec_vertex_input(void *fn, VkCommandBuffer cb, int nb, int b, int na, int a) {
+    (void)fn, (void)cb, (void)nb, (void)b, (void)na, (void)a;
+}
+static void rec_bool(PFN_vkCmdSetDepthClampEnableEXT fn, VkCommandBuffer cb, VkBool32 e) { (void)fn, (void)cb, (void)e; }
+static void rec_polygon_mode(void *fn, VkCommandBuffer cb, VkPolygonMode m) { (void)fn, (void)cb, (void)m; }
+static void rec_blend_enable(void *fn, VkCommandBuffer cb, uint32_t first, uint32_t n, const VkBool32 *en) {
+    (void)fn, (void)cb, (void)first, (void)n, (void)en;
+    blend_en_calls++;
+}
+static void rec_blend_equation(void *fn, VkCommandBuffer cb, uint32_t first, uint32_t n, const VkColorBlendEquationEXT *eq) {
+    (void)fn, (void)cb, (void)first, (void)n, (void)eq;
+    blend_eq_calls++;
+}
+static void rec_write_mask(void *fn, VkCommandBuffer cb, uint32_t first, uint32_t n, const VkColorComponentFlags *wm) {
+    (void)fn, (void)cb, (void)first;
+    wmask_calls++;
+    for (uint32_t i = 0; i < n; i++) wmask_last[i] = (int)wm[i];
+}
+
+#include "dyn.inc"
+
+int main(void) {
+    GfxShader fs_ab = {0x3}, fs_ab2 = {0x3}, fs_a = {0x1};
+    VkPipeState a = {.fs = &fs_ab, .chmask = {0xff}, .color_fmt = {1, 1}};
+    VkPipeState b = a;
+
+    // 1. Initial call (last == NULL): sets all three
+    vk_pipeline_set_dynamic(NULL, &a, NULL);
+    assert(blend_en_calls == 1 && blend_eq_calls == 1 && wmask_calls == 1);
+    assert(wmask_last[0] == 0xf && wmask_last[1] == 0xf);
+
+    // 2. Same state: early-out, zero calls
+    vk_pipeline_set_dynamic(NULL, &b, &a);
+    assert(blend_en_calls == 1 && blend_eq_calls == 1 && wmask_calls == 1);
+
+    // 3. Different FS with same output mask: still early-out
+    b.fs = &fs_ab2;
+    vk_pipeline_set_dynamic(NULL, &b, &a);
+    assert(blend_en_calls == 1 && blend_eq_calls == 1 && wmask_calls == 1);
+
+    // 4. Different FS with DIFFERENT output mask: must NOT early-out; write mask updates target 1 to 0
+    b.fs = &fs_a;
+    vk_pipeline_set_dynamic(NULL, &b, &a);
+    assert(blend_en_calls == 1 && blend_eq_calls == 1 && wmask_calls == 2);
+    assert(wmask_last[0] == 0xf && wmask_last[1] == 0x0);
+
+    // 5. Target count grows (ln < n): must NOT early-out
+    b.fs = &fs_ab;
+    b.color_fmt[2] = 1;
+    vk_pipeline_set_dynamic(NULL, &b, &a);
+    assert(blend_en_calls == 2 && blend_eq_calls == 2 && wmask_calls == 3);
+
+    puts("ok");
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def dyn_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    dyn = "".join(
+        srccut.function(SOURCE, head)
+        for head in (
+            "static int target_count(",
+            "static int is_src1(",
+            "static int uses_src1(",
+            "static uint32_t target_wmask(",
+            "static void blend_arrays(",
+            "static unsigned offset_enabled(",
+            "void vk_pipeline_set_dynamic(",
+        )
+    )
+    return srccut.build(
+        tmp_path_factory.mktemp("vk_pipeline_dyn"),
+        DYN_HARNESS,
+        {"dyn.inc": dyn},
+        flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"),
+    )
+
+
+def test_dynamic_blend_early_out(dyn_exe: Path) -> None:
+    r = srccut.run(dyn_exe)
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

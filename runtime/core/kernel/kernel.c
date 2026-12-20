@@ -22,7 +22,8 @@ PlatMutex G = PLAT_MUTEX_INIT;
 HandleSlot g_h[MAX_H];
 _Thread_local RtThread *tcur;
 RtThread *g_all, *g_wait, *g_main;
-uint64_t g_next_id = 0x51, g_wseq, g_created;
+int g_wait_locks;
+uint64_t g_next_id = 0x51, g_wseq, g_created, g_svcs_exited;
 uint64_t g_main_stack;
 
 
@@ -32,13 +33,20 @@ int st_of(int kind) {
 }
 
 // ---- handles (caller holds G)
+int g_h_hint = 1;
 uint32_t h_new(int type, void *obj) {
-    for (int i = 1; i < MAX_H; i++)
+    int start = g_h_hint;
+    if (start < 1 || start >= MAX_H) start = 1;
+    for (int n = 0; n < MAX_H - 1; n++) {
+        int i = start + n;
+        if (i >= MAX_H) i -= MAX_H - 1;
         if (!g_h[i].type) {
             g_h[i].type = type;
             g_h[i].obj = obj;
+            g_h_hint = i + 1 < MAX_H ? i + 1 : 1;
             return 0x1000 + i;
         }
+    }
     rt_fatal("kernel: handle table full (%d handles)", MAX_H);
 }
 
@@ -81,6 +89,7 @@ RtThread *pick(int kind, uint64_t a) { return pick_in(g_wait, kind, a); }
 
 void wake_in(RtThread **list, RtThread *t, uint32_t res) {
     wait_unlink(list, t);
+    if (t->wkind == W_LOCK) g_wait_locks--;
     t->wkind = W_NONE;
     t->woke = 1;
     t->wres = res;
@@ -103,6 +112,7 @@ void wake_sync_waiters(void) {
 
 static void wait_enqueue(RtThread **list, RtThread *t, int kind, uint64_t seq) {
     t->wkind = kind;
+    if (kind == W_LOCK) g_wait_locks++;
     t->woke = 0;
     t->wseq = seq;
     t->next = *list;
@@ -118,18 +128,24 @@ static int g_wait_ns = -1;
 
 // Sleeps until woken or ns pass (ns < 0: no limit), holding m, which guards list (t is on it).
 static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **list) {
-    uint64_t now = kern_now_ns();
-    int forever = ns < 0 || (uint64_t)ns > UINT64_MAX - now;
-    uint64_t deadline = forever ? 0 : now + (uint64_t)ns;
+    // Check ns < 0 before reading the clock: infinite waits never need a deadline.
+    int forever = ns < 0;
+    uint64_t deadline = 0;
+    if (!forever) {
+        uint64_t now = kern_now_ns();
+        if ((uint64_t)ns > UINT64_MAX - now) forever = 1;
+        else deadline = now + (uint64_t)ns;
+    }
     if (!t->woke) simtrace("gwb", t->handle, 0, 0);   // MKW_SIMTRACE: guest thread a blocks on a guest object
     while (!t->woke) {
         if (forever) {
             plat_cond_wait(&t->cv, m);
             continue;
         }
-        now = kern_now_ns();
+        uint64_t now = kern_now_ns();
         if (now >= deadline) {
             wait_unlink(list, t);
+            if (t->wkind == W_LOCK) g_wait_locks--;
             t->wkind = W_NONE;
             simtrace("gwe", t->handle, 0, 1);   // MKW_SIMTRACE: c=1, the wait timed out
             return R_TIMEOUT;
@@ -154,6 +170,7 @@ uint32_t block_inner(RtThread *t, int kind, int64_t ns) {   // holding G
     wait_enqueue(&g_wait, t, kind, ++g_wseq);
     if (ns == 0) {
         wait_unlink(&g_wait, t);
+        if (t->wkind == W_LOCK) g_wait_locks--;
         t->wkind = W_NONE;
         return R_TIMEOUT;
     }
@@ -178,10 +195,17 @@ AddrQueue addr_queue(uint64_t addr) {
     return (AddrQueue){&g_aq[i].m, &g_aq[i].head};
 }
 
-// WaitForAddress's wait, holding q.m (and returning holding it).
+// WaitForAddress's wait, holding q.m (and returning with q.m unlocked).
 uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns) {
-    if (q.m == &G) return block(t, W_ADDRESS, ns);
-    if (ns == 0) return R_TIMEOUT;
+    if (q.m == &G) {
+        uint32_t r = block(t, W_ADDRESS, ns);
+        plat_mutex_unlock(q.m);
+        return r;
+    }
+    if (ns == 0) {
+        plat_mutex_unlock(q.m);
+        return R_TIMEOUT;
+    }
     t->waker = 0;
     wait_enqueue(q.list, t, W_ADDRESS, __atomic_add_fetch(&g_aseq, 1, __ATOMIC_RELAXED));
     plat_mutex_unlock(q.m);
@@ -196,7 +220,6 @@ uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns) {
     lock();
     core_take(t);
     unlock();
-    plat_mutex_lock(q.m);
     return r;
 }
 
@@ -234,6 +257,7 @@ void lock_acquire_for(RtThread *t, uint64_t addr, uint32_t tag) {
     }
     acct(t, S_LOCK);
     t->wobj = v & ~WAITERS_BIT;
+    if (t->wkind != W_LOCK) g_wait_locks++;
     t->wkind = W_LOCK;
     t->waddr = addr;
     t->wtag = tag;
@@ -272,6 +296,7 @@ void thr_link(RtThread *t) {   // holding G
 }
 
 void thr_free(RtThread *t) {   // holding G; t has exited and its handle is closed
+    g_svcs_exited += t->svcs;
     for (RtThread **p = &g_all; *p; p = &(*p)->all)
         if (*p == t) {
             *p = t->all;
@@ -330,6 +355,7 @@ void thread_main(void *p) {
     unlock();
     Cpu *c = t->cpu;
     c->sp = t->stack_top & ~15ull;
+    rt_fpcr_sync(c);   // the creator's FPCR (kernel_svc.c CreateThread) on this host thread
     if (!plat_setjmp(t->exit_jmp)) {
         rt_call(c, t->entry, 1, t->arg);
         char d[128];

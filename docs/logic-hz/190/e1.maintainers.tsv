@@ -1,0 +1,40 @@
+site	verdict	const_site	kind	value	note
+main+0x1982a0	OUT	-	-	-	pool/stack pop: [x12+0x50] is the element count, array at +0x58 indexed by the new count (disasm 1982a0-1982b4)
+main+0x20ce2c	TICK	-	-	-	cooldown at +0x130 set to 10 (1 if flag 0x24000) f_70020ab90.c:1728, -1 while idle :1410; no reader in this class found; test: order; repeats: no
+main+0x276fc8	OUT	-	-	-	ring-buffer pop: +0x120 count, +0x11c head, +0x118 capacity (f_70000276f20.c:64-75)
+main+0x2ed36c	TICK	-	-	-	debounce at +0x1f0: reloaded to 4 while flag byte[8]&1 (f_70002eca00.c:912), counts down once flag clears; at 0 releases handle (:903-906); test: eq; repeats: yes (idempotent, also fires at <1; guard w>0)
+main+0x2f47a8	OUT	-	-	-	refcount at +4 with mutex: ++ at f_70002f4700.c:23, -- and release at 0 (:37-40)
+main+0x2f4b14	OUT	-	-	-	refcount at +4 (same pattern as 2f47a8): f_70002f4a80.c:20,32-35
+main+0x355630	TICK	-	-	-	countdown +0x538 (param_1[0xa7]) guarded >0, only when vfunc slot 0x68 is the default (f_7000355300.c:689-693); setter/reader not located; test: order; repeats: n/a
+main+0x355f84	TICK	-	-	-	timer +0x33c gated by flag byte +0x308==1; at 0 clears the flag (f_7000355300.c:104-109); setter not located; test: eq; repeats: no (flag cleared, guard 0<x)
+main+0x3565dc	TICK	-	-	-	timer +0x2b0 (param_1[0x56]) gated by flag +0x2ad==1: <1 calls f_70020d2b20, reaching 0 calls vfunc 0x468(3,0) (f_7000355300.c:117-127); test: eq; repeats: yes at <1 (guard w>0)
+main+0x39ff0c	TICK	-	-	-	6-step timer +0x358 set to 6 at the event (disasm 3a010c-3a0110); at <0 clears flags +0x30 and moves on (3a0150-3a0154); test: order; repeats: no (flags cleared)
+main+0x3fbf74	TICK	-	-	-	180-step timer +0x2e78: set to 0xb4 when flag byte +0x31d==1, -1 per step, cleared to 0 on reset (f_70003f7b80.c:358-370,328); no reader found statically; test: order; repeats: n/a
+main+0x405b64	TICK	-	-	-	hold timer +0x3314 reloaded to 0xf while flag 0x10000 is held, counts down after; at <=0 clears the flag (f_7000402260.c:955-968, disasm 405b74); test: eq; repeats: no (flag cleared)
+main+0x48b1bc	TICK	-	-	-	random-duration timer +0x2fc (value drawn between two table values f_700048aff0.c:236-262); reaching 0 sets state uVar23=2 (:456-459); test: eq; repeats: yes at 0 with step 0 (guard w>0)
+main+0x4a4e4c	TICK	-	-	-	grace timer +0xe0 (param_1[0x38]) while >0 sets flags 0x1005 and ramps outputs (f_70004a0fc0.c:4929-4943); setter not found (no direct store); test: order; repeats: n/a
+main+0x4ae5bc	TICK	-	-	-	step timer +0x1c (param_1[7]): when <1 a new duration (0x14, table values, 0x40...) is chosen and stored at ae5c4 (f_70004ae590.c:38-361); test: order; repeats: no (reloaded; a few branches reload 0)
+main+0x530a10	OUT	-	-	-	free-list pop: +0xb00 count, array +0xb08 indexed by new count, under mutex (f_70005309a0.c:76-82)
+main+0x57c288	OUT	-	-	-	nesting depth counter param_2[0x26]: +1 on entry (f_700057bf50.c:173,347), max recorded (:187), -1 on exit (:256)
+main+0x57c6c0	OUT	-	-	-	same depth counter as 57c288 (f_700057bf50.c:527)
+main+0x5972b4	OUT	-	-	-	pool stack pop: +0x160 count, array +0x168 (f_7000596980.c:987-990; push at :1172)
+main+0x59730c	OUT	-	-	-	pool stack pop: +0x190 count, array +0x198 (f_7000596980.c:998-1003)
+main+0x59ebd8	OUT	-	-	-	stack pop: +0x78 count, array +0x80 indexed by new count (disasm 59ebd4-59ebe8; push f_700059dc30.c:898-901)
+main+0x5c013c	UNSURE	-	-	-	+0x210 is decremented inside a per-item loop (f_70005bef10.c:405, iVar13!=0) so it drops n-1 per step; setter/reader not found, unclear if time
+main+0x5c2948	TICK	-	-	-	countdown +0x25c: while >0 or not yet at 0 the update block runs, arrival at 0 takes the other branch (f_70005c2860.c:123-125,162); setter not located; test: eq; repeats: no
+main+0x5ca7a0	TICK	-	-	-	effect delay +0xbc: reaching 0 spawns the effect once (f_70005ca280.c:467-481); test: eq; repeats: yes at 0 with step 0 (guard w>0)
+main+0x608ac0	OUT	-	-	-	list remove: +0x18 element count, array +0x20, vfunc 0x18 on the removed element (disasm 608a9c-608ac8)
+main+0x64c5fc	TICK	-	-	-	countdown +0x194 (set elsewhere): while >0 it decrements and +0x198 grows +1.0 per step up to 45 (f_7000649a70.c:2743-2750; that +-1.0 is a per-step amount, not in input); test: order; repeats: n/a
+main+0x64d050	TICK	-	-	-	state-1 countdown +0x1e0 loaded with 10 (0xa00000001 write :2820ff), <1 ends the state (f_7000649a70.c:2840-2844); +1 arm in state 0 is main+0x64cdcc; test: order; repeats: no (state reset to -1)
+main+0x672fe4	TICK	-	-	-	stick-idle timeout +0x44 loaded from data uRam700378d2c0 when |stick|>0.05, <=0 resets the motion state (f_70006723b0.c:235-240,303-309); test: eq; repeats: yes (idempotent reset)
+main+0x685c00	TICK	-	-	-	periodic timer +0x3c: <1 reloads 90 (0x5a) and fires an event, else -1 (f_7000685650.c:1407-1426); test: order; repeats: no (reloaded)
+main+0x70f7f0	OUT	-	-	-	container size at +0x108 (container at +0xf8, size at +0x10) decremented before a call on it (disasm 70f7ec-70f800); not time
+main+0x757c5c	TICK	-	-	-	per-item cooldown +0x104 set to 10 (757aec) or 0x28 (764b1c), -1 over item lists, gates with >0 (f_7000757b60.c:1837-1840, disasm 757ab8-757ac0); 2nd list arm is 757c8c; test: order; repeats: n/a
+main+0x75bf4c	OUT	-	-	-	ring queue pop: +0x30 count, +0x2c cursor wrapped by capacity +0x30 of the owner (csinc) (disasm 75bf40-75bf68)
+main+0x773d14	OUT	-	-	-	list remove: +0x18 count after vfunc 0x18 on the removed element (disasm 773cf0-773d1c)
+main+0x9c6ab8	OUT	-	-	-	pool pop: +0x78 count, array +0x80 (f_70009c6940.c:51-57)
+main+0xba2dc4	OUT	-	-	-	pool pop under mutex: +8 count, array +0x10 (f_7000ba2da0.c:15-20)
+main+0xbd79f4	TICK	-	-	-	5-step hold +0x38 set to 5 at the event (f_7000bd77e0.c:91), -1 per step otherwise (:99-100); reader not located; same function smooths with k=0.05/0.1 via f_448d50; test: order; repeats: n/a
+main+0x757c8c	TICK	-	-	-	EXTRA: second list arm of the +0x104 cooldown (subs w11,w11,#1; b.ge store): same field as 757c5c; test: order; repeats: n/a
+main+0x64cdcc	TICK	-	-	-	EXTRA: +1 arm of +0x1e0 in state 0 (add w8,w9,#1): counts steps, state moves on when old value>=5 (4 < iVar20) or stick>=0.5 (f_7000649a70.c:2827-2830); test: order; repeats: no
+main+0xbd79d8	TICK	-	-	-	EXTRA: +1 per step of +0x40 (reset to 0 at the event f_7000bd77e0.c:90, add at :97); consumer not located; test: order; repeats: n/a

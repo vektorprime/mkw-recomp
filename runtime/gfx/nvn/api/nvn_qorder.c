@@ -33,15 +33,26 @@
 #define EV_MAX 512
 #define RUNS_MAX 4
 #define SLOTS_MAX 64
+#define PIECE_EV_INLINE 8
+#define PIECE_POOL_MAX 256
+#define FESLOT_POOL_MAX (SLOTS_MAX * 2)
 
 // A held submission's ops: ranges of its recording copies, not copied. Those copies live until the replay is past the
 // submission (nvn_api_cmd.c: used_at, zombies), and the replay waits at the episode's first held submission until the
 // episode closes, so they outlive every reference here. Copying them into pieces and the stream cost the game's threads
 // 0.81 ms a frame of the 1.72 the order took (sim2-qtime2, 2-player race: 167 + 138 ms per 375 frames).
-// ev: its event ops in order (nvn_sub_evop, from the submit's walk), nev -1: walked op by op.
-typedef struct Piece { struct Piece *next; const uint8_t *p; size_t n; const uint8_t **ev; int nev; } Piece;
+// ev: its event ops in order (nvn_sub_evop, from the submit's walk), nev -1: walked op by op. Up to PIECE_EV_INLINE
+// pointers live inline in ev_inline so held pieces avoid heap allocations under qo.
+typedef struct Piece {
+    struct Piece *next;
+    const uint8_t *p;
+    size_t n;
+    const uint8_t **ev;
+    int nev;
+    const uint8_t *ev_inline[PIECE_EV_INLINE];
+} Piece;
 typedef struct { const void *queue; Piece *head, *tail; size_t pos; } Run;      // pos: head's wait not met
-typedef struct { void *slot; int attached, decided; uint64_t h; } FeSlot;       // h 0: empty
+typedef struct FeSlot { struct FeSlot *next; void *slot; int attached, decided; uint64_t h; } FeSlot;   // h 0: empty
 typedef struct { const uint8_t *p, *end; } Span;
 
 static PlatMutex qo = PLAT_MUTEX_INIT;
@@ -50,6 +61,12 @@ static Run runs[RUNS_MAX];
 static int nruns;
 static FeSlot *slots[SLOTS_MAX];
 static int nslots;
+// Freelists under qo: held episodes allocate and free pieces and FeSlots every frame, so reusing them avoids hitting
+// the CRT allocator while holding qo.
+static Piece *piece_pool;
+static int piece_pool_n;
+static FeSlot *slot_pool;
+static int slot_pool_n;
 // The episode's stream: ranges of recording copies, and queue marks (p NULL: q's), copied once at its end.
 typedef struct { const uint8_t *p; size_t n; const void *q; } OSpan;
 typedef struct { op_hdr h; p_queue q; } QMark;
@@ -65,8 +82,15 @@ static uint64_t st_out_ns, st_piece_bytes;   // copying the stream into its reco
 // shadow-map runs MKW_SHADOW_DRAWS counts (vk_exec_draw.c: one per player's view), published by the replay thread:
 // unknown starts ordered, a frame without a run keeps the last choice, 60 frames in a row with one run leave the
 // order and a second run in a frame brings it back at once. The choice never changes while an episode is open.
+// Each change of the choice is logged with the frame the replay was drawing when its view count changed and the frame
+// the game is on when the order follows: the frames between them were sent with the old choice. They are what #856's
+// review left to check (the first frames of a split-screen race sent as a census before the second view is seen).
 static int player_views = 2;
-void nvn_qorder_views(int views) { __atomic_store_n(&player_views, views, __ATOMIC_RELAXED); }
+static uint64_t views_frame;   // the frame the replay was drawing when player_views last changed (0: never)
+void nvn_qorder_views(int views) {
+    if (__atomic_exchange_n(&player_views, views, __ATOMIC_RELAXED) != views)
+        __atomic_store_n(&views_frame, __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, __ATOMIC_RELAXED);
+}
 
 static int mode(void) {
     static int m = -1;
@@ -84,6 +108,15 @@ static int ev_slot(volatile uint32_t *val) {   // the event's slot (taken if new
     for (int n = 0; n < EV_MAX; n++, k = (k + 1) % EV_MAX) {
         if (ev[k].val == val) return (int)k;
         if (!ev[k].val) return ev[k].val = val, ev[k].v = *val, (int)k;
+    }
+    return -1;
+}
+
+static int ev_find(volatile uint32_t *val) {   // the event's slot if tracked, -1 otherwise (never inserts)
+    uint32_t k = (uint32_t)(((uintptr_t)val >> 2) * 0x9E3779B1u) % EV_MAX;
+    for (int n = 0; n < EV_MAX; n++, k = (k + 1) % EV_MAX) {
+        if (ev[k].val == val) return (int)k;
+        if (!ev[k].val) return -1;
     }
     return -1;
 }
@@ -180,7 +213,7 @@ static void out_clear(void) { st_bytes -= out.n, out.k = 0, out.n = 0, out.queue
 
 // The stream, copied once into a replay-only recording (the copies it refers to are alive: see Piece).
 static uint64_t out_handle(void) {
-    uint64_t t0 = kern_now_ns();
+    uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
     uint8_t *d = nvn_stream_alloc(out.n), *w = d;
     for (int i = 0; i < out.k; i++) {
         const OSpan *s = &out.s[i];
@@ -191,27 +224,55 @@ static uint64_t out_handle(void) {
         }
         w += s->n;
     }
-    st_out_ns += kern_now_ns() - t0;
+    if (t0) st_out_ns += kern_now_ns() - t0;
     return nvn_stream_commit(d, out.n);
 }
 
 static Piece *piece_new(const uint8_t *p, const uint8_t *end) {   // at the submit: its event ops from nvn_sub_evop
-    Piece *pc = malloc(sizeof *pc);
-    if (!pc) rt_fatal("nvn: out of memory (held submission)");
-    *pc = (Piece){NULL, p, (size_t)(end - p), NULL, -1};
+    Piece *pc = piece_pool;
+    if (pc) piece_pool = pc->next, piece_pool_n--;
+    else if (!(pc = malloc(sizeof *pc))) rt_fatal("nvn: out of memory (held submission)");
+    pc->next = NULL, pc->p = p, pc->n = (size_t)(end - p), pc->ev = NULL, pc->nev = -1;
     st_piece_bytes += pc->n;
     if (nvn_sub_nevop >= 0) {
-        int k = 0;
-        for (int i = 0; i < nvn_sub_nevop; i++) k += nvn_sub_evop[i] >= p && nvn_sub_evop[i] < end;
-        if (k && !(pc->ev = malloc(sizeof *pc->ev * (size_t)k))) rt_fatal("nvn: out of memory (held submission)");
+        pc->ev = pc->ev_inline;
         pc->nev = 0;
-        for (int i = 0; i < nvn_sub_nevop; i++)
-            if (nvn_sub_evop[i] >= p && nvn_sub_evop[i] < end) pc->ev[pc->nev++] = nvn_sub_evop[i];
+        for (int i = 0; i < nvn_sub_nevop; i++) {
+            const uint8_t *e = nvn_sub_evop[i];
+            if (e < p || e >= end) continue;
+            if (pc->nev == PIECE_EV_INLINE && pc->ev == pc->ev_inline) {
+                int k = pc->nev;
+                for (int j = i; j < nvn_sub_nevop; j++) k += nvn_sub_evop[j] >= p && nvn_sub_evop[j] < end;
+                const uint8_t **buf = malloc(sizeof *buf * (size_t)k);
+                if (!buf) rt_fatal("nvn: out of memory (held submission)");
+                memcpy(buf, pc->ev_inline, sizeof *buf * PIECE_EV_INLINE);
+                pc->ev = buf;
+            }
+            pc->ev[pc->nev++] = e;
+        }
+        if (!pc->nev) pc->ev = NULL;
     }
     return pc;
 }
 
-static void piece_free(Piece *pc) { free(pc->ev), free(pc); }
+static void piece_free(Piece *pc) {
+    if (pc->ev != pc->ev_inline) free(pc->ev);
+    if (piece_pool_n < PIECE_POOL_MAX) pc->next = piece_pool, piece_pool = pc, piece_pool_n++;
+    else free(pc);
+}
+
+static FeSlot *slot_new(void) {
+    FeSlot *s = slot_pool;
+    if (s) slot_pool = s->next, slot_pool_n--;
+    else if (!(s = malloc(sizeof *s))) rt_fatal("nvn: out of memory (held submission)");
+    *s = (FeSlot){0};
+    return s;
+}
+
+static void slot_free(FeSlot *s) {
+    if (slot_pool_n < FESLOT_POOL_MAX) s->next = slot_pool, slot_pool = s, slot_pool_n++;
+    else free(s);
+}
 
 static void run_push(Run *r, Piece *pc) {
     if (r->tail) r->tail->next = pc;
@@ -279,12 +340,12 @@ static void schedule(void) {
 
 static void fill(FeSlot *s) {   // its content decided and its back-end slot known
     gfx_backend()->held_fill(s->slot, &s->h, s->h ? 1 : 0);
-    free(s);
+    slot_free(s);
 }
 
 // No queue waits: the first held submission gets the stream, the others nothing.
 static void close_episode(void) {
-    uint64_t t0 = kern_now_ns();
+    uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
     uint64_t h = out.n ? out_handle() : 0;
     for (int i = 0; i < nslots; i++) {
         FeSlot *s = slots[i];
@@ -292,7 +353,7 @@ static void close_episode(void) {
         if (s->attached) fill(s);
     }
     nslots = 0, out.n = 0, out.k = 0, out.queue = NULL;
-    st_close_ns += kern_now_ns() - t0;
+    if (t0) st_close_ns += kern_now_ns() - t0;
 }
 
 static int force(void) {   // qo held: every queue on, the oldest waiting one past its wait whenever all of them wait
@@ -330,15 +391,25 @@ static void log_line(void) {
 }
 
 int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **fe) {
-    int m = mode(), held = 0;
-    uint64_t t0 = kern_now_ns();
+    int m = mode(), held = 0, perf = (rt_trace & RT_TRACE_PERF) != 0;
+    uint64_t t0 = perf ? kern_now_ns() : 0;
     plat_mutex_lock(&qo);
-    uint64_t t1 = kern_now_ns();
-    st_lock_ns += t1 - t0;
+    uint64_t t1 = perf ? kern_now_ns() : 0;
+    if (perf) st_lock_ns += t1 - t0;
     log_line();
     // Never change auto's choice during an open episode: finish its held work in order first.
     static int auto_order = 1;
-    if (m == 3 && !nslots) auto_order = __atomic_load_n(&player_views, __ATOMIC_RELAXED) > 1;
+    if (m == 3 && !nslots) {
+        int views = __atomic_load_n(&player_views, __ATOMIC_RELAXED);
+        if ((views > 1) != auto_order) {
+            uint64_t at = __atomic_load_n(&views_frame, __ATOMIC_RELAXED), now = gfx_frame_next();
+            rt_log("nvn: queue order %s at the game's frame %llu: %d view%s drawn since the replay's frame %llu, %lld "
+                   "frames sent with the old choice (MKW_QUEUE_WAITS=auto)", views > 1 ? "on" : "off",
+                   (unsigned long long)now, views, views > 1 ? "s" : "", (unsigned long long)at,
+                   at ? (long long)(now - at) : -1ll);
+        }
+        auto_order = views > 1;
+    }
     int order = m == 3 ? auto_order : RT_KNOB_ON(m);
     if (!order) {
         if (nslots) force();   // (the B block ended)
@@ -371,19 +442,25 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
         if (held) {
             if (!was_open) st_episodes++;
             st_held++;
-            FeSlot *s = calloc(1, sizeof *s);
-            if (!s) rt_fatal("nvn: out of memory (held submission)");
-            slots[nslots++] = s;
-            *fe = s;
-            if (!nruns) close_episode();
+            if (!nruns) {
+                // This submit closed an already-open episode: slots[0] gets the ordered stream and this submit's own
+                // fence is empty, so skip FeSlot + submit_held + nvn_qorder_attach (a second qo lock and Held alloc).
+                close_episode();
+                *fe = NULL;
+            } else {
+                FeSlot *s = slot_new();
+                slots[nslots++] = s;
+                *fe = s;
+            }
         }
     }
-    st_ns += kern_now_ns() - t1;
+    if (perf) st_ns += kern_now_ns() - t1;
     plat_mutex_unlock(&qo);
     return held;
 }
 
 void nvn_qorder_attach(void *fe, void *slot) {
+    if (!fe) return;
     FeSlot *s = fe;
     plat_mutex_lock(&qo);
     s->slot = slot, s->attached = 1;
@@ -393,13 +470,15 @@ void nvn_qorder_attach(void *fe, void *slot) {
 
 void nvn_event_cpu_signal(volatile uint32_t *val) {   // the event's memory is its value again
     plat_mutex_lock(&qo);
-    for (int k = 0; k < EV_MAX; k++)
-        if (ev[k].val == val) ev[k].v = *val;
-    if (nruns) {
-        int before = nruns;
-        schedule();
-        st_cpu += (uint64_t)(before - nruns);
-        if (!nruns) close_episode();
+    int k = ev_find(val);
+    if (k >= 0) {
+        ev[k].v = *val;
+        if (nruns) {
+            int before = nruns;
+            schedule();
+            st_cpu += (uint64_t)(before - nruns);
+            if (!nruns) close_episode();
+        }
     }
     plat_mutex_unlock(&qo);
 }

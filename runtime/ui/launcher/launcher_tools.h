@@ -15,3 +15,12 @@ typedef struct {
 // the package has no Python (a development build).
 int tool_start(const char *exe_dir, int job, const char *script, const char *const *args);
 ToolState tool_state(void);   // a copy, any time
+
+// Import a save (discussion #984): the job id both start screens show the result under (after their JOB_BACKUP 1 and
+// JOB_STEAM 2). save_import_pick asks for the folder (browse_dialog); save_import_poll, once a frame on the UI thread,
+// starts saves.py import for the player with the folder picked since, after logging it. 1 when it started.
+enum { TOOL_JOB_SAVE_IMPORT = 3 };
+void save_import_pick(void *sdl_window, const char *title);
+int save_import_poll(const char *exe_dir, const char *player_dir, const char *backups, const char *player_name);
+// The row's note in the menu language: what it does, or the last import's result (*bad: a failure).
+void save_import_note(const ToolState &job, const char *player_name, char *out, size_t cap, bool *bad);

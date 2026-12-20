@@ -100,7 +100,7 @@ def test_fetch_good_bad_and_kept(server, monkeypatch, tmp_path, capsys):
 def test_shipped_table_is_well_formed():
     libs = load_libs()
     rows = libs.table()
-    assert {r.feature for r in rows} == {"dlss", "dlssg", "fsr3", "fsr3fg", "renhdrum"}
+    assert {r.feature for r in rows} == {"dlss", "dlssg", "fsr3", "fsr3fg", "renhdrum", "gamepads"}
     for r in rows:
         assert r.url.startswith("https://") and len(r.sha256) == 64 and r.size > 0
 
@@ -123,3 +123,18 @@ def test_fetch_retries_transient_network_error(server, monkeypatch, tmp_path, ca
     code, out = run(libs, monkeypatch, tmp_path, server, capsys, "fetch", "--features", "good", "--dir", str(dest))
     assert code == 0 and attempts == 2 and out[-2:] == ["ready good.dll", "done"]
     assert (dest / "good.dll").read_bytes() == GOOD
+
+
+def test_refresh_fetches_absent_or_older_and_keeps_the_pinned(server, monkeypatch, tmp_path, capsys):
+    """prepare.py's gamepad mappings: fetched when absent, fetched again when another sha256 is there (an older pin),
+    kept when they match, and no events on the setup's stdout (the start screen reads its progress there)."""
+    libs = load_libs()
+    run(libs, monkeypatch, tmp_path, server, capsys, "missing", "--features", "good", "--dir", str(tmp_path))  # table
+    dest = tmp_path / "game"
+    assert libs.refresh("good", dest, "windows") == ["good.dll"]
+    assert (dest / "good.dll").read_bytes() == GOOD
+    assert libs.refresh("good", dest, "windows") == []
+    (dest / "good.dll").write_bytes(b"the mappings of an older pin")
+    assert libs.refresh("good", dest, "windows") == ["good.dll"]
+    assert (dest / "good.dll").read_bytes() == GOOD
+    assert capsys.readouterr().out == ""

@@ -9,6 +9,7 @@ What it does is scripted in FAKE_MKW (JSON), all optional:
   noise_ms    AR(1) noise of the interval (2)       seed      its seed (0)
   fatal_at    frame of a FATAL and exit 1           crash_at  frame of a SIGSEGV with no line
   hang_at     frame the frames stop at (ctl still answers)
+  freeze_at   frame the whole process stops at (ctl reads on and answers nothing)
   close_at    frame the window is closed at
   black       the screen command writes a black image (else a grey one)
 """
@@ -28,7 +29,7 @@ fps = cfg.get("fps", 400)
 base = cfg.get("base_ms", 33.3)
 race_frame = cfg.get("race_frame", 60)
 rng = random.Random(cfg.get("seed", 0))
-state = {"frame": 0, "exit": False}
+state = {"frame": 0, "exit": False, "frozen": False}
 
 
 def log(msg: str) -> None:
@@ -50,6 +51,8 @@ def ctl_reader(path: str) -> None:
     while True:
         with open(path) as f:
             for line in f:
+                if state["frozen"]:
+                    continue
                 cmd, *args = line.split()
                 fr = state["frame"]
                 if cmd == "frame":
@@ -90,7 +93,8 @@ def main() -> None:
     t0 = time.monotonic()
     frame = 0
     while True:
-        if frame == cfg.get("hang_at"):
+        if frame == cfg.get("hang_at") or frame == cfg.get("freeze_at"):
+            state["frozen"] = frame == cfg.get("freeze_at")
             while True:
                 time.sleep(1)
         frame += 1

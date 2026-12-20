@@ -17,7 +17,10 @@ described the state of five days before. Checks, on the files git tracks (index)
      the README still at 11 511).
   6. A note, not a refusal, when a translation of the README (docs/i18n/README.<lang>.md) was made from an older
      README.md than the one committed (tools/docs/i18n_readme.py --check; Adrià 13/11/2026: it warns).
-  7. The table of docs/project/performance.md is sorted by version, then by internal resolution (perf_table.py --check).
+  7. docs/project/performance.tsv has its columns, numbers where they go and its rows sorted by version, then by
+     internal resolution (perf_runs.py --check), and performance.md's summaries are the cog block of it.
+  8. The readings of the open batches of docs/logic-hz/ are well formed (frames_batches.py --check: contributors send
+     them by pull request and the CI has no game to check more) and each folder's table is the cog block of them.
 
 Usage: uv run tools/docs/check.py          (tools/git/pre-commit and the CI run it; exit 1 lists every problem)
 """
@@ -167,8 +170,28 @@ def check_progress(staged: set[str]) -> list[str]:
 
 
 def check_perf_table() -> list[str]:
-    r = subprocess.run([sys.executable, str(ROOT / "tools/docs/perf_table.py"), "--check"], capture_output=True, text=True)
-    return [r.stderr.strip().removeprefix("docs: ")] if r.returncode else []
+    r = subprocess.run([sys.executable, str(ROOT / "tools/docs/perf_runs.py"), "--check"], capture_output=True, text=True)
+    errors = [ln.removeprefix("docs: ") for ln in r.stderr.strip().splitlines()] if r.returncode else []
+    cog, out = Cog(), io.StringIO()
+    cog.set_output(stdout=out, stderr=out)
+    if cog.main(["cog", "--check", "-I", str(ROOT / "tools" / "docs"), str(ROOT / "docs/project/performance.md")]) != 0:
+        errors.append("docs/project/performance.md: summary out of date; run `uv run cog -r -I tools/docs docs/project/performance.md`")
+    return errors
+
+
+def check_logic_hz() -> list[str]:
+    sys.path.insert(0, str(ROOT / "tools/analisis/bin"))
+    import frames_batches
+
+    errors = []
+    for readme in sorted((ROOT / "docs/logic-hz").glob("*/README.md")):
+        errors += frames_batches.check(readme.parent.name)
+        cog, out = Cog(), io.StringIO()
+        cog.set_output(stdout=out, stderr=out)
+        if cog.main(["cog", "--check", "-I", str(ROOT / "tools/analisis/bin"), str(readme)]) != 0:
+            rel = readme.relative_to(ROOT)
+            errors.append(f"{rel}: table out of date; run `uv run cog -r -I tools/analisis/bin {rel}`")
+    return errors
 
 
 def note_translations() -> None:
@@ -185,7 +208,7 @@ def note_translations() -> None:
 def main() -> int:
     files = git("ls-files", "-z")
     staged = set(git("diff", "--cached", "--name-only", "--diff-filter=AM"))
-    errors = check_folders(tree(files)) + check_links(files) + check_progress(staged) + check_readme() + check_perf_table() + check_roadmap()
+    errors = check_folders(tree(files)) + check_links(files) + check_progress(staged) + check_readme() + check_perf_table() + check_roadmap() + check_logic_hz()
     for e in errors:
         print(f"docs: {e}", file=sys.stderr)
     note_translations()

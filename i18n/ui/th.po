@@ -682,6 +682,17 @@ msgctxt "UI_MENU_REFLEX_BOOST"
 msgid "On + Boost"
 msgstr "เปิด + Boost"
 
+msgctxt "UI_MENU_ANTILAG"
+msgid "AMD Anti-Lag 2"
+msgstr "AMD Anti-Lag 2"
+
+msgctxt "UI_MENU_ANTILAG_DESC"
+msgid ""
+"Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
+"Radeon GPUs only."
+msgstr ""
+"เริ่มแต่ละเฟรมให้ช้าที่สุดเท่าที่ GPU ยอม เพื่อให้สิ่งที่คุณกดขึ้นจอเร็วขึ้น เฉพาะ GPU AMD Radeon"
+
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"
 msgstr "อัปสเกลด้วย AI"
@@ -702,14 +713,24 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr "ดาวน์โหลด %s แล้ว: ใช้งานได้หลังรีสตาร์ต"
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named "
+"amd_fidelityfx_upscaler_vk.so goes in the game folder and is used from the next start; until then "
+"FSR 3.1 runs in its place."
+msgstr ""
+"AMD ไม่ได้เผยแพร่ FSR 4 สำหรับ Linux ให้วางไลบรารีบิลด์ Vulkan ชื่อ amd_fidelityfx_upscaler_vk.so "
+"ไว้ในโฟลเดอร์เกม แล้วจะใช้ตั้งแต่การเปิดครั้งถัดไป ระหว่างนี้ FSR 3.1 จะทำงานแทน"
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
 "Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX "
-"GPUs) or AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD "
-"stays sharp."
+"GPUs), AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and "
+"steadier edges than the game's own scaling; the HUD stays sharp."
 msgstr ""
-"เรนเดอร์การแข่งที่ความละเอียดต่ำลงแล้วสร้างขึ้นใหม่จากหลายเฟรม: NVIDIA DLSS (GPU RTX) หรือ AMD "
-"FSR 3.1 (GPU ใดก็ได้) ขอบคมและนิ่งกว่าการขยายภาพของเกมเอง และ HUD ยังคมชัด"
+"เรนเดอร์การแข่งที่ความละเอียดต่ำลงแล้วสร้างขึ้นใหม่จากหลายเฟรม: NVIDIA DLSS (GPU RTX), AMD FSR "
+"3.1 (GPU ใดก็ได้) หรือ AMD FSR 4 (GPU Radeon ที่ไลบรารีรองรับ) "
+"ขอบคมและนิ่งกว่าการขยายภาพของเกมเอง และ HUD ยังคมชัด"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
 msgid "Upscaling quality"
@@ -717,10 +738,10 @@ msgstr "คุณภาพการอัปสเกล"
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, "
-"Balanced 58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced 58 "
+"%, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
-"สัดส่วนของความละเอียดหน้าจอที่ใช้เรนเดอร์การแข่ง: เนทีฟ (DLAA) 100 %, คุณภาพ 67 %, สมดุล 58 %, "
+"สัดส่วนของความละเอียดหน้าจอที่ใช้เรนเดอร์การแข่ง: เนทีฟ 100 %, คุณภาพ 67 %, สมดุล 58 %, "
 "ประสิทธิภาพ 50 %, ประสิทธิภาพสูงสุด 33 % มีผลเมื่อเริ่มเกมครั้งถัดไป"
 
 msgctxt "UI_MENU_TQ_NATIVE"
@@ -742,6 +763,10 @@ msgstr "ประสิทธิภาพ"
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
 msgstr "ประสิทธิภาพสูงสุด"
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
+msgstr "AA แบบเนทีฟ"
 
 msgctxt "UI_MENU_DLSS_PRESET"
 msgid "DLSS model"
@@ -1043,6 +1068,27 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "เซอร์ราวด์ 5.1"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "เพลงหน้าจอเริ่มเกม"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"ต้นฉบับเล่นเพลงหน้าจอเริ่มของเกม สุ่มจะเลือกเพลงเมนูหนึ่งเพลงทุกครั้งที่เปิดเกม (เพลงหน้าจอเริ่ม "
+"แบบไม่มีท่อนเปิดเครื่องทองเหลือง เลือกสนาม ชม และรีเพลย์) มีผลเมื่อเปิดครั้งถัดไป"
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "ต้นฉบับ"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "สุ่ม"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "ปิดเสียงเมื่อไม่ได้โฟกัส"
@@ -1155,6 +1201,27 @@ msgid ""
 msgstr ""
 "ปิด: เกมจะไม่รับคีย์บอร์ดและเมาส์ (ใช้ได้เฉพาะคอนโทรลเลอร์) และเคอร์เซอร์เมาส์จะเป็นอิสระ กด Esc "
 "เพื่อเปิดเมนูนี้ได้เหมือนเดิม"
+
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "หน้าจอสัมผัส"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "หน้าจอสัมผัส (Steam Deck, แล็ปท็อป) ใช้ได้เหมือนของเครื่องเกม: เกมจะเห็นนิ้วของคุณบนภาพ"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "ใช้เมาส์เป็นหน้าจอสัมผัส"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr ""
+"ปุ่มซ้ายของเมาส์จะแตะหน้าจอตรงตำแหน่งเคอร์เซอร์ กล้องด้วยเมาส์จะปิดระหว่างที่เปิดตัวเลือกนี้"
 
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
@@ -1294,6 +1361,18 @@ msgid ""
 "On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
 "touchpad does nothing."
 msgstr "เปิด: กดทัชแพดของ DualShock 4 หรือ DualSense เพื่อเปิดหรือปิดเมนูนี้ ปิด: ทัชแพดไม่ทำอะไร"
+
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc เปิดเมนู"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"เปิด: Esc เปิดเมนูนี้ได้เหมือน F1 ปิด: เปิดได้ด้วย F1 เท่านั้น สำหรับฟรอนต์เอนด์อย่าง LaunchBox "
+"ที่ออกจากเกมด้วย Esc เมื่อเมนูเปิดอยู่ Esc ยังใช้ย้อนกลับได้"
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1917,6 +1996,10 @@ msgctxt "UI_BIND_FPCAM"
 msgid "First-Person Camera"
 msgstr "กล้องมุมมองบุคคลที่หนึ่ง"
 
+msgctxt "UI_BIND_SHAKE"
+msgid "Shake Controller"
+msgstr "เขย่าคอนโทรลเลอร์"
+
 msgctxt "UI_BIND_DESC_A"
 msgid "Accelerate; confirm in menus."
 msgstr "เร่งเครื่อง; ยืนยันในเมนู"
@@ -1995,6 +2078,18 @@ msgstr ""
 "สลับกล้องแข่งระหว่างด้านหลังรถคาร์ตกับที่นั่งคนขับ เหมือนกล้องมุมมองบุคคลที่หนึ่งในแท็บหน้าจอ "
 "ใช้ได้ทั้งปุ่มคีย์บอร์ด ปุ่มจอย และปุ่มพวงมาลัยแข่งรถ ปุ่มที่ตั้งไว้จะไม่ส่งไปถึงเกมอีก: "
 "ใช้ปุ่มเมาส์และ F2 ถึง F5 ไม่ได้"
+
+msgctxt "UI_BIND_DESC_SHAKE"
+msgid ""
+"While held, the game reads your controller as being shaken, for controllers without motion "
+"sensors. Controllers with them (DualSense, DualShock 4, Switch controllers) can also just be "
+"shaken. A key, a mouse button or a controller button, which then no longer reaches the game; F2 "
+"to F5 cannot be used."
+msgstr ""
+"ขณะกดค้าง เกมจะอ่านคอนโทรลเลอร์ของคุณว่ากำลังถูกเขย่า "
+"สำหรับคอนโทรลเลอร์ที่ไม่มีเซ็นเซอร์จับการเคลื่อนไหว ส่วนรุ่นที่มี (DualSense, DualShock 4, "
+"คอนโทรลเลอร์ Switch) เขย่าได้เลย ใช้ปุ่มคีย์บอร์ด ปุ่มเมาส์ หรือปุ่มคอนโทรลเลอร์ "
+"ซึ่งจะไม่ส่งไปถึงเกมอีก; ใช้ F2 ถึง F5 ไม่ได้"
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
@@ -3439,6 +3534,48 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "สำรอง"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "นำเข้าเซฟ"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr ""
+"แทนที่เซฟของ %s ด้วยเซฟจากอีมูเลเตอร์หรือเครื่องมือสำรองข้อมูล: เลือกโฟลเดอร์ที่มี Play "
+"อยู่ข้างใน ระบบจะสำรองเซฟปัจจุบันไว้ก่อน"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "เลือกโฟลเดอร์"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "นำเข้าแล้ว เซฟเดิมอยู่ในการสำรอง: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "นำเข้าแล้ว"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "ไม่มีเซฟใน %s: เลือกโฟลเดอร์ที่มีโฟลเดอร์ Play อยู่ข้างใน"
+
+#. An import of the player's own save folder or one of its backups.
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "โฟลเดอร์นั้นเป็นเซฟของผู้เล่นนี้อยู่แล้ว"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"
@@ -3479,22 +3616,16 @@ msgctxt "UI_TOOLS_STEAM_DONE"
 msgid "Added to Steam"
 msgstr "เพิ่มลง Steam แล้ว"
 
-#. After Add to Steam while Steam runs.
-msgctxt "UI_TOOLS_STEAM_RESTART"
-msgid "Added: restart Steam to see it"
-msgstr "เพิ่มแล้ว รีสตาร์ต Steam เพื่อดู"
+#. Why Add to Steam did nothing: Steam writes its own list of games over the file while it runs.
+msgctxt "UI_TOOLS_STEAM_RUNNING"
+msgid "Steam is open: close it, then add the game again"
+msgstr "Steam เปิดอยู่: ปิด Steam ก่อน แล้วเพิ่มเกมอีกครั้ง"
 
 #. After Add to Steam, when only some profiles could be updated.
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_TOOLS_STEAM_PARTIAL"
 msgid "Updated %d of %d Steam profiles"
 msgstr "อัปเดตโปรไฟล์ Steam แล้ว %d จาก %d"
-
-#. After Add to Steam, when only some profiles could be updated and Steam is running.
-#. printf format: keep every %... conversion, in the same order.
-msgctxt "UI_TOOLS_STEAM_PARTIAL_RESTART"
-msgid "Updated %d of %d Steam profiles. Restart Steam to see the shortcut."
-msgstr "อัปเดตโปรไฟล์ Steam แล้ว %d จาก %d รีสตาร์ท Steam เพื่อดูทางลัด"
 
 #. Why Add to Steam failed.
 msgctxt "UI_TOOLS_STEAM_NONE"
@@ -4418,6 +4549,23 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "สูงขึ้น"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "อัตราเฟรมของเมนู"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr ""
+"อัตรารีเฟรชของเมนูใหม่ในเกมขณะเปิดอยู่ แยกจากอัตราเฟรมของเกม \"เหมือนเกม\" "
+"จะวาดเมนูเฉพาะตอนที่เกมแสดงเฟรม"
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "เหมือนเกม"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"
@@ -4433,3 +4581,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "ลองใช้"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "กำลังเตรียมเชเดอร์"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "กำลังโหลดเชเดอร์..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "กำลังสร้างไลบรารีเชเดอร์ (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "กำลังสร้างไปป์ไลน์ (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"การเปิดเกมครั้งแรกและครั้งแรกหลังอัปเดตไดรเวอร์จะสร้างข้อมูลกราฟิก การเปิดครั้งถัดไปจะเร็วขึ้น "
+"ปิดหน้าต่างได้อย่างปลอดภัย"

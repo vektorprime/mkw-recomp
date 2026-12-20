@@ -6,6 +6,7 @@ Tests of [`runtime/cpu/`](../../../runtime/cpu/), mirrored from the source tree 
 
 | File | What it checks |
 |---|---|
+| `test_cpu.py` | runtime/cpu/cpu.h's RtImports: the game code of mkwgame.dll (-DRT_GAME_IMPORTS) calls the runtime through a table the runtime fills when it loads the library (core/boot/gamelib.c), not through an import of mkw.exe. |
 | `test_dispatch.py` | The dispatch's slow path and its fatal error (runtime/cpu/dispatch.c), cut out of the source with model host functions and setjmp owners: |
 | `test_hostfn.py` | The host depth around a host function call (runtime/cpu/hostfn.c hostfn_tracked), cut from the source with model guest threads: |
 | `test_sjlj.py` | A guest longjmp back into its setjmp caller (runtime/cpu/sjlj.c rt_sj_owner, rt_sj_resume), built whole with model owners: a lifted longjmp's BR x30 lands mid-function, and dispatch hands that address to rt_sj_resume, which jumps back to the owner's host frame so its body continues at c->pc (5dbc49d7, discussion 193: 1.8.0 in Thai longjmped out of its text code). |

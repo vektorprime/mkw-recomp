@@ -42,7 +42,7 @@ enum { NVN_C24_BYTES = 256 };
 typedef struct {
     p_bind_buf ssbo[6][16], ubo[6][18];
     uint64_t tex[6][128], img[6][32];
-    uint8_t c24[6][NVN_C24_BYTES];
+    uint8_t c24[2][NVN_C24_BYTES];
 } VkExec;
 static struct {
     uint8_t c0[3][VK_C0_BYTES];
@@ -81,7 +81,7 @@ static int rt_ab(void) { return 0; }
 static VkExec ex;
 
 static void push(int st, uint8_t first) {
-    for (int i = 0; i < NVN_C24_BYTES; i++) ex.c24[st][i] = (uint8_t)(first + i);
+    for (int i = 0; i < NVN_C24_BYTES; i++) ex.c24[st == NVN_STAGE_CS][i] = (uint8_t)(first + i);
 }
 
 int main(int argc, char **argv) {
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     if (!strcmp(s, "c24")) {   // a vertex stage's bank, the same again, then changed
         push(NVN_STAGE_VS, 7);
         VkDescriptorBufferInfo a = c24_info(&ex, NVN_STAGE_VS);
-        int ok = !memcmp(arena + a.offset, ex.c24[NVN_STAGE_VS], NVN_C24_BYTES);
+        int ok = !memcmp(arena + a.offset, ex.c24[NVN_STAGE_VS == NVN_STAGE_CS], NVN_C24_BYTES);
         VkDescriptorBufferInfo same = c24_info(&ex, NVN_STAGE_VS);
         push(NVN_STAGE_VS, 9);
         VkDescriptorBufferInfo b = c24_info(&ex, NVN_STAGE_VS);

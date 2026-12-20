@@ -1,5 +1,8 @@
-// MKW_GPU_CLOCKS (auto|peak|standard|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on the Steam
-// Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere): on Linux the
+// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on
+// the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
+// adaptive, Linux only: the standard pstate, the peak while the render thread waits for the GPU, vk_pstate_adapt.h; not
+// a default anywhere yet: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
+// below, and it is unmeasured on the Deck in this game): on Linux the
 // clocks of an AMD GPU held at a stable pstate for the whole run, through the kernel's context op
 // AMDGPU_CTX_OP_SET_STABLE_PSTATE on a context of our own (libdrm_amdgpu, loaded at run time; the op the profilers
 // use, no root needed). The kernel drops it when the process ends.
@@ -46,11 +49,15 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include "platform.h"
+#include "vk_pstate_adapt.h"
+
 enum { PSTATE_NONE = 0, PSTATE_STANDARD = 1, PSTATE_PEAK = 4 };   // AMDGPU_CTX_STABLE_PSTATE_* (amdgpu_drm.h)
+enum { MODE_AB = -1, MODE_ADAPT = -2 };
 enum { OP_SET_STABLE_PSTATE = 6 };                                // AMDGPU_CTX_OP_SET_STABLE_PSTATE
 
 static struct {
-    int mode;                 // PSTATE_* held, or -1 (ab: switched each block)
+    int mode;                 // PSTATE_* held, MODE_AB (switched each block) or MODE_ADAPT (vk_pstate_adapt.h)
     int set;                  // the pstate set now
     void *ctx;                // amdgpu_context_handle
     int (*op)(void *ctx, uint32_t op, uint32_t flags, uint32_t *out);
@@ -168,8 +175,32 @@ static int mode_from_cfg(const char *e, int discrete, int deck) {
     if (!e || !*e || !strcmp(e, "auto")) return discrete ? PSTATE_PEAK : deck ? PSTATE_STANDARD : PSTATE_NONE;
     if (!strcmp(e, "peak") || !strcmp(e, "1")) return PSTATE_PEAK;
     if (!strcmp(e, "standard")) return PSTATE_STANDARD;
-    if (!strcmp(e, "ab")) return -1;
+    if (!strcmp(e, "ab")) return MODE_AB;
+    if (!strcmp(e, "adaptive")) return MODE_ADAPT;
     return PSTATE_NONE;
+}
+
+// MKW_GPU_CLOCKS=adaptive: a tick every half second on a thread of its own, as amdgpu takes 5-11 ms to change the
+// state (Longshot, Steam Deck OLED), so no frame waits for it. The share is the render thread's wait for GPU fences
+// over the tick (perf_fence_total).
+static void adapt_worker(void *arg) {
+    (void)arg;
+    PstateAdapt a;
+    uint64_t t = kern_now_ns(), f = perf_fence_total();
+    pstate_adapt_init(&a, (int64_t)t);
+    while (S.ctx) {
+        plat_sleep_ms(ADAPT_TICK_NS / 1000000);
+        uint64_t t1 = kern_now_ns(), f1 = perf_fence_total();
+        double share = t1 > t ? (double)(f1 - f) / (double)(t1 - t) : 0;
+        t = t1, f = f1;
+        int was = a.state, want = pstate_adapt_tick(&a, (int64_t)t1, share);
+        if (want == was) continue;
+        apply(want);
+        if (want == PSTATE_PEAK)
+            rt_log("vk: GPU clocks: adaptive: peak (the render thread waited for the GPU %.1f%% of the last look; held "
+                   "%.0f s before the standard is tried again)", a.share * 100, a.hold / 1e9);
+        else rt_log("vk: GPU clocks: adaptive: standard (tried after %.0f s at the peak)", a.hold / 1e9);
+    }
 }
 
 static int has_pci_bus_info(VkPhysicalDevice phys) {
@@ -241,14 +272,25 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     const char *why = "";
     if (!open_ctx(node, &why)) { rt_log("vk: GPU clocks: no amdgpu context of our own (%s); amdgpu chooses them", why); return; }
     if (S.mode > 0) apply(S.mode);
+    if (S.mode == MODE_ADAPT) {
+        apply(PSTATE_STANDARD);
+        if (S.ctx && !plat_thread_spawn(adapt_worker, NULL, "gpu clocks", 0)) {
+            rt_log("vk: GPU clocks: no thread for MKW_GPU_CLOCKS=adaptive; held at the standard stable pstate");
+            return;
+        }
+        if (S.ctx)
+            rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
+                   "the GPU more than %.0f%% of the time (MKW_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
+        return;
+    }
     if (S.ctx)
         rt_log("vk: GPU clocks held at the %s stable pstate%s (MKW_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
                "half busy at its lowest clock)", S.mode == PSTATE_STANDARD ? "standard" : "peak",
-               S.mode < 0 ? " in the B blocks" : "");
+               S.mode == MODE_AB ? " in the B blocks" : "");
 }
 
 void vk_pstate_frame(void) {
-    if (S.mode < 0 && S.ctx) apply(rt_ab() ? PSTATE_PEAK : PSTATE_NONE);
+    if (S.mode == MODE_AB && S.ctx) apply(rt_ab() ? PSTATE_PEAK : PSTATE_NONE);
     if (P.dir[0] && ++P.frames % 300 == 0) power_check();
 }
 

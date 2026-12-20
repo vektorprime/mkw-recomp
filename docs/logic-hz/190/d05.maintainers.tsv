@@ -1,0 +1,110 @@
+site	verdict	const_site	kind	value	note
+main+0x26f7e4	OUT	-	-	-	Ring/queue element count (+0x918 vs capacity +0x910, base +0x908): cmp+b.ge before the +1 (disasm 0x26f7d0-0x26f7e8); array cursor, not time
+main+0x26fb40	OUT	-	-	-	Ring/queue element count (+0x918 vs capacity +0x910, base +0x908): cmp+b.ge before the +1 (disasm 0x26f7d0-0x26f7e8); array cursor, not time
+main+0x270324	OUT	-	-	-	per-render-frame uniform-buffer slot index +0x14 (f_700026fc10.c:304 read, :440 +1 once per image, tbnz w0,#2 skips); selects ring slot, not logic time
+main+0x270a28	OUT	-	-	-	Cursor into array of 0xa0-byte records (+0x120 is the record index, memcpy at 0x270a94, reset 0x27076c); upload list, not time
+main+0x273b60	OUT	-	-	-	Slot cursor into a record array: stores at [x8+0x60..0x80] then +1 of the cursor (disasm 0x273b38-0x273b64); not time
+main+0x276430	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x276694	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x2766e4	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x27684c	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x276928	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x2769cc	OUT	-	-	-	Pool/list element counts (+0x48 intrusive list count, +0x30 ring count vs cap +0x28) or loop index; disasm 0x276430-0x2769cc; not time
+main+0x27993c	OUT	-	-	-	Ring buffer write count (+0x880, wrap with +0x9d0/+0x9d4 at 0x279914-0x279928); queue cursor, not time
+main+0x27e04c	OUT	-	-	-	Dynamic array push: store at [arr+n*8] guarded by n<cap (+0x11c) then +1 (disasm 0x27e034-0x27e050, 0x27e104-0x27e128); not time
+main+0x27e124	OUT	-	-	-	Dynamic array push: store at [arr+n*8] guarded by n<cap (+0x11c) then +1 (disasm 0x27e034-0x27e050, 0x27e104-0x27e128); not time
+main+0x29a564	OUT	-	-	-	Free-list stack pointer under mutex (+0xae0 count, +0xae8 array, LockMutex around): pop sub/push add (disasm 0x29a550-0x29ac54); pool count
+main+0x29abbc	OUT	-	-	-	Free-list stack pointer under mutex (+0xae0 count, +0xae8 array, LockMutex around): pop sub/push add (disasm 0x29a550-0x29ac54); pool count
+main+0x29ac50	OUT	-	-	-	Free-list stack pointer under mutex (+0xae0 count, +0xae8 array, LockMutex around): pop sub/push add (disasm 0x29a550-0x29ac54); pool count
+main+0x29ad00	OUT	-	-	-	Free-list stack pointer under mutex (+0xae0 count, +0xae8 array, LockMutex around): pop sub/push add (disasm 0x29a550-0x29ac54); pool count
+main+0x2aa6dc	OUT	-	-	-	Ring buffer count dec (+0x17f0 with cap +0x17e8, csinc wrap at 0x2aa6e4-0x2aa6e8); queue pop, not time
+main+0x2ab2c4	OUT	-	-	-	Ring buffer count dec (+0x918 with cap +0x910, csinc wrap at 0x2ab2cc-0x2ab2d0); queue pop, not time
+main+0x2c32c8	OUT	-	-	-	map node count +0x58 after node alloc/link (f_70002c31f0.c:~51 param_1[0x16]++); not time
+main+0x2c3378	OUT	-	-	-	map node count +0x58 after node alloc/link (f_70002c31f0.c second loop); not time
+main+0x2c33a0	OUT	-	-	-	per-key delta -1 on a map node (+0x1c, f_70002c31f0.c second loop, key counted by a multiset); not time
+main+0x2c33b0	OUT	-	-	-	per-key delta +1 on a map node (+0x1c, f_70002c31f0.c:34 first loop); not time
+main+0x2c6ef0	TICK	-	-	-	frames since state entry (+0x234): reset 0 at f_70002c6d40.c:121, +1 per update at :201, tested 4 < n < 0x1e at :128-129 selects the color path. test: order. repeats: no (n is monotonic)
+main+0x2c85cc	OUT	-	-	-	Array push cursor (+0x1b0 vs cap +0x1a8, disasm 0x2c85b0-0x2c85d0); not time
+main+0x2c8b14	OUT	-	-	-	+0x5b4 consecutive-steps counter (state==4, f_70002c7c20.c:849, reset :854) but fields.py --off 0x5b4 shows no reader besides these writes in main: write-only; ldp pair readers not checked
+main+0x2c8b38	OUT	-	-	-	+0x5b8 consecutive-steps counter (f_70002c7c20.c:851, reset :856) with a 0.2 float gate; no other reader found (fields.py --off 0x5b8: only 0x2c8934/0x2c8b34/0x2c9074 = list count); write-only
+main+0x2c8fd4	OUT	-	-	-	list element count -1 (+0x38) after node unlink (f_70002c7c20.c:938); not time
+main+0x2c9078	OUT	-	-	-	pool/list element count -1 on node unlink (f_70002c7c20.c:1004, ldp/stp unlink before); not time
+main+0x2c9938	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm e.g. 0x2c9920-0x2c9944); refcount of a handle, not time
+main+0x2c9a54	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm e.g. 0x2c9920-0x2c9944); refcount of a handle, not time
+main+0x2c9f04	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm e.g. 0x2c9920-0x2c9944); refcount of a handle, not time
+main+0x2c9fdc	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm e.g. 0x2c9920-0x2c9944); refcount of a handle, not time
+main+0x2ca138	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm e.g. 0x2c9920-0x2c9944); refcount of a handle, not time
+main+0x2cbb5c	OUT	-	-	-	+0x248 counts consecutive steps while flag [+0x199]&1, reset 0 when [0x1b8]<1 (f_70002c93c0.c:1556-1562); only consumer tests ==1 (first step, :1568-1570), so step count at N does not change it
+main+0x2cbd68	OUT	-	-	-	+0x120 is never reset in the 0x2c-range (only writer 0x2cbd6c); bumped at flag bit7 and compared >=1 to clear it (f_70002c93c0.c:2592): first-time latch, not a duration. Doubtful: reset elsewhere not checked
+main+0x2cc208	OUT	-	-	-	+0x24c is a generation stamp written into per-slot tables to flag changes (f_70002c93c0.c:1568-1593, reset 0 at :1610); compared with !=, not a time
+main+0x2ce1a4	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm 0x2ce190-0x2ce1b0); refcount of a handle, not time
+main+0x2ce248	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm 0x2ce190-0x2ce1b0); refcount of a handle, not time
+main+0x2ce3c4	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm 0x2ce190-0x2ce1b0); refcount of a handle, not time
+main+0x2ce4c0	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm 0x2ce190-0x2ce1b0); refcount of a handle, not time
+main+0x2ce61c	OUT	-	-	-	Reference count: [obj+8]++ after devirt check (ldr vtable; cmp) then passes handle {ptr,id} (disasm 0x2ce190-0x2ce1b0); refcount of a handle, not time
+main+0x2e1480	OUT	-	-	-	Ring cursor +0x30 wrap via csinc against count (disasm 0x2e1480-0x2e148c); array cursor
+main+0x2e149c	OUT	-	-	-	Sequence number +0x34: w9+1 with csinc skipping 0 (disasm 0x2e149c-0x2e14a8); id/generation, not time
+main+0x2e1850	OUT	-	-	-	Intrusive list element count (+0x38) after node link (disasm 0x2e1830-0x2e1854); not time
+main+0x2e1b68	OUT	-	-	-	Intrusive list element count (+0xa8) after unlink (disasm 0x2e1b48-0x2e1b6c); not time
+main+0x2e3b78	OUT	-	-	-	Intrusive list element count (+0x90 beside ldp/stp node unlink at 0x2e3b58-0x2e3b7c); not time
+main+0x2e4038	OUT	-	-	-	Intrusive list element count (+0x90 after node link at 0x2e4020-0x2e403c); not time
+main+0x2e545c	OUT	-	-	-	Dynamic array push: store at [arr+n*8] guarded by n<cap (+0x1274) then +1 (disasm 0x2e5440-0x2e5460); not time
+main+0x2eda30	TICK	-	-	-	UI ease timer +0x1f4 counted to duration +0x1f8 (int, f_70002eca00.c:734-737), eased as (t/dur)^2 into scale (:735). Saturating +1. test: order. repeats: no (saturates, no state change)
+main+0x2f7b18	OUT	-	-	-	Intrusive list element count (+0x60) next to node link stp/str (disasm 0x2f7b00-0x2f7b1c); not time
+main+0x2f7b4c	OUT	-	-	-	Intrusive list element count (+0x60) next to node link stp/str (disasm 0x2f7b00-0x2f7b1c); not time
+main+0x2fa118	TICK	-	-	-	interval counter +0x1b8 counted up to period +0x1bc (f_70002fa0d0.c:41-46), at >= period fires event and reset to 0 (:60). Called once per update. test: order. repeats: no (reset to 0)
+main+0x2fa404	OUT	-	-	-	Intrusive list element count (+0x538, node unlink ldp/stp at 0x2fa3dc-0x2fa3f4, then -1 at 0x2fa404); not time
+main+0x2fa854	OUT	-	-	-	Ring buffer write cursor under mutex (+0x5b4/+0x5b8 vs cap +0x600/+0x610, csel wrap, strh to buffer; disasm 0x2fa838-0x2fa860); event log, not time
+main+0x2fa890	OUT	-	-	-	Ring buffer write cursor under mutex (+0x5b4/+0x5b8 vs cap +0x600/+0x610, csel wrap, strh to buffer; disasm 0x2fa838-0x2fa860); event log, not time
+main+0x2fa97c	OUT	-	-	-	Ring buffer write cursor under mutex (+0x5b4/+0x5b8 vs cap +0x600/+0x610, csel wrap, strh to buffer; disasm 0x2fa838-0x2fa860); event log, not time
+main+0x2fa9b8	OUT	-	-	-	Ring buffer write cursor under mutex (+0x5b4/+0x5b8 vs cap +0x600/+0x610, csel wrap, strh to buffer; disasm 0x2fa838-0x2fa860); event log, not time
+main+0x2fec74	OUT	-	-	-	Epoch/generation number (f_70002fea10.c:145 +1, wraps to 1 at :146-147; :117 compares it with a latch +0x55c to run the first pass of an epoch); sequence number, not a duration
+main+0x319490	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3194a4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3194d4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319504	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319534	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3195a4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3195b4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3195e4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319614	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319644	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3196b4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3196c4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3196f4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319724	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319754	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3197c4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3197d4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319804	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319834	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319864	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3198d4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3198e4	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319914	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319944	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319974	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3199e0	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x3199f0	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319a20	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319a50	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x319a80	OUT	-	-	-	Array push cursor of a {cap,ptr,count@0x10} buffer (cap check cmp w9,w8 then csel; disasm 0x31946c-0x31950c) or buffer swap count; not time
+main+0x31e278	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e398	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e608	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e658	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e680	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e734	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e784	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e7cc	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e7d8	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e89c	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e8c0	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e90c	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e9ac	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x31e9e8	OUT	-	-	-	Array push cursor / write index of {cap,ptr,count@0x10} vertex-like buffers (ldp s0,s1 positions stored at [x8]); disasm 0x31e26c-0x31e9e8; not time
+main+0x33a460	OUT	-	-	-	Ring buffer write count (+0x9d8 vs cap +0x9d0, base +0x9c8 / +0xb30 vs +0xb28): cmp b.ge then +1 (disasm 0x33a444-0x33a468); not time
+main+0x33a614	OUT	-	-	-	Ring buffer write count (+0x9d8 vs cap +0x9d0, base +0x9c8 / +0xb30 vs +0xb28): cmp b.ge then +1 (disasm 0x33a444-0x33a468); not time
+main+0x33d184	OUT	-	-	-	Intrusive list count (+0x1a0 after unlink ldp/stp at 0x33d164-0x33d17c) or array push w/ cap check (0x33d3e8-0x33d3f8); not time
+main+0x33d3f8	OUT	-	-	-	Intrusive list count (+0x1a0 after unlink ldp/stp at 0x33d164-0x33d17c) or array push w/ cap check (0x33d3e8-0x33d3f8); not time
+main+0x2ed9d4	TICK	-	-	-	EXTRA. UI ease timer +0x1fc counted to 60 (cmp #0x3b b.gt saturate; f_70002eca00.c:727-730), used as (t/60)^2 scale at :728. add w8,w8,#1. test: order. repeats: no (saturates)

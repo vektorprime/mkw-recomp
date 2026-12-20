@@ -159,6 +159,11 @@ void wheel_rows(void) {
         return;
     }
     opt_group(UI_MENU_WHEEL);
+    if (w.off) {   // read as a gamepad (MKW_WHEEL=0): its name and the switch that makes it a wheel again
+        opt_info("##wheel_dev", w.name, "", UI_MENU_WHEEL_DEVICE_DESC);
+        opt_toggle("MKW_WHEEL", UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC);
+        return;
+    }
     char label[128], value[96];
     snprintf(value, sizeof value, menu_text(UI_MENU_WHEEL_LIVE), w.angle, w.steer * 100);
     snprintf(label, sizeof label, "%s (%s)", w.name, menu_text(w.ffb ? UI_MENU_WHEEL_FFB_YES : UI_MENU_WHEEL_FFB_NO));

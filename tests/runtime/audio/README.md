@@ -8,6 +8,8 @@ Tests of [`runtime/audio/`](../../../runtime/audio/), mirrored from the source t
 |---|---|
 | `test_audio_mixer_adpcm.c` | The program `test_audio_mixer_adpcm.py` builds |
 | `test_audio_mixer_adpcm.py` | DSP-ADPCM voices (runtime/audio/audio_mixer.c, its "voice decoding" section) against an exact decode of the same random buffers (tests/runtime/audio/test_audio_mixer_adpcm.c), built with the C compiler at hand. |
+| `test_audio_reverb.py` | Reverb3d 5.1 center write in runtime/audio/audio_reverb.c, cut from the real source. |
+| `test_audio_reverb_early.py` | Reverb3d surround early reflections route each delay tap to its channel and LFE. |
 | `test_audio_tags.py` | Music, effects and voices told apart by the sound file a voice's samples were read from (runtime/audio/audio_tags.c), cut out of the source with stubbed settings and locks (discussion #834: separate music and effects volumes): |
 | `test_audren_update.c` | The program `test_audren_update.py` builds |
 | `test_audren_update.py` | The actual audren RequestUpdate path (tests/runtime/audio/test_audren_update.c) fed synthetic REV11/REV15 voice records. |
