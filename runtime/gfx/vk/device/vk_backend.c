@@ -493,11 +493,29 @@ uint64_t gfx_replayed_submits(void) {
     return v;
 }
 
+static uint64_t g_spike_ns;
 static uint64_t submit_sync(const uint64_t *handles, int n) {
+    if (!g_spike_ns) {
+        vk_sync_start();
+        vk_present_drain();
+        vk_texture_new_submit();
+        return vk_sync_submit(handles, n);
+    }
+    uint64_t t0 = plat_now_ns();
     vk_sync_start();
+    uint64_t t1 = plat_now_ns();
     vk_present_drain();
+    uint64_t t2 = plat_now_ns();
     vk_texture_new_submit();
-    return vk_sync_submit(handles, n);
+    uint64_t t3 = plat_now_ns();
+    uint64_t r = vk_sync_submit(handles, n);
+    uint64_t t4 = plat_now_ns();
+    if (t4 - t0 >= g_spike_ns)
+        rt_log("vk: submit_sync breakdown frame %llu: total=%.1f ms (sync_start=%.1f drain=%.1f tex_new_sub=%.1f sync_submit=%.1f)",
+               (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED),
+               (double)(t4 - t0) / 1e6, (double)(t1 - t0) / 1e6, (double)(t2 - t1) / 1e6,
+               (double)(t3 - t2) / 1e6, (double)(t4 - t3) / 1e6);
+    return r;
 }
 
 // The replay reached a held submission: its handles come when the other queue's submit that its waits need does
@@ -560,6 +578,9 @@ static void replay_main(void *arg) {
     perf_replay_thread();
     const char *de = cfg_get("MKW_REPLAY_DELAY_US");
     uint64_t delay_ns = de ? strtoull(de, NULL, 10) * 1000 : 0;
+    const char *se = cfg_get("MKW_REPLAY_SPIKE_MS");
+    uint64_t spike_ns = se && *se ? strtoull(se, NULL, 10) * 1000000ull : 0;
+    g_spike_ns = spike_ns;
     if (delay_ns) rt_log("vk: the replay waits %llu us before each submission (MKW_REPLAY_DELAY_US)", (unsigned long long)(delay_ns / 1000));
     plat_mutex_lock(&rl);
     for (;;) {
@@ -575,6 +596,7 @@ static void replay_main(void *arg) {
         r_busy = 1;
         plat_cond_broadcast(&rcv);
         plat_mutex_unlock(&rl);
+        uint64_t sp0 = spike_ns ? plat_now_ns() : 0, sp_held = 0;
         // The number recording copies are freed by (r_submit_done): the item's own place in the queue. A held one takes
         // the number of the later submission it waited for, whose own item is still queued behind it: counted as done
         // by that number, its copies were freed while the replay was yet to read them (sim2-ahead-chk2: with the game a
@@ -582,7 +604,9 @@ static void replay_main(void *arg) {
         uint64_t done_no = it.submit_no;
         if (it.kind == RI_SUBMIT && it.held) {
             uint64_t h0 = cpuctr_on() ? kern_now_ns() : 0;
+            uint64_t sh0 = spike_ns ? plat_now_ns() : 0;
             held_wait(it.held);
+            if (spike_ns) sp_held = plat_now_ns() - sh0;
             if (h0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_HELD, kern_now_ns() - h0);
             it.h = it.held->h, it.n = it.held->n, it.take = it.held->take;
             if (it.held->submit_no > it.submit_no) it.submit_no = it.held->submit_no;   // it holds work submitted since
@@ -620,6 +644,17 @@ static void replay_main(void *arg) {
             vk_tex_timing_frame(frame);
             present_image(it.tex, it.has_crop ? it.crop : NULL, it.at, it.queued, frame, it.value);
             vk_tl_present(it.value, frame);
+        }
+        if (spike_ns) {
+            uint64_t sp_dt = plat_now_ns() - sp0;
+            if (sp_dt >= spike_ns) {
+                const char *kn = it.kind == RI_SUBMIT ? "SUBMIT" : it.kind == RI_RELEASE ? "RELEASE"
+                    : it.kind == RI_TEXREG ? "TEXREG" : it.kind == RI_SAMPREG ? "SAMPREG" : "PRESENT";
+                rt_log("vk: replay spike frame %llu kind=%s total=%.1f ms held=%.1f ms val=%llu sub=%llu",
+                       (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED),
+                       kn, (double)sp_dt / 1e6, (double)sp_held / 1e6,
+                       (unsigned long long)it.value, (unsigned long long)it.submit_no);
+            }
         }
         if (w0) vk_tl_replay_time(it.kind == RI_SUBMIT ? VK_TL_SUBMIT : it.kind == RI_RELEASE ? VK_TL_RELEASE
                                   : it.kind == RI_PRESENT ? VK_TL_PRESENT : VK_TL_REG, (int64_t)plat_now_ns() - w1);
