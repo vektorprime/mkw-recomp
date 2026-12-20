@@ -31,6 +31,11 @@
 #include "platform/platform.h"
 #include "sha256.h"
 
+#if defined(__linux__)
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 #define NH 65536                     // RomFS handle slots
 #define READ_CHUNK (64u << 20)       // largest single read
 #define HASH_CHUNK (8u << 20)
@@ -53,7 +58,6 @@ static uint32_t handle_ovl[NH];      // overlay slot + 1 of an open handle, 0 = 
 static PlatFile *handle_file[NH];    // the handle's open file: an overlay's, a loose file's or the shared package
 static uint64_t handle_base[NH];     // where the file starts in handle_file (a package's raw file), else 0
 static uint8_t *handle_mem[NH];      // a .nup zstd file, decompressed at open (handle_file NULL)
-static struct AsyncJob *handle_async[NH];  // pending/completed background .bwav open (MKW_ROMFS_ASYNC_SOUND)
 static struct BwavEntry *handle_bwav[NH];  // refcounted entry in the small .bwav LRU cache (MKW_BWAV_CACHE_MIB)
 static uint8_t handle_cat[NH];       // audio_tags.h category of the file (music, effects, voices): its reads tag memory
 static Pack *package;                // the RomFS is a packed dump; its rows are package_rows, in index order
@@ -79,7 +83,9 @@ static double now_s(void) { return (double)plat_now_ns() / 1e9; }
 
 // ---- bounded LRU cache for small .bwav stream files (MKW_BWAV_CACHE_MIB, default 64 MiB, max file 256 KiB)
 // Repeat drift/skid/UI/voice SFX account for ~29% of .bwav SSD stalls. Keeping small decoded clips in a small LRU
-// skips both SATA I/O and zstd decode on repeat opens without pinning multi-MB BGM tracks.
+// skips both SATA I/O and zstd decode on repeat opens without pinning multi-MB BGM tracks (12-19, 42 min: 50 % hits,
+// 48 of 64 MiB, no eviction). Preloaded clips (MKW_BWAV_PRELOAD_MIB, below) are pinned entries: in the hash, never in
+// the LRU list, counted apart from its cap and never evicted.
 #define BWAV_CACHE_MAX_FILE (256u << 10)
 #define BWAV_BUCKETS 1024
 
@@ -88,6 +94,7 @@ typedef struct BwavEntry {
     uint8_t *data;
     uint64_t size;
     int ref;
+    int pinned;                      // preloaded: not in the LRU list, never evicted
     struct BwavEntry *prev, *next;   // LRU list: head = MRU, tail = LRU
     struct BwavEntry *hnext;         // hash bucket chain
 } BwavEntry;
@@ -96,6 +103,7 @@ static PlatMutex bwav_lock = PLAT_MUTEX_INIT;
 static BwavEntry *bwav_head, *bwav_tail;
 static BwavEntry *bwav_buckets[BWAV_BUCKETS];
 static uint64_t bwav_bytes, bwav_entries, bwav_hits, bwav_misses, bwav_evicts, bwav_lookups;
+static uint64_t bwav_pinned_bytes, bwav_pinned_entries, bwav_pinned_hits;
 
 static uint64_t bwav_cache_cap(void) {
     static int64_t cached = -1;
@@ -135,16 +143,18 @@ static void bwav_lru_push_front(BwavEntry *e) {
 
 static void bwav_log_stats_locked(uint64_t cap) {
     if (bwav_lookups == 1 || bwav_lookups % 250 == 0)
-        rt_log("RomFS: .bwav cache: %llu hits / %llu misses (%.1f%%), %llu entries, %.1f / %.0f MiB, %llu evictions",
+        rt_log("RomFS: .bwav cache: %llu hits / %llu misses (%.1f%%), %llu entries, %.1f / %.0f MiB, %llu evictions; "
+               "preloaded: %llu hits, %llu entries, %.1f MiB",
                (unsigned long long)bwav_hits, (unsigned long long)bwav_misses,
                bwav_lookups ? 100.0 * (double)bwav_hits / (double)bwav_lookups : 0.0,
                (unsigned long long)bwav_entries, (double)bwav_bytes / 1048576.0, (double)cap / 1048576.0,
-               (unsigned long long)bwav_evicts);
+               (unsigned long long)bwav_evicts, (unsigned long long)bwav_pinned_hits,
+               (unsigned long long)bwav_pinned_entries, (double)bwav_pinned_bytes / 1048576.0);
 }
 
 static BwavEntry *bwav_get(uint64_t row) {
     uint64_t cap = bwav_cache_cap();
-    if (!cap) return NULL;
+    if (!cap && !__atomic_load_n(&bwav_pinned_entries, __ATOMIC_RELAXED)) return NULL;   // LRU off, nothing preloaded
     unsigned b = bwav_hash(row);
     plat_mutex_lock(&bwav_lock);
     bwav_lookups++;
@@ -153,7 +163,8 @@ static BwavEntry *bwav_get(uint64_t row) {
     if (e) {
         e->ref++;
         bwav_hits++;
-        if (e != bwav_head) {
+        if (e->pinned) bwav_pinned_hits++;
+        else if (e != bwav_head) {
             bwav_lru_remove(e);
             bwav_lru_push_front(e);
         }
@@ -171,199 +182,100 @@ static void bwav_release(BwavEntry *e) {
     plat_mutex_unlock(&bwav_lock);
 }
 
-static void bwav_put(uint64_t row, const uint8_t *src, uint64_t size) {
+// Puts row's decoded bytes (owned: malloc'd, taken on success) in the cache: 1 if taken, 0 if the caller keeps them.
+// A pinned (preloaded) entry counts against pin_cap, not the LRU's cap; pinning a row the LRU already has moves it out
+// of the LRU list instead.
+static int bwav_insert(uint64_t row, uint8_t *owned, uint64_t size, int pinned, uint64_t pin_cap) {
     uint64_t cap = bwav_cache_cap();
-    if (!cap || !src || size > BWAV_CACHE_MAX_FILE || size > cap) return;
+    if (!owned || size > BWAV_CACHE_MAX_FILE) return 0;
+    if (!pinned && (!cap || size > cap)) return 0;
     unsigned b = bwav_hash(row);
-    uint8_t *copy = malloc(size ? size : 1);
-    if (!copy) return;
-    if (size) memcpy(copy, src, size);
-
     plat_mutex_lock(&bwav_lock);
     for (BwavEntry *cur = bwav_buckets[b]; cur; cur = cur->hnext) {
-        if (cur->row == row) {
-            if (cur != bwav_head) {
-                bwav_lru_remove(cur);
-                bwav_lru_push_front(cur);
-            }
-            plat_mutex_unlock(&bwav_lock);
-            free(copy);
-            return;
-        }
-    }
-    // Evict unreferenced LRU entries until the new entry fits.
-    BwavEntry *ev = bwav_tail;
-    while (ev && bwav_bytes + size > cap) {
-        BwavEntry *prev = ev->prev;
-        if (ev->ref == 0) {
-            unsigned eb = bwav_hash(ev->row);
-            BwavEntry **pp = &bwav_buckets[eb];
-            while (*pp && *pp != ev) pp = &(*pp)->hnext;
-            if (*pp) *pp = ev->hnext;
-            bwav_lru_remove(ev);
-            bwav_bytes -= ev->size;
+        if (cur->row != row) continue;
+        if (pinned && !cur->pinned && bwav_pinned_bytes + cur->size <= pin_cap) {
+            bwav_lru_remove(cur);
+            bwav_bytes -= cur->size;
             bwav_entries--;
-            bwav_evicts++;
-            free(ev->data);
-            free(ev);
+            cur->pinned = 1;
+            bwav_pinned_bytes += cur->size;
+            bwav_pinned_entries++;
+        } else if (!cur->pinned && cur != bwav_head) {
+            bwav_lru_remove(cur);
+            bwav_lru_push_front(cur);
         }
-        ev = prev;
-    }
-    if (bwav_bytes + size > cap) {
         plat_mutex_unlock(&bwav_lock);
-        free(copy);
-        return;
+        return 0;
+    }
+    if (pinned) {
+        if (bwav_pinned_bytes + size > pin_cap) {
+            plat_mutex_unlock(&bwav_lock);
+            return 0;
+        }
+    } else {
+        // Evict unreferenced LRU entries until the new entry fits.
+        BwavEntry *ev = bwav_tail;
+        while (ev && bwav_bytes + size > cap) {
+            BwavEntry *prev = ev->prev;
+            if (ev->ref == 0) {
+                unsigned eb = bwav_hash(ev->row);
+                BwavEntry **pp = &bwav_buckets[eb];
+                while (*pp && *pp != ev) pp = &(*pp)->hnext;
+                if (*pp) *pp = ev->hnext;
+                bwav_lru_remove(ev);
+                bwav_bytes -= ev->size;
+                bwav_entries--;
+                bwav_evicts++;
+                free(ev->data);
+                free(ev);
+            }
+            ev = prev;
+        }
+        if (bwav_bytes + size > cap) {
+            plat_mutex_unlock(&bwav_lock);
+            return 0;
+        }
     }
     BwavEntry *ne = calloc(1, sizeof *ne);
     if (!ne) {
         plat_mutex_unlock(&bwav_lock);
-        free(copy);
-        return;
+        return 0;
     }
     ne->row = row;
-    ne->data = copy;
+    ne->data = owned;
     ne->size = size;
+    ne->pinned = pinned;
     ne->hnext = bwav_buckets[b];
     bwav_buckets[b] = ne;
-    bwav_lru_push_front(ne);
-    bwav_bytes += size;
-    bwav_entries++;
-    plat_mutex_unlock(&bwav_lock);
-}
-
-// ---- async sound open (MKW_ROMFS_ASYNC_SOUND, default on for .nup stream .bwav)
-// Defers pack_read_whole() from romfs_open() to background workers so OpenFile returns immediately instead of
-// blocking the calling thread on SATA SSD I/O / flush stalls. The first read waits only if the job is still running,
-// logging the open->read gap when it waits >=20 ms.
-#define ASYNC_WORKERS 2
-typedef struct AsyncJob {
-    uint64_t row;
-    int cacheable;
-    const PackEntry *e;
-    uint8_t *mem;
-    const char *err;
-    int done;
-    int cancel;
-    int read_logged;
-    uint64_t open_ns;
-    uint32_t open_tid;
-    struct AsyncJob *next;
-} AsyncJob;
-
-static PlatMutex async_lock = PLAT_MUTEX_INIT;
-static PlatCond async_cv;
-static AsyncJob *async_head, *async_tail;
-static int async_started;
-
-static int async_sound_enabled(void) {
-    static int cached = -1;
-    if (cached < 0) {
-        const char *v = cfg_get("MKW_ROMFS_ASYNC_SOUND");
-        cached = !(v && !strcmp(v, "0"));
+    if (pinned) {
+        bwav_pinned_bytes += size;
+        bwav_pinned_entries++;
+    } else {
+        bwav_lru_push_front(ne);
+        bwav_bytes += size;
+        bwav_entries++;
     }
-    return cached;
+    plat_mutex_unlock(&bwav_lock);
+    return 1;
 }
 
-static int is_async_sound_path(const char *rel) {
+// A copy of a missed row's bytes for the LRU (the open's own buffer belongs to its handle).
+static void bwav_put(uint64_t row, const uint8_t *src, uint64_t size) {
+    uint64_t cap = bwav_cache_cap();
+    if (!cap || !src || size > BWAV_CACHE_MAX_FILE || size > cap) return;
+    uint8_t *copy = malloc(size ? size : 1);
+    if (!copy) return;
+    if (size) memcpy(copy, src, size);
+    if (!bwav_insert(row, copy, size, 0, 0)) free(copy);
+}
+
+static int is_stream_bwav(const char *rel) {
     static const char prefix[] = "Sound/Resource/Stream/";
     static const char suffix[] = ".bwav";
     size_t n = strlen(rel);
     return n >= sizeof(prefix) - 1 + sizeof(suffix) - 1 &&
            !strncmp(rel, prefix, sizeof(prefix) - 1) &&
            !strcmp(rel + n - (sizeof(suffix) - 1), suffix);
-}
-
-static void async_worker(void *arg) {
-    (void)arg;
-    for (;;) {
-        plat_mutex_lock(&async_lock);
-        while (!async_head) plat_cond_wait(&async_cv, &async_lock);
-        AsyncJob *j = async_head;
-        async_head = j->next;
-        if (!async_head) async_tail = NULL;
-        int cancelled = j->cancel;
-        plat_mutex_unlock(&async_lock);
-
-        uint8_t *mem = NULL;
-        const char *err = NULL;
-        if (!cancelled) {
-            uint64_t t0 = plat_now_ns();
-            mem = pack_read_whole(package, j->e);
-            if (!mem) err = pack_read_error(package);
-            else if (j->cacheable) bwav_put(j->row, mem, j->e->size);
-            double ms = (double)(plat_now_ns() - t0) / 1e6;
-            if (mem && ms >= 20.0)
-                rt_log("RomFS: %s (%.1f MB) async-decompressed in %.0f ms", j->e->name, j->e->size / 1e6, ms);
-        }
-
-        plat_mutex_lock(&async_lock);
-        j->mem = mem;
-        j->err = err;
-        j->done = 1;
-        plat_cond_broadcast(&async_cv);
-        plat_mutex_unlock(&async_lock);
-    }
-}
-
-static void async_init_once(void *param) {
-    (void)param;
-    plat_cond_init(&async_cv);
-    int ok = 0;
-    for (int i = 0; i < ASYNC_WORKERS; i++)
-        ok += plat_thread_spawn(async_worker, NULL, "romfs async", 1u << 20);
-    async_started = ok > 0;
-    if (async_started) rt_log("RomFS: async sound open on (%d worker%s, MKW_ROMFS_ASYNC_SOUND)", ok, ok == 1 ? "" : "s");
-    else rt_log("RomFS: async sound open disabled (worker thread spawn failed)");
-}
-
-static int async_enqueue(AsyncJob *j) {
-    static PlatOnce once = PLAT_ONCE_INIT;
-    plat_once(&once, async_init_once, NULL);
-    if (!async_started) return 0;
-    plat_mutex_lock(&async_lock);
-    j->next = NULL;
-    if (async_tail) async_tail->next = j;
-    else async_head = j;
-    async_tail = j;
-    plat_cond_signal(&async_cv);
-    plat_mutex_unlock(&async_lock);
-    return 1;
-}
-
-static uint8_t *async_wait_job(AsyncJob *j) {
-    uint64_t r0 = plat_now_ns();
-    plat_mutex_lock(&async_lock);
-    while (!j->done) plat_cond_wait(&async_cv, &async_lock);
-    int log_it = !j->read_logged;
-    j->read_logged = 1;
-    uint8_t *mem = j->mem;
-    const char *err = j->err;
-    plat_mutex_unlock(&async_lock);
-    if (log_it) {
-        double wait_ms = (double)(plat_now_ns() - r0) / 1e6;
-        if (wait_ms >= 20.0) {
-            double gap_ms = (double)(r0 - j->open_ns) / 1e6;
-            const char *same = plat_thread_id() == j->open_tid ? "same" : "other";
-            rt_log("RomFS: %s read waited %.0f ms for async open (open->read gap %.0f ms, %s thread)",
-                   j->e->name, wait_ms, gap_ms, same);
-        }
-    }
-    if (!mem && err && !strcmp(err, PACK_NO_MEMORY))
-        rt_fatal("RomFS: %s in %s cannot be read: out of memory (close other programs, or see the log's memory lines)",
-                 j->e->name, loose_root);
-    if (!mem)
-        rt_fatal("RomFS: %s in %s does not decompress (%s)", j->e->name, loose_root, err ? err : "unknown");
-    return mem;
-}
-
-static void async_cancel_and_free(AsyncJob *j) {
-    plat_mutex_lock(&async_lock);
-    j->cancel = 1;
-    while (!j->done) plat_cond_wait(&async_cv, &async_lock);
-    uint8_t *mem = j->mem;
-    plat_mutex_unlock(&async_lock);
-    free(mem);
-    free(j);
 }
 
 // ---- positional reads
@@ -974,38 +886,111 @@ uint32_t romfs_mount(const char *name) {
     return 0;
 }
 
+// ---- sound effect preload (MKW_BWAV_PRELOAD_MIB, default 48; 0 turns it off)
+// The game reads a stream .bwav right after opening it (12-19, 42 min: 49 of 49 waits on the opening thread, 0 ms after
+// the open), so an open cannot be made asynchronous in time, and a cold clip stalls its thread on the DRAM-less SATA SSD
+// (up to 1.9 s when the drive flushes its cache). The race's own sound effects are known ahead: a thread of its own, at
+// idle I/O priority and a few seconds after the first RomFS open, decodes every small clip of these prefixes into
+// pinned cache entries. In the five sessions of 12-13..12-19 these prefixes were ~290 of ~850 stalls >= 20 ms; their
+// clips of <= 256 KiB come to ~41 MiB (1.9.0). Voices (214 MiB) are left to the LRU.
+static const char *const preload_prefixes[] = {
+    "Sound/Resource/Stream/SE_Item_",    "Sound/Resource/Stream/SE_KartAction_", "Sound/Resource/Stream/SE_Kart_",
+    "Sound/Resource/Stream/SE_Collide_", "Sound/Resource/Stream/SE_UI_",         "Sound/Resource/Stream/SE_CmnWater_",
+    "Sound/Resource/Stream/SE_Coin_",    "Sound/Resource/Stream/SE_Obj_",
+};
+
+static uint64_t bwav_preload_cap(void) {
+    static int64_t cached = -1;
+    if (cached < 0) {
+        const char *e = cfg_get("MKW_BWAV_PRELOAD_MIB");
+        uint64_t mib = e && *e ? strtoull(e, NULL, 10) : 48;
+        if (mib > 256) mib = 256;
+        cached = (int64_t)(mib << 20);
+    }
+    return (uint64_t)cached;
+}
+
+static void io_priority_idle(void) {
+#if defined(__linux__) && defined(SYS_ioprio_set)
+    // IOPRIO_WHO_PROCESS with who 0: this thread; IOPRIO_CLASS_IDLE (3) << IOPRIO_CLASS_SHIFT (13). mq-deadline
+    // serves idle-class reads only when no other class has any queued, so the game's own reads go first.
+    syscall(SYS_ioprio_set, 1, 0, 3 << 13);
+#endif
+}
+
+static void bwav_preload_main(void *arg) {
+    (void)arg;
+    plat_thread_background();
+    plat_thread_priority(PLAT_PRIO_LOWEST);
+    io_priority_idle();
+    const char *d = cfg_get("MKW_BWAV_PRELOAD_DELAY_MS");
+    plat_sleep_ms(d && *d ? (uint32_t)strtoul(d, NULL, 10) : 5000);
+    uint64_t cap = bwav_preload_cap(), bytes = 0, files = 0, had = 0, skipped = 0;
+    double t0 = now_s();
+    int full = 0;
+    for (size_t k = 0; k < sizeof preload_prefixes / sizeof *preload_prefixes && !full; k++) {
+        const char *pre = preload_prefixes[k];
+        size_t n = strlen(pre);
+        for (uint64_t i = lower(pre); i < file_count && !strncmp(package_rows[i].name, pre, n); i++) {
+            const PackEntry *e = &package_rows[i];
+            if (e->kind == PACK_RAW || e->kind == PACK_READ || e->size > BWAV_CACHE_MAX_FILE ||
+                !is_stream_bwav(e->name) || overlay_slot(i)) {
+                skipped++;
+                continue;
+            }
+            if (bytes + e->size > cap) {
+                full = 1;
+                break;
+            }
+            uint8_t *mem = pack_read_whole(package, e);
+            if (!mem) {   // the game's own open reports why
+                skipped++;
+                continue;
+            }
+            if (bwav_insert(i, mem, e->size, 1, cap)) files++;
+            else {
+                free(mem);
+                had++;   // already cached by an open (now pinned) or over the pinned cap
+            }
+            bytes += e->size;
+        }
+    }
+    rt_log("RomFS: %llu sound effect clips preloaded (%.1f MiB; %llu were cached already, %llu skipped%s) in %.1f s at "
+           "idle I/O priority (MKW_BWAV_PRELOAD_MIB=%llu)", (unsigned long long)files, (double)bytes / 1048576.0,
+           (unsigned long long)had, (unsigned long long)skipped, full ? ", stopped at the cap" : "", now_s() - t0,
+           (unsigned long long)(cap >> 20));
+}
+
+static void bwav_preload_once(void *arg) {
+    (void)arg;
+    if (!package || !bwav_preload_cap()) return;
+    if (!plat_thread_spawn(bwav_preload_main, NULL, "romfs preload", 1u << 20))
+        rt_log("RomFS: no thread for the sound effect preload; clips load as the game opens them");
+}
+
+static void bwav_preload_start(void) {
+    static PlatOnce once = PLAT_ONCE_INIT;
+    plat_once(&once, bwav_preload_once, NULL);
+}
+
 uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
     fs_trace("rom", path);
     if (!out || mode != FS_OPEN_READ) return FS_R_UNSUPPORTED_OPEN;
     const char *p = romfs_path_relative(mount_name, path);
     if (!p) return FS_R_PATH_NOT_FOUND;
+    if (package) bwav_preload_start();
     uint64_t i = file_index(p);
     if (i == UINT64_MAX) return FS_R_PATH_NOT_FOUND;
     uint32_t ov = overlay_slot(i);
     PlatFile *f = NULL;
     uint64_t base = 0;
     uint8_t *mem = NULL;
-    AsyncJob *job = NULL;
     BwavEntry *bwav = NULL;
     if (!ov && i < file_count) {
-        int is_snd = package && package_rows[i].kind != PACK_RAW && package_rows[i].kind != PACK_READ &&
-                     is_async_sound_path(package_rows[i].name);
-        int cacheable = is_snd && package_rows[i].size <= BWAV_CACHE_MAX_FILE;
+        int cacheable = package && package_rows[i].kind != PACK_RAW && package_rows[i].kind != PACK_READ &&
+                        package_rows[i].size <= BWAV_CACHE_MAX_FILE && is_stream_bwav(package_rows[i].name);
         if (cacheable) bwav = bwav_get(i);
-        if (!bwav && is_snd && async_sound_enabled()) {
-            job = calloc(1, sizeof *job);
-            need(job != NULL, "async RomFS job");
-            job->row = i;
-            job->cacheable = cacheable;
-            job->e = &package_rows[i];
-            job->open_ns = plat_now_ns();
-            job->open_tid = plat_thread_id();
-            if (!async_enqueue(job)) {
-                free(job);
-                job = NULL;
-            }
-        }
-        if (!bwav && !job) {
+        if (!bwav) {
             f = row_open(i, &base, &mem);
             if (!f && !mem && !(package && package_rows[i].kind == PACK_READ)) return FS_R_PATH_NOT_FOUND;
             if (cacheable && mem) bwav_put(i, mem, package_rows[i].size);
@@ -1027,7 +1012,6 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
             handle_file[j] = f;
             handle_base[j] = base;
             handle_mem[j] = mem;
-            handle_async[j] = job;
             handle_bwav[j] = bwav;
             handle_cat[j] = (uint8_t)audio_cat_of_path(p);
             *out = ROMFS_HANDLE_BASE + j;
@@ -1036,12 +1020,11 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
         }
     plat_mutex_unlock(&lock);
     if (bwav) bwav_release(bwav);
-    if (job) async_cancel_and_free(job);
     rt_fatal("RomFS file handle table full (%d)", NH);
 }
 
 // The handle's open file (the overlay's or the original's), where its bytes start, or its bytes in memory, and its size.
-static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint8_t **mem, AsyncJob **job, uint64_t *size) {
+static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint8_t **mem, uint64_t *size) {
     if (!romfs_handle(h)) return 0;
     uint64_t j = h - ROMFS_HANDLE_BASE;
     plat_mutex_lock_shared(&lock);
@@ -1050,7 +1033,6 @@ static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint8_t **mem
     PlatFile *of = handle_file[j];
     *base = handle_base[j];
     *mem = handle_bwav[j] ? handle_bwav[j]->data : handle_mem[j];
-    if (job) *job = handle_async[j];
     plat_mutex_unlock_shared(&lock);
     if (!i) return 0;
     *f = of;
@@ -1062,11 +1044,9 @@ static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buff
     PlatFile *f;
     uint64_t fsize, base;
     uint8_t *mem;
-    AsyncJob *job = NULL;
-    if (!out || offset < 0 || !handle_source(h, &f, &base, &mem, &job, &fsize)) return FS_R_INVALID;
+    if (!out || offset < 0 || !handle_source(h, &f, &base, &mem, &fsize)) return FS_R_INVALID;
     if ((uint64_t)offset > fsize || (!buffer && size)) return FS_R_INVALID;
     uint64_t n = size < fsize - (uint64_t)offset ? size : fsize - (uint64_t)offset, done = 0;
-    if (job) mem = async_wait_job(job);
     if (mem) {
         mem_thaw((uintptr_t)buffer, n);
         memcpy(buffer, mem + offset, n);
@@ -1105,7 +1085,7 @@ uint32_t romfs_size(int64_t *out, uint64_t h) {
     PlatFile *f;
     uint64_t size, base;
     uint8_t *mem;
-    if (!out || !handle_source(h, &f, &base, &mem, NULL, &size)) return FS_R_INVALID;
+    if (!out || !handle_source(h, &f, &base, &mem, &size)) return FS_R_INVALID;
     *out = (int64_t)size;
     return 0;
 }
@@ -1114,27 +1094,24 @@ void romfs_close(uint64_t h) {
     PlatFile *f;
     uint64_t size, base;
     uint8_t *mem;
-    if (!handle_source(h, &f, &base, &mem, NULL, &size))
+    if (!handle_source(h, &f, &base, &mem, &size))
         rt_fatal("RomFS: close of invalid file handle %#llx", (unsigned long long)h);
     uint64_t j = h - ROMFS_HANDLE_BASE;
     plat_mutex_lock(&lock);
     PlatFile *of = handle_file[j];   // an overlay's, a loose RomFS file's or the shared package
     uint8_t *own_mem = handle_mem[j];
-    AsyncJob *job = handle_async[j];
     BwavEntry *bwav = handle_bwav[j];
     int shared = !handle_ovl[j] && package;
     handles[j] = 0;
     handle_ovl[j] = 0;
     handle_file[j] = NULL;
     handle_mem[j] = NULL;
-    handle_async[j] = NULL;
     handle_bwav[j] = NULL;
     handle_cat[j] = 0;
     plat_mutex_unlock(&lock);
     if (of && !shared) plat_file_close(of);
     free(own_mem);
     if (bwav) bwav_release(bwav);
-    if (job) async_cancel_and_free(job);
 }
 
 uint32_t romfs_entry_type(int *out, const char *path) {
