@@ -6,6 +6,7 @@ Tests of [`runtime/ui/`](../../../runtime/ui/), mirrored from the source tree ([
 
 | File | What it checks |
 |---|---|
+| [glyphs/](glyphs/) | Tests of `runtime/ui/glyphs/` |
 | [kit/](kit/) | Tests of `runtime/ui/kit/` |
 | [launcher/](launcher/) | Tests of `runtime/ui/launcher/` |
 | [menu/](menu/) | Tests of `runtime/ui/menu/` |
