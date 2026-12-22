@@ -1,12 +1,16 @@
 // tex_par_for: one texture job's items spread over a persistent worker pool, the caller taking part (fork-join). The
 // texture work the replay thread does at a course load is serial on the race's critical path: in the load's peak (1.5
-// s, tl-fp1, 16/11/2026) it spent ~66 ms choosing BC1 or BC7 for ASTC images (astc_alpha_one) and ~44 ms deswizzling
+// s, tl-fp1, 16/11/2026) it spent ~66 ms choosing BC1 or BC7 for ASTC images (vk_tex_alpha.c) and ~44 ms deswizzling
 // uploads, each of them independent per block range or per row band. The pool was tex_astc_mt.c's own (the CPU ASTC
 // decode); it now serves every such job.
 //
 // One job at a time: a second caller while the pool is busy (another thread, or an item that calls tex_par_for itself)
-// does its items on its own thread, so nothing waits on the pool and nesting cannot deadlock. Every worker joins each
-// job once and the caller returns when all of them have, so items must be coarse (tens of microseconds or more).
+// starts on its items on its own thread, so nothing waits on the pool and nesting cannot deadlock, and asks again
+// between them: once the pool is free the rest is shared. Without that, a job that came in during a snapshot's
+// sub-millisecond copy (vk_usnap.c) ran alone to its end: 26-47 ms of the alpha scan of a frame's new textures on the
+// replay thread, all seven workers idle, in 60-113 ms frames (BC-250, 2-player Knockout Tour, 22/12/2026). Every
+// worker joins each job once and the caller returns when all of them have, so items must be coarse (tens of
+// microseconds or more).
 //
 // Placement: the workers are background threads (plat_thread_background), on every processor the process had, a hybrid
 // CPU's efficiency cores included, whoever starts them. Left to inheritance they took the mask of their creator: the
@@ -14,7 +18,7 @@
 // thread made the device (the pipeline prewarm did, in a Grand Prix run, texpar, 17/11/2026, frame's threads on 0-13).
 // Items are claimed one by one, so a slower core takes fewer of them and holds the job up by one item at
 // most, and during a load these stay off the fast cores the game's threads are busy on. The replays that measured the
-// pool (vk_tex_upload.c, vk_tex_image.c) ran every thread on every processor, as these are.
+// pool (vk_tex_upload.c, vk_tex_alpha.c) ran every thread on every processor, as these are.
 #include "host.h"
 #include "tex.h"
 #include "platform/platform.h"
@@ -84,12 +88,12 @@ void tex_par_solo_here(void) { solo = 1; }
 
 void tex_par_for(uint32_t n, TexParFn *fn, void *ctx) {
     if (n > 1 && !solo) tex_par_start();
-    if (n < 2 || solo || !P.threads || !plat_mutex_trylock(&P.busy)) {
-        for (uint32_t i = 0; i < n; i++) fn(ctx, i);
-        return;
-    }
+    int shared = n > 1 && !solo && P.threads;
+    uint32_t at = 0;
+    while (at < n && !(shared && n - at > 1 && plat_mutex_trylock(&P.busy))) fn(ctx, at++);
+    if (at == n) return;
     plat_mutex_lock(&P.lock);
-    P.fn = fn, P.ctx = ctx, P.n = (int32_t)n, P.next = 0;
+    P.fn = fn, P.ctx = ctx, P.n = (int32_t)n, P.next = (int32_t)at;
     P.active = P.threads;
     P.gen++;
     plat_cond_broadcast(&P.work);

@@ -7,6 +7,8 @@ real source and run on real threads (pthreads, or Win32's on Windows):
   worker joins each generation once: a worker that joined twice would leave the caller waiting).
 - an item that calls tex_par_for, a second caller while the pool is busy and a thread marked solo run their items on
   their own thread instead of waiting on the pool (a nested job would otherwise deadlock).
+- the second caller shares what is left of its job once the pool is free: it ran all of it alone (26-47 ms of alpha
+  scan on the replay thread with every worker idle, 22/12/2026).
 
 Usage: uv run pytest tests/runtime/gfx/nvn/tex/test_tex_par.py
 """
@@ -133,6 +135,25 @@ static void other(void *arg) {
     plat_xadd32(&other_done, 1);
 }
 
+// a job that came in while the pool was busy for a moment: its first item lets the other caller's job end
+static volatile int32_t held, let_go;
+static void hold_item(void *ctx, uint32_t i) {
+    (void)ctx, (void)i;
+    plat_xadd32(&held, 1);
+    while (!let_go) {}
+}
+static void holder(void *arg) {
+    (void)arg;
+    tex_par_for(2, hold_item, NULL);
+    plat_xadd32(&other_done, 1);
+}
+static void late_item(void *ctx, uint32_t i) {
+    item(ctx, i);
+    if (!i)
+        for (let_go = 1; !other_done;) {}
+    for (volatile int k = 0; k < 200000; k++) {}   // long enough for the workers to come
+}
+
 int main(int argc, char **argv) {
     cpus = (uint32_t)atoi(argv[2]);
     if (argc > 3) knob = argv[3];
@@ -169,6 +190,12 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 8; i++)
             if (other_hits[i] != 2000) return printf("other item %d ran %d times\n", i, other_hits[i]), 1;
         printf("two ok\n");
+    } else if (!strcmp(argv[1], "late")) {
+        spawn(holder, NULL);
+        while (!held) {}
+        tex_par_for(ITEMS, late_item, NULL);
+        if (!check(ITEMS, 1)) return 1;
+        printf("late shared %d\n", off_caller > 0);
     }
     return 0;
 }
@@ -220,3 +247,7 @@ def test_a_solo_thread_runs_its_items_itself(exe: Path) -> None:
 
 def test_a_second_caller_does_not_wait_on_the_pool(exe: Path) -> None:
     assert run(exe, "two", "16") == "two ok"
+
+
+def test_a_second_caller_shares_the_rest_once_the_pool_is_free(exe: Path) -> None:
+    assert run(exe, "late", "16") == "late shared 1"
