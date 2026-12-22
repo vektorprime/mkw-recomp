@@ -50,28 +50,35 @@ int nvn_deswizzle_geom(const nvn_texdesc *d, unsigned level, unsigned layer,
     return 0;
 }
 
-// nvn_bl_offset per row instead of per 16 bytes: within a row, GOB column k starts k blocks further, and the four
-// 16-byte segments of a GOB row (x % 64 = 0, 16, 32, 48) sit at 0, 64, 256 and 320 of it (gob_off).
+// Bytes [x, x + n) of one row of a level, g being the GOB of its column 0: nvn_bl_offset once per row instead of once
+// per 16 bytes. GOB column k starts k blocks further, and the four 16-byte segments of a GOB row (x % 64 = 0, 16, 32,
+// 48) sit at 0, 64, 256 and 320 of it (gob_off).
+static inline void bl_copy_row(uint8_t *g, uint8_t *row, uint32_t x, uint32_t n, uint64_t block, int to_linear) {
+    static const uint32_t seg[4] = {0, 64, 256, 320};
+    uint32_t end = x + n;
+    g += x / 64 * block;
+    while (x < end) {
+        if (x % 64 == 0 && to_linear)
+            for (; x + 64 <= end; x += 64, row += 64, g += block)
+                for (int s = 0; s < 4; s++) memcpy(row + 16 * s, g + seg[s], 16);
+        else if (x % 64 == 0)
+            for (; x + 64 <= end; x += 64, row += 64, g += block)
+                for (int s = 0; s < 4; s++) memcpy(g + seg[s], row + 16 * s, 16);
+        if (x == end) break;
+        uint32_t k = 16 - x % 16 < end - x ? 16 - x % 16 : end - x;   // a partial GOB, at either end
+        uint8_t *p = g + seg[x % 64 / 16] + x % 16;
+        if (to_linear) memcpy(row, p, k); else memcpy(p, row, k);
+        x += k, row += k;
+        if (x % 64 == 0) g += block;
+    }
+}
+
 // Linear rows [r0, r1), row r being block row r % rows of slice r / rows.
 static void bl_copy_rows(uint8_t *bl, uint8_t *lin, size_t pitch, uint32_t row_bytes, uint32_t rows, unsigned th,
                          unsigned td, int to_linear, uint32_t r0, uint32_t r1) {
-    static const uint32_t seg[4] = {0, 64, 256, 320};
-    uint64_t block = 512ull << th << td;
-    for (uint32_t r = r0; r < r1; r++) {
-        uint32_t z = r / rows, y = r % rows;
-        uint8_t *row = lin + (size_t)r * pitch, *g = bl + nvn_bl_offset(0, y, z, row_bytes, rows, th, td);
-        uint32_t x = 0;
-        if (to_linear)
-            for (; x + 64 <= row_bytes; x += 64, g += block)
-                for (int s = 0; s < 4; s++) memcpy(row + x + 16 * s, g + seg[s], 16);
-        else
-            for (; x + 64 <= row_bytes; x += 64, g += block)
-                for (int s = 0; s < 4; s++) memcpy(g + seg[s], row + x + 16 * s, 16);
-        for (int s = 0; x < row_bytes; s++, x += 16) {   // a partial GOB at the row's end
-            uint32_t n = row_bytes - x < 16 ? row_bytes - x : 16;
-            if (to_linear) memcpy(row + x, g + seg[s], n); else memcpy(g + seg[s], row + x, n);
-        }
-    }
+    for (uint32_t r = r0; r < r1; r++)
+        bl_copy_row(bl + nvn_bl_offset(0, r % rows, r / rows, row_bytes, rows, th, td), lin + (size_t)r * pitch, 0, row_bytes,
+                    512ull << th << td, to_linear);
 }
 
 void tex_bl_copy(uint8_t *bl, uint8_t *lin, size_t pitch, uint32_t row_bytes, uint32_t rows, uint32_t slices,
@@ -135,16 +142,9 @@ int nvn_texels_box(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_
     if (nvn_deswizzle_geom(d, level, layer, &row_bytes, &nrows, &slices, &base, &th, &td, &bpb)) return -1;
     if (x + (uint64_t)wb > row_bytes || y + (uint64_t)h > nrows || z >= slices) return -1;
     __atomic_fetch_add(&nvn_texels_box_bl, (uint64_t)wb * h, __ATOMIC_RELAXED);
-    for (uint32_t r = 0; r < h; r++) {
-        uint8_t *q = ln + r * pitch;
-        for (uint32_t i = 0; i < wb;) {
-            uint32_t xb = x + i, n = 16 - xb % 16;   // contiguous up to the end of its 16-byte segment
-            if (n > wb - i) n = wb - i;
-            uint8_t *p = st + base + nvn_bl_offset(xb, y + r, z, row_bytes, nrows, th, td);
-            if (to_linear) memcpy(q + i, p, n); else memcpy(p, q + i, n);
-            i += n;
-        }
-    }
+    for (uint32_t r = 0; r < h; r++)
+        bl_copy_row(st + base + nvn_bl_offset(0, y + r, z, row_bytes, nrows, th, td), ln + r * pitch, x, wb,
+                    512ull << th << td, to_linear);
     return 0;
 }
 

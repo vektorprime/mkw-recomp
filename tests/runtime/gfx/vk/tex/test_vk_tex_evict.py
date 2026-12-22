@@ -97,6 +97,7 @@ static void vk_mem_defer_idle(int on) { idle = on; }
 static void vk_mem_defer_use(uint64_t u) { (void)u; }
 static void vk_exec_image_gone(VkImage i) { (void)i; }
 static void tex_twin_destroy(Tex *e) { (void)e; }
+static void tex_tt_gone(const Tex *e) { (void)e; }
 static uint64_t sparse_binds;
 static int sparse_tail;
 static uint64_t vk_sparse_destroy(VkImage img, VmaAllocation *tail) { (void)img; *tail = sparse_tail ? (void *)1 : NULL; return sparse_binds; }

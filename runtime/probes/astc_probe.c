@@ -368,7 +368,9 @@ int probe_astc(void) {
         static const struct { uint32_t bw, w, h, layers, levels; int kind; } sc[] = {
             {8, 64, 64, 1, 0, 1},   {8, 64, 64, 3, 0, 1},   {8, 256, 128, 6, 0, 1}, {8, 1024, 1024, 4, 0, 1},
             {4, 256, 256, 4, 1, 1}, {4, 256, 256, 4, 4, 1}, {8, 256, 256, 4, 0, 2}, {8, 512, 512, 2, 0, 1},
-            {8, 64, 64, 3, 0, 0},   {8, 128, 64, 5, 0, 0},  {4, 32, 32, 16, 0, 0}};
+            {8, 64, 64, 3, 0, 0},   {8, 128, 64, 5, 0, 0},  {4, 32, 32, 16, 0, 0},
+            // sides not a power of two, the game's own: some levels stored, the rest copied (vk_astc.c store_fits)
+            {8, 614, 614, 1, 0, 1}, {8, 307, 922, 1, 0, 2}, {8, 3072, 1024, 1, 0, 2}, {8, 890, 890, 3, 0, 1}};
         int sbad = 0;
         for (size_t i = 0; i < sizeof sc / sizeof *sc; i++)
             sbad |= store_case(c, sc[i].bw, sc[i].bw, sc[i].w, sc[i].h, sc[i].layers, sc[i].levels, sc[i].kind);

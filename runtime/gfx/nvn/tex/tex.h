@@ -46,6 +46,9 @@ void astc_decode_ldr(const uint8_t *blocks, uint32_t width, uint32_t height, uin
 bool astc_decode_block(const uint8_t block[16], uint32_t bw, uint32_t bh, bool srgb, uint8_t *rgba_out);
 // 1 when every texel of the block decodes to alpha 255, from its endpoints alone (no texel is decoded).
 bool astc_block_alpha_one(const uint8_t block[16], uint32_t bw, uint32_t bh);
+// What the compute decoder (runtime/shaders/texture/astc_decode.comp) reads as its Tables buffer; p: 4-byte aligned.
+enum { ASTC_TAB_SIZE = 24248 };
+void astc_shader_tables(uint8_t *p);
 // tex_astc_mt.c: the same bytes as astc_decode_ldr, large images split by block rows over the texture workers.
 void astc_decode_ldr_mt(const uint8_t *blocks, uint32_t width, uint32_t height, uint32_t bw, uint32_t bh, bool srgb,
                         uint8_t *rgba_out);

@@ -523,6 +523,7 @@ uint64_t vk_upload_flush(int wait);
 int vk_upload_done(uint64_t seq);   // batch seq (vk_upload_flush's answer) is done on the GPU; no wait
 void vk_upload_flush_over(VkDeviceSize limit);   // sends the open batch once it holds that much staging or ASTC work
 void vk_upload_work(uint64_t texels);            // ASTC texels the open batch decodes (vk_upload_flush_over)
+void vk_upload_settle(void);                     // the open batch's staging is filled (vk_texture_deswizzle_later)
 // Deferred destruction: freed once the upload batches recorded so far and the timeline value last noted have completed.
 void vk_defer_image(VkImage img, VmaAllocation alloc);   // alloc NULL: vkDestroyImage only
 void vk_defer_view(VkImageView view);
@@ -681,6 +682,7 @@ void vk_texture_unlock_shared(void);
 const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
 int vk_texture_by_id_shared(int id, view_t *view, int *has_view, const VkTexImage **out);
 uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n);
+void vk_texture_deswizzle_later(void);   // vk_upload_flush, the upload lock held: the deswizzles uploads put off
 // For a shadow slot (a depth-compare sampler): the D32_SFLOAT twin of a colour texture (vk_tex_twin.c), made and filled
 // on first use; NULL when img gets none (bound as it is)
 const VkTexImage *vk_texture_depth_twin_locked(const VkTexImage *img);

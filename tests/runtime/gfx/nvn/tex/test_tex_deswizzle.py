@@ -7,6 +7,7 @@ and checked byte by byte against a reference written here from the layout's desc
   the level x, then y, then z.
 - the copy to linear and back gives every byte of rows that are not a whole number of GOBs wide (the partial GOB at
   a row's end) and of levels whose height or depth is not a whole number of blocks.
+- a part of a row (nvn_texels_box, the terrain's streaming), from any column and of any length, both ways.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/tex/test_tex_deswizzle.py
 """
@@ -50,6 +51,24 @@ int main(int argc, char **argv) {
     size_t wrong = 0;
     for (size_t i = 0; i < size; i++) wrong += back[i] && back[i] != bl[i];
     printf("back %zu\n", wrong);
+    // parts of rows, against the rows the whole copy gave
+    size_t part = 0;
+    uint8_t *cut = malloc(row_bytes), *put = malloc(size);
+    for (uint32_t r = 0; r < rows * slices; r++)
+        for (uint32_t x = 0; x < row_bytes; x += 1 + r % 7) {
+            uint32_t n = 1 + (x * 31 + r * 17) % (row_bytes - x);
+            uint64_t row = nvn_bl_offset(0, r % rows, r / rows, row_bytes, rows, th, td), block = 512ull << th << td;
+            bl_copy_row(bl + row, cut, x, n, block, 1);
+            part += memcmp(cut, lin + (size_t)r * pitch + x, n) != 0;
+            memset(put, 0, size);
+            if (r % 5 || x % 3) continue;   // the way back clears the storage each time
+            bl_copy_row(put + row, cut, x, n, block, 0);
+            for (uint32_t i = 0; i < row_bytes; i++) {
+                uint8_t v = put[nvn_bl_offset(i, r % rows, r / rows, row_bytes, rows, th, td)];
+                part += v != (i >= x && i < x + n ? cut[i - x] : 0);
+            }
+        }
+    printf("part %zu\n", part);
     // three offsets the reference also gives
     printf("off %llu %llu %llu\n", (unsigned long long)nvn_bl_offset(0, 0, 0, row_bytes, rows, th, td),
            (unsigned long long)nvn_bl_offset(row_bytes - 1, rows - 1, slices - 1, row_bytes, rows, th, td),
@@ -85,7 +104,7 @@ def offset(x: int, y: int, z: int, row_bytes: int, rows: int, th: int, td: int) 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = srccut.between(SOURCE, "static uint32_t gob_off(", "int nvn_deswizzle_rows(")
-    cut = cut.replace(srccut.between(SOURCE, "static uint32_t mip(", "// nvn_bl_offset per row"), "")  # needs nvn_tex.h
+    cut = cut.replace(srccut.between(SOURCE, "static uint32_t mip(", "// Bytes [x, x + n) of one row"), "")  # needs nvn_tex.h
     return srccut.build(tmp_path_factory.mktemp("bl"), HARNESS, {"bl.inc": cut})
 
 
@@ -109,6 +128,7 @@ def test_deswizzle_matches_the_layout(exe: Path, row_bytes: int, rows: int, slic
         want = "".join(f"{pattern(offset(x, y, z, row_bytes, rows, th, td)):02x}" for x in range(row_bytes))
         assert line == want, (rr, line[:64], want[:64])
     assert lines[1 + rows * slices] == "back 0"  # the copy back puts every byte where it came from
+    assert lines[2 + rows * slices] == "part 0"
     assert size % 512 == 0
     offs = list(map(int, lines[-1].split()[1:]))
     assert offs == [

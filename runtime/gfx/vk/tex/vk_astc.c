@@ -16,82 +16,19 @@
 #include <string.h>
 
 #include "astc_decode_spv.h"
+#include "astc_decode_8_spv.h"
 #include "bc1_encode_spv.h"
 #include "bc7_encode_spv.h"
 #include "bc7_encode_img_spv.h"
 #include "bc1_encode_img_spv.h"
 #include "astc_decode_img_spv.h"
+#include "astc_decode_8_img_spv.h"
 #include "cfg.h"
 #include "host.h"
 #include "tex.h"
 #include "vk_tex_internal.h"
 #include "vk.h"
 #include "platform/platform.h"
-
-// tex_astc.c's unquantization tables, as the shader reads them (Tables in astc_decode.comp): 12 + 16 row offsets in
-// bytes, then the bytes. Kept in step with tex_astc.c by the oracle (--probe-astc), which compares every mode.
-static const uint8_t wunq_data[] = {
-    0,64,
-    0,32,64,
-    0,21,43,64,
-    0,16,32,48,64,
-    0,64,12,52,25,39,
-    0,9,18,27,37,46,55,64,
-    0,64,7,57,14,50,21,43,28,36,
-    0,64,17,47,5,59,23,41,11,53,28,36,
-    0,4,8,12,17,21,25,29,35,39,43,47,52,56,60,64,
-    0,64,16,48,3,61,19,45,6,58,23,41,9,55,26,38,13,51,29,35,
-    0,64,8,56,16,48,24,40,2,62,11,53,19,45,27,37,5,59,13,51,22,42,30,34,
-    0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,
-};
-static const uint16_t wunq_off[12] = {0,2,5,9,14,20,28,38,50,66,86,110};
-static const uint8_t cunq_data[] = {
-    0,255,51,204,102,153,
-    0,36,73,109,146,182,219,255,
-    0,255,28,227,56,199,84,171,113,142,
-    0,255,69,186,23,232,92,163,46,209,116,139,
-    0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255,
-    0,255,67,188,13,242,80,175,27,228,94,161,40,215,107,148,54,201,121,134,
-    0,255,33,222,66,189,99,156,11,244,44,211,77,178,110,145,22,233,55,200,88,167,121,134,
-    0,8,16,24,33,41,49,57,66,74,82,90,99,107,115,123,132,140,148,156,165,173,181,189,198,206,214,222,
-    231,239,247,255,
-    0,255,32,223,65,190,97,158,6,249,39,216,71,184,104,151,13,242,45,210,78,177,110,145,19,236,52,203,
-    84,171,117,138,26,229,58,197,91,164,123,132,
-    0,255,16,239,32,223,48,207,65,190,81,174,97,158,113,142,5,250,21,234,38,217,54,201,70,185,86,169,
-    103,152,119,136,11,244,27,228,43,212,59,196,76,179,92,163,108,147,124,131,
-    0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,65,69,73,77,81,85,89,93,97,101,105,109,113,117,121,125,
-    130,134,138,142,146,150,154,158,162,166,170,174,178,182,186,190,195,199,203,207,211,215,219,223,227,
-    231,235,239,243,247,251,255,
-    0,255,16,239,32,223,48,207,64,191,80,175,96,159,112,143,3,252,19,236,35,220,51,204,67,188,83,172,
-    100,155,116,139,6,249,22,233,38,217,54,201,71,184,87,168,103,152,119,136,9,246,25,230,42,213,58,197,
-    74,181,90,165,106,149,122,133,13,242,29,226,45,210,61,194,77,178,93,162,109,146,125,130,
-    0,255,8,247,16,239,24,231,32,223,40,215,48,207,56,199,64,191,72,183,80,175,88,167,96,159,104,151,
-    112,143,120,135,2,253,10,245,18,237,26,229,35,220,43,212,51,204,59,196,67,188,75,180,83,172,91,164,
-    99,156,107,148,115,140,123,132,5,250,13,242,21,234,29,226,37,218,45,210,53,202,61,194,70,185,78,177,
-    86,169,94,161,102,153,110,145,118,137,126,129,
-    0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,
-    70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120,122,124,
-    126,129,131,133,135,137,139,141,143,145,147,149,151,153,155,157,159,161,163,165,167,169,171,173,175,
-    177,179,181,183,185,187,189,191,193,195,197,199,201,203,205,207,209,211,213,215,217,219,221,223,225,
-    227,229,231,233,235,237,239,241,243,245,247,249,251,253,255,
-    0,255,8,247,16,239,24,231,32,223,40,215,48,207,56,199,64,191,72,183,80,175,88,167,96,159,104,151,
-    112,143,120,135,1,254,9,246,17,238,25,230,33,222,41,214,49,206,57,198,65,190,73,182,81,174,89,166,
-    97,158,105,150,113,142,121,134,3,252,11,244,19,236,27,228,35,220,43,212,51,204,59,196,67,188,75,180,
-    83,172,91,164,99,156,107,148,115,140,123,132,4,251,12,243,20,235,28,227,36,219,44,211,52,203,60,195,
-    68,187,76,179,84,171,92,163,100,155,108,147,116,139,124,131,6,249,14,241,22,233,30,225,38,217,46,
-    209,54,201,62,193,70,185,78,177,86,169,94,161,102,153,110,145,118,137,126,129,
-    0,255,4,251,8,247,12,243,16,239,20,235,24,231,28,227,32,223,36,219,40,215,44,211,48,207,52,203,56,
-    199,60,195,64,191,68,187,72,183,76,179,80,175,84,171,88,167,92,163,96,159,100,155,104,151,108,147,
-    112,143,116,139,120,135,124,131,1,254,5,250,9,246,13,242,17,238,21,234,25,230,29,226,33,222,37,218,
-    41,214,45,210,49,206,53,202,57,198,61,194,65,190,69,186,73,182,77,178,81,174,85,170,89,166,93,162,
-    97,158,101,154,105,150,109,146,113,142,117,138,121,134,125,130,2,253,6,249,10,245,14,241,18,237,22,
-    233,26,229,30,225,34,221,38,217,42,213,46,209,50,205,54,201,58,197,62,193,66,189,70,185,74,181,78,
-    177,82,173,86,169,90,165,94,161,98,157,102,153,106,149,110,145,114,141,118,137,122,133,126,129,
-};
-static const uint16_t cunq_off[16] = {0,6,14,24,36,52,72,96,128,168,216,280,360,456,584,744};
-_Static_assert(sizeof wunq_data == 142 && sizeof cunq_data == 936, "unquantization table size");
-
-enum { TAB_BYTES = 28 * 4, TAB_WUNQ = TAB_BYTES, TAB_CUNQ = TAB_BYTES + 144, TAB_SIZE = TAB_CUNQ + 936 };
 
 typedef struct {
     uint32_t in_base, out_base, width, height, bw, bh, bx, bslice, srgb;
@@ -106,6 +43,7 @@ static struct {
     VkDescriptorSetLayout dsl;
     VkPipelineLayout layout;
     VkPipeline pipe;
+    VkPipeline pipe8;             // astc_decode.comp's FOOT8 program, for 8x8 blocks; NULL: pipe takes them too
     VkPipeline enc;               // bc7_encode.comp, same layout (bindings 0 and 1); NULL: no BC7 re-encoding
     VkPipeline enc1;              // bc1_encode.comp, same layout; NULL: no BC1
     VkDescriptorSetLayout dsl_img;   // direct store: binding 0 the texels, 1 the storage image view of the level
@@ -114,6 +52,7 @@ static struct {
     VkDescriptorSetLayout dsl_dec_img;   // the decoder's: blocks, the R32_UINT storage view, tables
     VkPipelineLayout layout_dec_img;
     VkPipeline dec_img;              // astc_decode.comp with IMAGE_OUT (RGBA8 images); NULL: the copy
+    VkPipeline dec8_img;             // the same of FOOT8; NULL: dec_img
     int bc7;                      // vk_astc_bc7's answer on dev; -1 not decided
     PFN_vkCmdPushDescriptorSetKHR push;
     VkBuffer tab;                 // device-local copy of the tables
@@ -253,16 +192,6 @@ void vk_astc_time_summary(void) {
     plat_mutex_unlock(&t_lock);
 }
 
-static void fill_tables(uint8_t *p) {
-    uint32_t off[28];
-    for (int i = 0; i < 12; i++) off[i] = TAB_WUNQ + wunq_off[i];
-    for (int i = 0; i < 16; i++) off[12 + i] = TAB_CUNQ + cunq_off[i];
-    memset(p, 0, TAB_SIZE);
-    memcpy(p, off, sizeof off);
-    memcpy(p + TAB_WUNQ, wunq_data, sizeof wunq_data);
-    memcpy(p + TAB_CUNQ, cunq_data, sizeof cunq_data);
-}
-
 // Objects of the current device; under g_lock (exclusive).
 static void reset_for(VkCtx *c) {
     if (G.dev == c->device) return;
@@ -272,6 +201,21 @@ static void reset_for(VkCtx *c) {
     G.mode = -1;
     G.bc7 = -1;
 }
+
+static VkPipeline compute_pipeline(VkCtx *c, const uint32_t *code, size_t size, VkPipelineLayout layout) {   // or NULL
+    VkShaderModuleCreateInfo mi = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = size, .pCode = code};
+    VkShaderModule m = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(c->device, &mi, NULL, &m) != VK_SUCCESS) return VK_NULL_HANDLE;
+    VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+                                      .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                                                .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"},
+                                      .layout = layout};
+    VkPipeline p = VK_NULL_HANDLE;
+    if (vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
+    vkDestroyShaderModule(c->device, m, NULL);
+    return p;
+}
+#define PIPELINE(spv, layout) compute_pipeline(c, spv, sizeof spv, layout)
 
 static int create_pipeline(VkCtx *c) {
     G.push = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(c->device, "vkCmdPushDescriptorSetKHR");
@@ -283,39 +227,21 @@ static int create_pipeline(VkCtx *c) {
                                            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
                                            .bindingCount = 3, .pBindings = b};
     VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push)};
-    VkShaderModuleCreateInfo mi = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof astc_decode_spv,
-                                   .pCode = astc_decode_spv};
-    VkShaderModule m = VK_NULL_HANDLE;
     if (!G.push || vkCreateDescriptorSetLayout(c->device, &dci, NULL, &G.dsl) != VK_SUCCESS) return 0;
     VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
                                      .pSetLayouts = &G.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
     if (vkCreatePipelineLayout(c->device, &li, NULL, &G.layout) != VK_SUCCESS) return 0;
-    if (vkCreateShaderModule(c->device, &mi, NULL, &m) != VK_SUCCESS) return 0;
     uint64_t t0 = plat_now_ns();
-    VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-                                      .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                                                .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"},
-                                      .layout = G.layout};
-    VkResult r = vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &G.pipe);
-    vkDestroyShaderModule(c->device, m, NULL);
-    if (r != VK_SUCCESS) return 0;
-    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = TAB_SIZE,
+    G.pipe = PIPELINE(astc_decode_spv, G.layout);
+    if (!G.pipe) return 0;
+    G.pipe8 = PIPELINE(astc_decode_8_spv, G.layout);
+    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = ASTC_TAB_SIZE,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VmaAllocationCreateInfo aci = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     if (vmaCreateBuffer(c->vma, &bi, &aci, &G.tab, &G.tab_alloc, NULL) != VK_SUCCESS) return 0;
-    rt_log("vk: ASTC compute decoder ready (pipeline built in %.1f ms)", (double)(plat_now_ns() - t0) / 1e6);
-    mi.codeSize = sizeof bc7_encode_spv, mi.pCode = bc7_encode_spv;
-    if (vkCreateShaderModule(c->device, &mi, NULL, &m) == VK_SUCCESS) {
-        ci.stage.module = m;
-        if (vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &G.enc) != VK_SUCCESS) G.enc = VK_NULL_HANDLE;
-        vkDestroyShaderModule(c->device, m, NULL);
-    }
-    mi.codeSize = sizeof bc1_encode_spv, mi.pCode = bc1_encode_spv;
-    if (vkCreateShaderModule(c->device, &mi, NULL, &m) == VK_SUCCESS) {
-        ci.stage.module = m;
-        if (vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &G.enc1) != VK_SUCCESS) G.enc1 = VK_NULL_HANDLE;
-        vkDestroyShaderModule(c->device, m, NULL);
-    }
+    rt_log("vk: ASTC compute decoder ready (pipelines built in %.1f ms)", (double)(plat_now_ns() - t0) / 1e6);
+    G.enc = PIPELINE(bc7_encode_spv, G.layout);
+    G.enc1 = PIPELINE(bc1_encode_spv, G.layout);
     if (c->has_block_view_layers) {   // direct store (vk_astc_store_ok)
         VkDescriptorSetLayoutBinding bi2[2] = {
             {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
@@ -328,18 +254,8 @@ static int create_pipeline(VkCtx *c) {
         l2.pSetLayouts = &G.dsl_img;
         if (vkCreateDescriptorSetLayout(c->device, &d2, NULL, &G.dsl_img) == VK_SUCCESS &&
             vkCreatePipelineLayout(c->device, &l2, NULL, &G.layout_img) == VK_SUCCESS) {
-            ci.layout = G.layout_img;
-            const uint32_t *code[2] = {bc7_encode_img_spv, bc1_encode_img_spv};
-            size_t size[2] = {sizeof bc7_encode_img_spv, sizeof bc1_encode_img_spv};
-            VkPipeline *out[2] = {&G.enc_img, &G.enc1_img};
-            for (int i = 0; i < 2; i++) {
-                mi.codeSize = size[i], mi.pCode = code[i];
-                if (vkCreateShaderModule(c->device, &mi, NULL, &m) != VK_SUCCESS) continue;
-                ci.stage.module = m;
-                if (vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, out[i]) != VK_SUCCESS)
-                    *out[i] = VK_NULL_HANDLE;
-                vkDestroyShaderModule(c->device, m, NULL);
-            }
+            G.enc_img = PIPELINE(bc7_encode_img_spv, G.layout_img);
+            G.enc1_img = PIPELINE(bc1_encode_img_spv, G.layout_img);
         }
         VkDescriptorSetLayoutBinding bi3[3] = {
             {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
@@ -354,14 +270,8 @@ static int create_pipeline(VkCtx *c) {
         l3.pSetLayouts = &G.dsl_dec_img;
         if (vkCreateDescriptorSetLayout(c->device, &d3, NULL, &G.dsl_dec_img) == VK_SUCCESS &&
             vkCreatePipelineLayout(c->device, &l3, NULL, &G.layout_dec_img) == VK_SUCCESS) {
-            ci.layout = G.layout_dec_img;
-            mi.codeSize = sizeof astc_decode_img_spv, mi.pCode = astc_decode_img_spv;
-            if (vkCreateShaderModule(c->device, &mi, NULL, &m) == VK_SUCCESS) {
-                ci.stage.module = m;
-                if (vkCreateComputePipelines(c->device, VK_NULL_HANDLE, 1, &ci, NULL, &G.dec_img) != VK_SUCCESS)
-                    G.dec_img = VK_NULL_HANDLE;
-                vkDestroyShaderModule(c->device, m, NULL);
-            }
+            G.dec_img = PIPELINE(astc_decode_img_spv, G.layout_dec_img);
+            G.dec8_img = PIPELINE(astc_decode_8_img_spv, G.layout_dec_img);
         }
         rt_log("vk: ASTC direct store into BC images: %s, into RGBA8 images: %s", G.enc_img ? "ready" : "unavailable",
                G.dec_img ? "ready" : "unavailable");
@@ -560,15 +470,16 @@ VkDeviceSize vk_astc_bc_readback_take(void) {
     return n;
 }
 
-// What those blocks depend on besides the texture's own bytes, as one number: the decoder's and both encoders' programs
+// What those blocks depend on besides the texture's own bytes, as one number: the decoders' and both encoders' programs
 // and the decoder's tables. The write-back puts it in its files' names, so a change of any of them leaves the files of
 // before unused. The SPIR-V is the committed one (runtime/gfx/vk/spv, tools/shaders/embed_spv.py): every build of one
 // commit gives the same number.
 uint32_t vk_astc_encoder_id(void) {
-    uint64_t h[] = {vk_texpre_hash(astc_decode_spv, sizeof astc_decode_spv), vk_texpre_hash(bc7_encode_spv, sizeof bc7_encode_spv),
-                    vk_texpre_hash(bc1_encode_spv, sizeof bc1_encode_spv), vk_texpre_hash(wunq_data, sizeof wunq_data),
-                    vk_texpre_hash(wunq_off, sizeof wunq_off),             vk_texpre_hash(cunq_data, sizeof cunq_data),
-                    vk_texpre_hash(cunq_off, sizeof cunq_off)};
+    static uint8_t tab[ASTC_TAB_SIZE] __attribute__((aligned(4)));   // one caller, vk_texpre.c's start (plat_once)
+    astc_shader_tables(tab);
+    uint64_t h[] = {vk_texpre_hash(astc_decode_spv, sizeof astc_decode_spv), vk_texpre_hash(astc_decode_8_spv, sizeof astc_decode_8_spv),
+                    vk_texpre_hash(bc7_encode_spv, sizeof bc7_encode_spv), vk_texpre_hash(bc1_encode_spv, sizeof bc1_encode_spv),
+                    vk_texpre_hash(tab, sizeof tab)};
     return (uint32_t)vk_texpre_hash(h, sizeof h);
 }
 
@@ -641,13 +552,27 @@ int vk_astc_record(VkCommandBuffer cb, VkBuffer src, VkDeviceSize src_size, cons
     return ok;
 }
 
+// Whether the direct store can write this level of a BC image (store_w0 x store_h0 texels at level 0). A level whose
+// size in blocks is not level 0's halved (a side not a power of two) keeps the copy: the view of its blocks is sized
+// from level 0's, and the last row or column of blocks went missing (20 pixels, astore3). Only that level: such a side
+// often has just its small levels like that, and copying all of them took RADV 3-5 ms of the replay thread for a frame's
+// 140-350 new textures (BC-250, 2-player Knockout Tour, 22/12/2026).
+static int store_fits(const VkAstcRegion *r) {
+    uint32_t L = r->level, lw = store_w0 >> L ? store_w0 >> L : 1, lh = store_h0 >> L ? store_h0 >> L : 1;
+    uint32_t vw = ((store_w0 + 3) / 4) >> L, vh = ((store_h0 + 3) / 4) >> L;
+    return (lw + 3) / 4 == (vw ? vw : 1) && (lh + 3) / 4 == (vh ? vh : 1);
+}
+
 static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg, int n, uint32_t bw, uint32_t bh,
                        int srgb, VkImage img, VkImageAspectFlags aspect, int bc7, VkBuffer readback, VkBuffer bcback) {
     static volatile int32_t n_fail;
     VkCtx *c = vk_ctx();
     if (!c || !vk_astc_gpu() || bw < 4 || bh < 4 || bw > 12 || bh > 12) return 0;
     plat_mutex_lock_shared(&g_lock);
-    VkPipeline pipe = G.dev == c->device ? G.pipe : VK_NULL_HANDLE;
+    VkPipeline pipe = G.dev == c->device ? G.pipe : VK_NULL_HANDLE, pipe_img = G.dec_img;
+    int foot8 = bw == 8 && bh == 8;   // the program of 8x8 blocks alone, 2.5 times as fast
+    if (pipe && foot8 && G.pipe8) pipe = G.pipe8;
+    if (foot8 && G.dec8_img) pipe_img = G.dec8_img;
     plat_mutex_unlock_shared(&g_lock);
     if (!pipe) return 0;
     // bc7: 1 the image is BC7, 2 BC1 (TexVkFormat.astc_bc7). MKW_ASTC=check reads back the RGBA8 the decoder wrote,
@@ -657,22 +582,15 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
     VkDeviceSize blk = bc7 == 2 ? 8 : 16;
     if (bc7 && !enc) return 0;
     VkPipeline enc_img = bc7 == 2 ? G.enc1_img : bc7 ? G.enc_img : VK_NULL_HANDLE;
-    int direct = store_cur && !readback && !bcback && aspect == VK_IMAGE_ASPECT_COLOR_BIT && (bc7 ? enc_img != VK_NULL_HANDLE : G.dec_img != VK_NULL_HANDLE);
+    int direct = store_cur && !readback && !bcback && aspect == VK_IMAGE_ASPECT_COLOR_BIT && (bc7 ? enc_img != VK_NULL_HANDLE : pipe_img != VK_NULL_HANDLE);
     int dec_direct = direct && !bc7;   // RGBA8: the decoder stores; BC: the encoder
-    // A level whose size in blocks is not level 0's halved (a side not a power of two) keeps the copy: the view of its
-    // blocks is sized from level 0's, and the last row or column of blocks went missing (20 pixels, astore3).
-    for (int i = 0; direct && bc7 && i < n; i++) {
-        uint32_t L = rg[i].level, lw = store_w0 >> L ? store_w0 >> L : 1, lh = store_h0 >> L ? store_h0 >> L : 1;
-        uint32_t vw = ((store_w0 + 3) / 4) >> L, vh = ((store_h0 + 3) / 4) >> L;
-        if ((lw + 3) / 4 != (vw ? vw : 1) || (lh + 3) / 4 != (vh ? vh : 1)) direct = 0;
-    }
     StoreViews *sv = NULL;   // made at the first view
     // chunks of consecutive regions; scratch = the largest chunk's blocks, then its texels
     VkDeviceSize out_total = 0, cap_in = 0, cap_out = 0, cap_bc = 0, ci = 0, co = 0, cb7 = 0;
     for (int i = 0; i < n; i++) {
         VkDeviceSize o = region_out(&rg[i]), b = region_in(&rg[i], bw, bh);
         if (co && co + o > CHUNK_OUT) ci = co = cb7 = 0;
-        ci += b, co += o, cb7 += region_bc(&rg[i], blk), out_total += o;
+        ci += b, co += o, cb7 += bc7 && !(direct && store_fits(&rg[i])) ? region_bc(&rg[i], blk) : 0, out_total += o;
         if (ci > cap_in) cap_in = ci;
         if (co > cap_out) cap_out = co;
         if (cb7 > cap_bc) cap_bc = cb7;
@@ -682,7 +600,6 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
     VkDeviceSize al = c->props.limits.minStorageBufferOffsetAlignment;   // the texels bind at cap_in, BC7 at cap_in + cap_out
     if (al < 16) al = 16;   // also the BC7 copy: its buffer offset must be a multiple of the 16-byte block
     cap_in = (cap_in + al - 1) / al * al, cap_out = (cap_out + al - 1) / al * al;
-    if (!bc7 || direct) cap_bc = 0;
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = cap_in + cap_out + cap_bc,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                                       VK_BUFFER_USAGE_TRANSFER_DST_BIT};
@@ -726,9 +643,9 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
     plat_mutex_unlock(&g_lock);
     if (need_tab) {   // first use on this device: the tables go up in this batch, before the dispatch
         VkBuffer tb;
-        uint8_t *p = vk_staging(TAB_SIZE, &tb, NULL);
-        fill_tables(p);
-        VkBufferCopy cp = {0, 0, TAB_SIZE};
+        uint8_t *p = vk_staging(ASTC_TAB_SIZE, &tb, NULL);
+        astc_shader_tables(p);
+        VkBufferCopy cp = {0, 0, ASTC_TAB_SIZE};
         vkCmdCopyBuffer(cb, tb, tab, 1, &cp);
     }
     int timed = 0, whole = -1;
@@ -747,7 +664,7 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
     VkQueryPool tpool = t_pool;
     plat_mutex_unlock(&t_lock);
     if (whole >= 0) vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, tpool, 2 * (uint32_t)whole);
-    VkDescriptorBufferInfo dbi[3] = {{sb, 0, cap_in}, {sb, cap_in, cap_out}, {tab, 0, TAB_SIZE}};
+    VkDescriptorBufferInfo dbi[3] = {{sb, 0, cap_in}, {sb, cap_in, cap_out}, {tab, 0, ASTC_TAB_SIZE}};
     VkWriteDescriptorSet w[3];
     for (int i = 0; i < 3; i++)
         w[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = (uint32_t)i,
@@ -791,9 +708,8 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
             plat_mutex_unlock(&t_lock);
         }
         if (slot >= 0) vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, tpool, 2 * (uint32_t)slot);
-        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
-        if (dec_direct) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, G.dec_img);
-        else rec_push(G.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, G.layout, 0, 3, w);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, dec_direct ? pipe_img : pipe);
+        if (!dec_direct) rec_push(G.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, G.layout, 0, 3, w);
         VkDeviceSize ib = 0, ob = 0;
         for (int i = i0; i < i1; i++) {
             const VkAstcRegion *r = &rg[i];
@@ -835,6 +751,7 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
             VkDeviceSize ob2 = 0;
             for (int i = i0; i < i1; i++) {
                 const VkAstcRegion *r = &rg[i];
+                if (!store_fits(r)) { ob2 += region_out(r); continue; }   // copied below
                 VkImageView v = store_view(&sv, img, r->level, bc7 == 2 ? VK_FORMAT_R32G32_UINT : VK_FORMAT_R32G32B32A32_UINT);
                 if (!v) { ob2 += region_out(r); continue; }   // left undecoded, as a failed scratch
                 VkDescriptorImageInfo ii = {.imageView = v, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
@@ -855,37 +772,47 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
             // The blocks are in the image: what samples or copies it later (the batch's end, the next chunk) waits
             mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-        } else if (enc) {   // RGBA8 texels -> BC7 or BC1 blocks, copied instead of the texels
+        }
+        int nc = i1 - i0;   // copies to record: a chunk's regions, with the direct store only the levels it cannot write
+        if (direct) {
+            nc = 0;
+            for (int i = i0; bc7 && i < i1; i++) nc += !store_fits(&rg[i]);
+        }
+        if (enc && nc) {   // RGBA8 texels -> BC7 or BC1 blocks, copied instead of the texels
             mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, enc);
             rec_push(G.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, G.layout, 0, 2, ew);
             VkDeviceSize ob2 = 0, eb = 0;
+            VkBufferImageCopy *k = copies;
             for (int i = i0; i < i1; i++) {
                 const VkAstcRegion *r = &rg[i];
+                if (direct && store_fits(r)) { ob2 += region_out(r); continue; }
+                *k = copies[i - i0];
                 uint32_t ex = (r->w + 3) / 4, ey = (r->h + 3) / 4;
                 Push pc = {.in_base = (uint32_t)(ob2 / 4), .out_base = (uint32_t)(eb / blk), .width = r->w,
                            .height = r->h, .bw = ex, .bh = ex * ey};
                 vkCmdPushConstants(cb, G.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
                 vkCmdDispatch(cb, (ex + 7) / 8, (ey + 7) / 8, r->slices);
-                copies[i - i0].bufferOffset = cap_in + cap_out + eb;
-                copies[i - i0].bufferRowLength = ex * 4, copies[i - i0].bufferImageHeight = ey * 4;
+                k->bufferOffset = cap_in + cap_out + eb;
+                k->bufferRowLength = ex * 4, k->bufferImageHeight = ey * 4;
                 // The extent in whole blocks too, or up to the level's edge (VUID 00207/00208): MKW writes 1017x107
                 // texels of its ASTC terrain arrays, kept as BC7, into 1024-wide levels (wval43).
                 if (r->lw && r->lh) {
                     uint32_t ew = r->lw - (uint32_t)r->offset.x, eh = r->lh - (uint32_t)r->offset.y;
-                    copies[i - i0].imageExtent.width = ex * 4 < ew ? ex * 4 : ew;
-                    copies[i - i0].imageExtent.height = ey * 4 < eh ? ey * 4 : eh;
+                    k->imageExtent.width = ex * 4 < ew ? ex * 4 : ew;
+                    k->imageExtent.height = ey * 4 < eh ? ey * 4 : eh;
                 }
+                k++;
                 ob2 += region_out(r), eb += region_bc(r, blk);
             }
             chunk_bc = eb;
         }
         AX(TT_AX_ENC);
-        if (!direct) {
+        if (nc) {
             mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            vkCmdCopyBufferToImage(cb, sb, img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)(i1 - i0), copies);
+            vkCmdCopyBufferToImage(cb, sb, img, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)nc, copies);
         }
         AX(TT_AX_IMG);
         if (bcback && chunk_bc) {   // the blocks also go to the write-back buffer (the barrier before the image copy covers it)
@@ -932,6 +859,8 @@ void vk_astc_release(void) {
     plat_mutex_lock(&g_lock);
     if (c && G.dev == c->device) {
         if (G.pipe) vkDestroyPipeline(c->device, G.pipe, NULL);
+        if (G.pipe8) vkDestroyPipeline(c->device, G.pipe8, NULL);
+        if (G.dec8_img) vkDestroyPipeline(c->device, G.dec8_img, NULL);
         if (G.enc) vkDestroyPipeline(c->device, G.enc, NULL);
         if (G.enc1) vkDestroyPipeline(c->device, G.enc1, NULL);
         if (G.layout) vkDestroyPipelineLayout(c->device, G.layout, NULL);

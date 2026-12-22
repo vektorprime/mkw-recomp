@@ -41,6 +41,10 @@ float err_of(vec4 v, vec4 w) {
     return d.r + d.g + d.b + d.a * (w.a < 0.5 ? ZW : 1.0);
 }
 
+// What the workgroup's 64 blocks need of the index search (main): 1 a block of several alpha values, 2 one of those with
+// alpha 0 in it. The whole group takes one path, so a GPU running its blocks together never runs two of them in a row.
+shared uint s_need;
+
 uvec4 bits_;
 uint at_;
 
@@ -62,12 +66,14 @@ uint quant(float e, uint p) { return uint(clamp(round((e - float(p)) * 0.5), 0.0
 
 void main() {
     uint bxi = gl_GlobalInvocationID.x, byi = gl_GlobalInvocationID.y, z = gl_GlobalInvocationID.z;
-    if (bxi >= bx || byi * bx >= bslice) return;
+    bool live = bxi < bx && byi * bx < bslice;   // the others take the edge's texels and store nothing
     vec4 c[16];
     vec4 mean = vec4(0.0);
+    float amin = 255.0, amax = 0.0;
     for (uint i = 0u; i < 16u; i++) {
         c[i] = texel(bxi * 4u + (i & 3u), byi * 4u + (i >> 2), z);
         mean += c[i];
+        amin = min(amin, c[i].a), amax = max(amax, c[i].a);
     }
     mean *= 1.0 / 16.0;
     mat4 cov = mat4(0.0);
@@ -99,16 +105,45 @@ void main() {
         }
     }
     vec4 v0 = vec4(q[0] * 2u + p[0]), v1 = vec4(q[1] * 2u + p[1]);
+    // The nearest of the 16 interpolated colours V_k = floor((v0 * (64 - w) + v1 * w + 32) / 64), the first one on a tie.
+    // |V_k - c|^2 without |c|^2, which is the same for every k, is |V_k|^2 - 2 dot(V_k, c): one dot product against a
+    // palette made once. Times 16 plus k, the least such number names its k. All of it is integers under 2^24, exact in
+    // a float, so the blocks are those of the error of each k worked out in full. A block of one alpha value (opaque ones)
+    // has that part of the product in the palette's constant.
+    vec4 pal[16];    // -32 V_k
+    float base[16];  // 16 |V_k|^2 + k
+    for (uint k = 0u; k < 16u; k++) {
+        vec4 v = floor((v0 * float(64u - W4[k]) + v1 * float(W4[k]) + 32.0) / 64.0);
+        pal[k] = -32.0 * v;
+        base[k] = 16.0 * dot(v, v) + float(k);
+    }
+    const float ZERO = (ZW - 1.0) / 64.0;   // err_of's alpha weight where the wanted alpha is 0: 16 (ZW - 1) V_k.a^2 more
     uint idx[16];
-    for (uint i = 0u; i < 16u; i++) {   // nearest of the 16 interpolated colours
-        float best = 1e9;
-        uint bi = 0u;
-        for (uint k = 0u; k < 16u; k++) {
-            vec4 v = floor((v0 * float(64u - W4[k]) + v1 * float(W4[k]) + 32.0) / 64.0);
-            float err = err_of(v, c[i]);
-            if (err < best) best = err, bi = k;
+    if (gl_LocalInvocationIndex == 0u) s_need = 0u;
+    barrier();
+    if (amin != amax) atomicOr(s_need, amin < 0.5 ? 3u : 1u);
+    barrier();
+    uint need = s_need;
+    if (!live) return;
+    if (need == 0u) {
+        for (uint k = 0u; k < 16u; k++) base[k] += pal[k].a * amin + (amin < 0.5 ? ZERO * pal[k].a * pal[k].a : 0.0);
+        for (uint i = 0u; i < 16u; i++) {
+            float best = 1e9;
+            for (uint k = 0u; k < 16u; k++) best = min(best, dot(pal[k].rgb, c[i].rgb) + base[k]);
+            idx[i] = uint(int(best) & 15);
         }
-        idx[i] = bi;
+    } else if (need == 1u) {
+        for (uint i = 0u; i < 16u; i++) {
+            float best = 1e9;
+            for (uint k = 0u; k < 16u; k++) best = min(best, dot(pal[k], c[i]) + base[k]);
+            idx[i] = uint(int(best) & 15);
+        }
+    } else {
+        for (uint i = 0u; i < 16u; i++) {
+            float zero = c[i].a < 0.5 ? ZERO : 0.0, best = 1e9;
+            for (uint k = 0u; k < 16u; k++) best = min(best, dot(pal[k], c[i]) + base[k] + zero * (pal[k].a * pal[k].a));
+            idx[i] = uint(int(best) & 15);
+        }
     }
     if (idx[0] >= 8u) {   // the anchor index has an implicit top bit of 0: swap the endpoints
         uvec4 tq = q[0]; q[0] = q[1]; q[1] = tq;

@@ -195,6 +195,7 @@ static const struct { uint32_t bw, w, h, layers, levels; int kind, cat; } checks
     {8, 64, 64, 3, 0, 1, CAT_BC_ARRAY_MIPS},   // NVIDIA 616.56: 18 of 21 layers and levels wrong (#1188)
     {8, 64, 64, 3, 0, 2, CAT_BC_ARRAY_MIPS},   // BC1 through its own 8-byte view
     {8, 64, 64, 1, 0, 1, CAT_BC},
+    {8, 118, 70, 1, 0, 1, CAT_BC},             // stored and copied by level (vk_astc.c store_fits)
     {8, 64, 64, 3, 1, 1, CAT_BC},
     {8, 64, 64, 3, 0, 0, CAT_RGBA8},
 };

@@ -10,6 +10,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | `test_vk_astc_check.py` | The ASTC direct store's check at start (runtime/gfx/vk/tex/vk_astc_check.c), cut from the source with the GPU stubbed. |
 | `test_vk_sparse_mib.py` | Check how MKW_SPARSE_MIB (sparse_mib) is parsed. |
 | `test_vk_tex_alias.py` | Aliases and GPU writes in runtime/gfx/vk/tex/vk_tex_alias.c, cut from the real source with the texture table, guest memory, its write watch and the replay's command buffer scripted (each copy, destruction and mark printed): |
+| `test_vk_tex_alpha.py` | The alpha scan that makes an ASTC texture BC1 or BC7 (runtime/gfx/vk/tex/vk_tex_alpha.c), cut from the real source with the worker pool counted: |
 | `test_vk_tex_evict.py` | Released textures and eviction in runtime/gfx/vk/tex/vk_tex_evict.c, cut from the real source with the texture table, the device's memory and the deferred destruction scripted (each destruction and deferral printed): |
 | `test_vk_tex_gfx9_block_ca.py` | The GFX9 RADV guard on block-view COLOR_ATTACHMENT (runtime/gfx/vk/tex/vk_tex_gfx9.c), built alone with the C compiler at hand. |
 | `test_vk_tex_image.py` | The pieces of the texture image maker (runtime/gfx/vk/tex/vk_tex_image.c) that decide without a GPU, cut from the real source and built against a stand-in Vulkan (the names the cuts use, no headers, so the CI runs it too): |
@@ -19,5 +20,6 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | `test_vk_tex_texel.py` | ReadTexels, WriteTexels and the decoded ASTC images of runtime/gfx/vk/tex/vk_tex_texel.c, cut from the real source with the texture table, the storage's texel walk and the upload batch scripted (each copy printed): |
 | `test_vk_tex_twin.py` | The depth twin's texels (runtime/gfx/vk/tex/vk_tex_twin.c tex_twin_copy), cut from the source with the upload batch stood in: |
 | `test_vk_tex_upload.py` | The texture upload decisions of runtime/gfx/vk/tex/vk_tex_upload.c that need no GPU, cut from the real source with guest memory and its write watch scripted: |
+| `test_vk_tex_upload_later.py` | The deswizzles of vk_tex_upload.c that go to the texture workers together, cut from the real source with the pool counted and a deswizzle that writes where each byte came from: |
 | `test_vk_texpre.py` | The write-back cache's file names and size cap of runtime/gfx/vk/tex/vk_texpre.c (raw_name, cap_bytes), cut from the real source: |
 | `test_vk_texture.py` | Texture cache key folding and sRGB / UNORM twin sharing in runtime/gfx/vk/tex/vk_texture.c (key_format, make_key, same_but_swizzle), together with entry_of (vk_tex_alias.c) and slot_resolve (vk_tex_slots.c), cut from the real sources with the texture hash tables scripted: |

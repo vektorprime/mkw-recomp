@@ -316,6 +316,36 @@ void vk_texture_shutdown(void) {
     unlock();
 }
 
+// MKW_TEX_TIMING: images made again after they were destroyed (VRAM pressure, the released entries' cap), by whether the
+// game had released the texture when it went: work a larger budget or a better choice of what goes would save. The last
+// TT_GONE keys destroyed, direct-mapped.
+#define TT_GONE 32768
+static struct { uint64_t h; int released; } *tt_gone;
+
+static uint64_t tt_key(const TexKey *k) {
+    const uint8_t *p = (const uint8_t *)k;
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (size_t i = 0; i < sizeof *k; i++) h = (h ^ p[i]) * 0x100000001b3ull;
+    return h ? h : 1;
+}
+
+void tex_tt_gone(const Tex *e) {   // under tex_lock
+    if (!tex_tt_on || (!tt_gone && !(tt_gone = calloc(TT_GONE, sizeof *tt_gone)))) return;
+    uint64_t h = tt_key(&e->key);
+    tt_gone[h % TT_GONE].h = h, tt_gone[h % TT_GONE].released = e->released;
+}
+
+void tex_tt_made(const TexKey *k, uint64_t bytes, uint64_t t0) {
+    if (!tt_gone) return;
+    uint64_t h = tt_key(k);
+    if (tt_gone[h % TT_GONE].h != h) return;
+    int r = tt_gone[h % TT_GONE].released ? TT_AGAIN_REL : TT_AGAIN_IDLE;
+    tt_gone[h % TT_GONE].h = 0;
+    __atomic_add_fetch(&tex_tt[r], 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&tex_tt[r + 1], (int64_t)bytes, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&tex_tt[TT_AGAIN_NS], (int64_t)(plat_now_ns() - t0), __ATOMIC_RELAXED);
+}
+
 // MKW_TEX_TIMING: the frame's texture creation and upload time by part (vk_tex_internal.h TT_*), once the frame is
 // presented; logged past 5 ms, then started over.
 void vk_tex_timing_frame(uint64_t frame) {
@@ -326,6 +356,10 @@ void vk_tex_timing_frame(uint64_t frame) {
     for (int i = 0; i < TT_LEADS; i++)
         ln[i] = __atomic_exchange_n(&tex_lead_n[i], 0, __ATOMIC_RELAXED),
         lb[i] = __atomic_exchange_n(&tex_lead_bytes[i], 0, __ATOMIC_RELAXED);
+    if (v[TT_LAYER_TEXELS] >= 4000000)
+        rt_log("vk: tex timing frame %llu: %lld copies of ASTC blocks into sparse arrays: %.1f MiB, %.2f M texels, %.1f ms on "
+               "the recording threads", (unsigned long long)frame, (long long)v[TT_LAYER], v[TT_LAYER_B] / 1048576.0,
+               v[TT_LAYER_TEXELS] / 1e6, v[TT_LAYER_NS] / 1e6);
     if (v[TT_CREATE] + v[TT_UPLOAD] < 5000000) return;
     rt_log("vk: tex timing frame %llu: first uploads by lead since registration: <5 ms %lld (%.1f MiB), <17 %lld (%.1f), "
            "<50 %lld (%.1f), <200 %lld (%.1f), <1000 %lld (%.1f), more %lld (%.1f)", (unsigned long long)frame,
@@ -336,4 +370,9 @@ void vk_tex_timing_frame(uint64_t frame) {
            v[TT_CREATE] / 1e6, v[TT_ALPHA] / 1e6, v[TT_IMAGE] / 1e6, v[TT_UPLOAD] / 1e6, v[TT_FLUSH] / 1e6,
            v[TT_STAGE] / 1e6, v[TT_DESW] / 1e6, v[TT_ASTC] / 1e6, v[TT_ASTC_CPU] / 1e6, v[TT_ASTC_REC] / 1e6, v[TT_AX_IN] / 1e6, v[TT_AX_DEC] / 1e6, v[TT_AX_ENC] / 1e6, v[TT_AX_IMG] / 1e6,
            (long long)v[TT_ASTC_REG], (long long)v[TT_ASTC_CALLS], (long long)v[TT_AX_SLICES], v[TT_AX_TEXELS] / 1e6);
+    if (v[TT_AGAIN_IDLE] + v[TT_AGAIN_REL])
+        rt_log("vk: tex timing frame %llu: made again after an eviction: %lld idle ones (%.1f MiB of storage), %lld the "
+               "game had released (%.1f), %.1f ms creating them", (unsigned long long)frame, (long long)v[TT_AGAIN_IDLE],
+               v[TT_AGAIN_IDLE_B] / 1048576.0, (long long)v[TT_AGAIN_REL], v[TT_AGAIN_REL_B] / 1048576.0,
+               v[TT_AGAIN_NS] / 1e6);
 }

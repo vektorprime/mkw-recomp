@@ -332,13 +332,32 @@ uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
             }
         }
     }
-    for (int j = 0; j < nslow; j++) {
-        if (!vk_texture_checked(slow_ids[j], ep)) {
-            vk_texture_by_id_locked(slow_ids[j], NULL, NULL);
-            checked++;
+    if (nslow) {
+        // The textures these slots are about to make: their alpha scans in one job of the texture workers before, their
+        // deswizzles in one after (vk_tex_alpha.c, vk_tex_upload.c). The slots go meanwhile, as in an upload: a slot
+        // registered again is only a scan for nothing.
+        for (int j = 0; j < nslow; j++) {
+            int id = slow_ids[j];
+            if (id < 0 || id >= ntslots || !tslots[id].used || !tslots[id].t.mem) continue;
+            uint64_t addr = (uint64_t)(uintptr_t)tslots[id].t.mem;
+            if (!nvn_hm_get(&by_addr, &addr)) tex_alpha_ahead_add(&tslots[id].t);
         }
+        unlock_slots();
+        tex_alpha_ahead_run();
+        lock_slots();
+        tex_up_later = 1;
+        for (int j = 0; j < nslow; j++) {
+            if (!vk_texture_checked(slow_ids[j], ep)) {
+                vk_texture_by_id_locked(slow_ids[j], NULL, NULL);
+                checked++;
+            }
+        }
+        tex_up_later = 0;
+        tex_alpha_ahead_end();
     }
-    vk_texture_unlock();
+    unlock_slots();
+    if (nslow) vk_upload_settle();   // tex_lock held, as while an upload reads the storage
+    unlock();
     return checked;
 }
 

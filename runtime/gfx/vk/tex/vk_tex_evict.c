@@ -149,6 +149,7 @@ void rel_unlink(Tex *e) {
 }
 
 void destroy_tex(Tex *e) {
+    tex_tt_gone(e);   // MKW_TEX_TIMING
     own_remove(e);
     tex_gen_bump(e->key.addr);
     nvn_hm_del(&by_key, &e->key);

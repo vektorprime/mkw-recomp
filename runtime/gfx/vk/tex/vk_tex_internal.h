@@ -168,11 +168,15 @@ void tex_pf_first_use(Tex *e, uint32_t uploads_before);   // a draw's first look
 void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU work on a =create entry: its first barrier
 
 // MKW_TEX_TIMING=1 (diagnosis): where a frame's texture creation and upload time goes, one line per frame past 5 ms
-enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_ASTC_CPU, TT_ASTC_REC, TT_ASTC_REG, TT_ASTC_CALLS, TT_AX_IN, TT_AX_DEC, TT_AX_ENC, TT_AX_IMG, TT_AX_SLICES, TT_AX_TEXELS, TT_N };
+enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_ASTC_CPU, TT_ASTC_REC, TT_ASTC_REG, TT_ASTC_CALLS, TT_AX_IN, TT_AX_DEC, TT_AX_ENC, TT_AX_IMG, TT_AX_SLICES, TT_AX_TEXELS,
+       TT_AGAIN_IDLE, TT_AGAIN_IDLE_B, TT_AGAIN_REL, TT_AGAIN_REL_B, TT_AGAIN_NS,
+       TT_LAYER, TT_LAYER_NS, TT_LAYER_B, TT_LAYER_TEXELS, TT_N };
 extern int64_t tex_tt[TT_N];
 extern int tex_tt_on;
 #define TT_LEADS 6
 extern int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
+void tex_tt_gone(const Tex *e);                       // an image destroyed: made again later, it counts in TT_AGAIN_*
+void tex_tt_made(const TexKey *k, uint64_t bytes, uint64_t t0);
 extern uint64_t *tex_reg_ns;   // per slot: when the game registered it (MKW_TEX_TIMING)
 static inline uint64_t tt_begin(void) { return tex_tt_on && !tex_pf_thread ? plat_now_ns() : 0; }   // the replay's only
 static inline void tt_end(int k, uint64_t t0) {
@@ -185,6 +189,14 @@ Tex *create_tex(const tex_t *t, const TexKey *k, int defer_init);
 void init_image(Tex *e, VkCommandBuffer cb);
 VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
                    VmaAllocation *alloc);   // in the texture pool when it fits
+
+#define BC7_MIN_TEXELS (256u * 256u)   // level 0 of an ASTC texture re-encoded as BC7 or BC1; a smaller one stays RGBA8
+
+// vk_tex_alpha.c: ASTC textures without alpha, for BC1
+int tex_bc1_ok(const tex_t *t, uint64_t addr, const TexVkFormat *f);   // f: a format re-encoded as BC7
+void tex_alpha_ahead_add(const tex_t *t);   // a texture about to be made: scanned with the others by _run, which gives the
+void tex_alpha_ahead_run(void);             // answers to tex_bc1_ok on this thread until _end
+void tex_alpha_ahead_end(void);
 
 // vk_tex_evict.c: released entries, eviction and the owned list
 void destroy_tex(Tex *e);
@@ -206,6 +218,7 @@ void make_fresh(Tex *e);
 void make_fresh_snap(Tex *e);
 void upload_again(Tex *e);
 void upload_first(Tex *e);   // vk_tex_prefetch.c: a new entry's first upload, on the prefetch thread   // uploads a CPU-written entry from its storage now (its depth twin's first fill)
+extern _Thread_local int tex_up_later;   // uploads leave their deswizzles to vk_texture_deswizzle_later (vk.h)
 void expand_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n);
 void shrink_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n);
 int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now);

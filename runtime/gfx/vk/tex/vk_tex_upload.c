@@ -219,6 +219,7 @@ void vk_glyphs_redo(void) {
 #define UP_PAR_MIN (512ull << 10)   // a smaller texture deswizzles on the caller
 typedef struct {
     uint8_t *dst, *tmp;            // where its rows go (tmp: the CPU decodes' input, freed by upload)
+    size_t size;                   // of its rows, tightly packed
     size_t pitch;
     uint32_t level, layer;
     uint32_t band, first;          // block rows per item (0: one nvn_deswizzle), its first item
@@ -247,6 +248,65 @@ static void up_deswizzle(void *ctx, uint32_t i) {
     nvn_deswizzle_rows(J->d, q->level, q->layer, J->mem, q->dst, q->pitch, r0, r0 + q->band, NULL);
 }
 
+// A part without a CPU layout, after the job.
+static void up_bad(const nvn_texdesc *d, uint64_t addr, const UpPart *q) {
+    static volatile int32_t n_bad;
+    if (!q->bad) return;
+    log_limited(&n_bad, "texture %#llx fmt %#x target %d: level %u layer %u has no CPU layout; uploaded as zeros",
+                (unsigned long long)addr, d->format, d->target, q->level, q->layer);
+    memset(q->dst, 0, q->size);
+}
+
+// The deswizzles of a batch of first uses in one job (vk_texture_precheck_batch, tex_up_later). A course part that comes
+// into view brings 140-720 new textures into one frame, most of them under UP_PAR_MIN: their deswizzles took 6-16 ms one
+// after the other on the replay thread, in frames of 60-100 ms (BC-250, 2-player Knockout Tour, 22/12/2026). The upload
+// is recorded as before with its staging still empty; the job runs at the end of the batch, or before the upload batch
+// holding it is sent, whichever thread sends it (vk_upload_flush). The storage is read a little later than the write
+// watch was asked, as by any upload: a write in between is seen by the next check. Only for textures the GPU decodes:
+// the other paths read the staging back on the CPU. The upload lock guards the list.
+typedef struct {
+    nvn_texdesc d;
+    const void *mem;
+    uint64_t addr;
+    UpPart *pt;
+    uint32_t n, first;             // its first item in the whole job
+} UpLater;
+static struct { UpLater *q; int n, cap; uint32_t items; } later;
+_Thread_local int tex_up_later;
+
+static void later_add(const Tex *e, UpPart *pt, uint32_t n, uint32_t items) {
+    if (later.n == later.cap) {
+        later.cap = later.cap ? later.cap * 2 : 256;
+        if (!(later.q = realloc(later.q, sizeof *later.q * (size_t)later.cap))) rt_fatal("vk: out of memory (uploads)");
+    }
+    later.q[later.n++] = (UpLater){e->t.d, e->t.mem, e->pub.addr, pt, n, later.items};
+    later.items += items;
+}
+
+static void later_item(void *ctx, uint32_t i) {
+    (void)ctx;
+    int lo = 0, hi = later.n - 1;   // the last upload whose first item is at most i
+    while (lo < hi) {
+        int mid = (lo + hi + 1) / 2;
+        if (later.q[mid].first <= i) lo = mid; else hi = mid - 1;
+    }
+    const UpLater *L = &later.q[lo];
+    UpJob job = {&L->d, L->mem, L->pt, L->n};
+    up_deswizzle(&job, i - L->first);
+}
+
+void vk_texture_deswizzle_later(void) {
+    if (!later.n) return;
+    uint64_t t0 = tt_begin();
+    tex_par_for(later.items, later_item, NULL);
+    for (int i = 0; i < later.n; i++) {
+        for (uint32_t k = 0; k < later.q[i].n; k++) up_bad(&later.q[i].d, later.q[i].addr, &later.q[i].pt[k]);
+        free(later.q[i].pt);
+    }
+    later.n = 0, later.items = 0;
+    tt_end(TT_DESW, t0);
+}
+
 static void upload_(Tex *e);
 static void upload(Tex *e) {
     uint64_t t0 = tt_begin();
@@ -255,7 +315,7 @@ static void upload(Tex *e) {
 }
 
 static void upload_(Tex *e) {
-    static volatile int32_t n_bad, n_undecoded;
+    static volatile int32_t n_undecoded;
     e->texpre_ticket = 0;
     if (tracing(e->pub.addr))
         rt_log("vk: trace %#llx: upload %u of entry %p (%ux%u target %d), submit epoch %u", (unsigned long long)e->pub.addr,
@@ -332,7 +392,7 @@ static void upload_(Tex *e) {
             uint32_t rb = (w + bw - 1) / bw * (uint32_t)bpb, rows = (h + bh - 1) / bh, all = 0;
             size_t raw = (size_t)rb * rows * sl;
             UpPart *q = &pt[k - g0];
-            q->level = lv + drop, q->layer = ly, q->pitch = rb, q->first = items;
+            q->level = lv + drop, q->layer = ly, q->pitch = rb, q->first = items, q->size = raw;
             q->tmp = (astc && !agpu) || rgb ? malloc(raw) : NULL;
             q->dst = q->tmp ? q->tmp : stg + rg[k].bufferOffset;
             if (!nvn_deswizzle_rows(d, q->level, ly, t->mem, q->dst, rb, 0, 0, &all) && all)
@@ -342,7 +402,9 @@ static void upload_(Tex *e) {
         }
         UpJob job = {d, t->mem, pt, g1 - g0};
         uint64_t dz0 = plat_now_ns();
-        if (raw_all >= UP_PAR_MIN) tex_par_for(items, up_deswizzle, &job);
+        int put_off = tex_up_later && agpu && !acheck && !tex_pf_thread;
+        if (put_off) later_add(e, pt, g1 - g0, items);
+        else if (raw_all >= UP_PAR_MIN) tex_par_for(items, up_deswizzle, &job);
         else for (uint32_t i = 0; i < items; i++) up_deswizzle(&job, i);
         if (tex_tt_on) tt_end(TT_DESW, dz0);
         if (vk_pool_diag_on()) {   // MKW_MEM_POOL_LABELS: read from a CPU_NO_ACCESS pool's game pages?
@@ -350,7 +412,7 @@ static void upload_(Tex *e) {
             if (p) vk_pool_diag_note(p->flags, 1, raw_all);
             if (p && astc) vk_pool_diag_note(p->flags, 3, raw_all);
         }
-        if (rt_trace & RT_TRACE_PERF) {   // MKW_TRACE=perf: the deswizzle's wall time on this thread, split and not
+        if (rt_trace & RT_TRACE_PERF && !put_off) {   // MKW_TRACE=perf: the deswizzle's wall time on this thread, split and not
             static volatile int64_t dz_ns[2], dz_bytes[2];
             static volatile int32_t dz_n;
             int split = raw_all >= UP_PAR_MIN;
@@ -365,13 +427,8 @@ static void upload_(Tex *e) {
             uint32_t lv = k / layers, ly = k % layers;
             uint32_t w = rg[k].imageExtent.width, h = rg[k].imageExtent.height, sl = rg[k].imageExtent.depth;
             uint32_t rb = (w + bw - 1) / bw * (uint32_t)bpb, rows = (h + bh - 1) / bh;
-            size_t raw = (size_t)rb * rows * sl;
             uint8_t *dst = stg + rg[k].bufferOffset, *tmp = pt[k - g0].tmp;
-            if (pt[k - g0].bad) {
-                log_limited(&n_bad, "texture %#llx fmt %#x target %d: level %u layer %u has no CPU layout; uploaded as zeros",
-                            (unsigned long long)e->pub.addr, d->format, d->target, lv, ly);
-                memset(tmp ? tmp : dst, 0, raw);
-            }
+            if (!put_off) up_bad(d, e->pub.addr, &pt[k - g0]);
             if (agpu) {
                 ar[k] = (VkAstcRegion){.src = rg[k].bufferOffset, .w = w, .h = h, .slices = sl, .level = lv, .layer = ly};
             } else if (astc) {
@@ -394,7 +451,7 @@ static void upload_(Tex *e) {
             }
             free(tmp);
         }
-        free(pt);
+        if (!put_off) free(pt);
         if (tex_pf_thread) {   // its staging goes with the batch it is recorded in (the batch counts as its last user)
             vmaFlushAllocation(vk_ctx()->vma, salloc, 0, VK_WHOLE_SIZE);
             cb = vk_upload_begin();
@@ -508,6 +565,34 @@ counted:;
     perf_end(PERF_TEX, p0);
 }
 
+// The blocks of a terrain copy (vk_texture_astc_copy) into staging, in bands of block rows over the texture workers. MKW
+// streams its terrain by copying whole levels of three 8192-wide arrays in one frame, 21 MiB of blocks: 7-12 ms on the
+// one recording thread that met them, in 40-60 ms frames (BC-250, 2-player Knockout Tour, 22/12/2026).
+typedef struct {
+    const tex_t *src;
+    uint32_t level, layer, x, y, rb, rows, band, bands;   // x in bytes, y and rows in block rows; bands: a layer's
+    uint8_t *dst;
+    volatile int32_t bad;
+} BoxJob;
+
+static void box_item(void *ctx, uint32_t i) {
+    BoxJob *J = ctx;
+    uint32_t l = i / J->bands, r0 = i % J->bands * J->band, n = J->rows - r0 < J->band ? J->rows - r0 : J->band;
+    uint8_t *dst = J->dst + ((size_t)l * J->rows + r0) * J->rb;
+    if (nvn_texels_box(&J->src->d, J->level, J->layer + l, J->x, J->y + r0, 0, J->rb, n, J->src->mem, dst, J->rb, 1))
+        __atomic_store_n(&J->bad, 1, __ATOMIC_RELAXED);
+}
+
+static int box_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y, uint32_t rb,
+                    uint32_t rows, uint8_t *dst) {
+    int small = (uint64_t)rb * rows * layers < UP_PAR_MIN;
+    BoxJob J = {src, level, layer, x, y, rb, rows, small ? rows : UP_BAND / rb ? UP_BAND / rb : 1, 0, dst, 0};
+    J.bands = (rows + J.band - 1) / J.band;
+    if (!small) tex_par_for(J.bands * layers, box_item, &J);
+    else for (uint32_t i = 0; i < layers; i++) box_item(&J, i);
+    return !J.bad;
+}
+
 // A texture copy from an ASTC texture kept as RGBA8 (under 256x256) into one re-encoded as BC7: the source's own ASTC
 // blocks, read from its storage, decoded and encoded straight into dst. MKW fills the small levels (5-11) of its sparse
 // terrain arrays this way, from small ASTC textures; skipped, those levels read zero and the race's bushes and cacti,
@@ -522,17 +607,15 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
     size_t per = (size_t)rb * rows;
     VkAstcRegion *ar = calloc(layers, sizeof *ar);
     if (!ar) return 0;
+    uint64_t tl = tt_begin();
     vk_upload_flush_over(64ull << 20);
     VkBuffer sb;
     uint8_t *stg;
     VkCommandBuffer cb = vk_upload_begin_staging(per * layers, &sb, (void **)&stg);
-    int ok = 1;
-    for (uint32_t l = 0; l < layers && ok; l++) {
-        ok = !nvn_texels_box(&src->d, level, layer + l, x / f.astc_bw * 16, y / f.astc_bh, 0, rb, rows, src->mem,
-                             stg + l * per, rb, 1);
+    int ok = box_copy(src, level, layer, layers, x / f.astc_bw * 16, y / f.astc_bh, rb, rows, stg);
+    for (uint32_t l = 0; l < layers; l++)
         ar[l] = (VkAstcRegion){.src = l * per, .w = w, .h = h, .slices = 1, .level = dlevel, .layer = dlayer + l,
                                .offset = {dx, dy, 0}, .lw = dst->width >> dlevel, .lh = dst->height >> dlevel};
-    }
     // MKW_ASTC_PROBE_LEVEL=<n> (diagnosis): the first copies into level n read back the decoded texels and log them with
     // the source's first block (the bushes' level 11 of the terrain arrays sampled black, 01/11/2026).
     static int probe = -2;
@@ -552,6 +635,12 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
     uint8_t block[16];
     memcpy(block, stg, 16);
     vk_upload_end();
+    tt_end(TT_LAYER_NS, tl);
+    if (tl) {   // MKW_TEX_TIMING
+        __atomic_add_fetch(&tex_tt[TT_LAYER], (int64_t)layers, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&tex_tt[TT_LAYER_B], (int64_t)(per * layers), __ATOMIC_RELAXED);
+        __atomic_add_fetch(&tex_tt[TT_LAYER_TEXELS], (int64_t)w * h * layers, __ATOMIC_RELAXED);
+    }
     if (rmap) {
         vk_upload_flush(1);
         vmaInvalidateAllocation(vk_ctx()->vma, ralloc, 0, VK_WHOLE_SIZE);

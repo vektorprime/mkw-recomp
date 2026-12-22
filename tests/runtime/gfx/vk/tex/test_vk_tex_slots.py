@@ -260,9 +260,17 @@ static void unlock_slots(void) { n_slots_unlock++; }
 static void lock_slots(void) { n_slots_relock++; }
 static void lock_slots_shared(void) { n_slots_sh_lock++; }
 static void unlock_slots_shared(void) {}
+static void unlock(void) {}
+static int by_addr, tex_up_later, n_ahead, n_ahead_run, n_ahead_end, n_settle, n_put_off;
+static void *nvn_hm_get(const int *m, const uint64_t *addr) { (void)m; return *addr == 0x2000 ? &e_main : NULL; }
+static void tex_alpha_ahead_add(const tex_t *t) { n_ahead += t->mem == (void *)0x5000 && !n_ahead_run; }
+static void tex_alpha_ahead_run(void) { n_ahead_run++; }
+static void tex_alpha_ahead_end(void) { n_ahead_end++; }
+static void vk_upload_settle(void) { n_settle += !tex_up_later && n_fresh; }
 static void make_fresh_snap(Tex *e) {
     (void)e;
     n_fresh++;
+    n_put_off += tex_up_later;
     if (rereg_on_fresh) {
         tslots[0].ce = NULL;
         tslots[0].cepoch = 0;
@@ -353,6 +361,17 @@ int main(void) {
     uint32_t checked = vk_texture_precheck_batch(tids, 2);
     if (checked != 2 || n_batch_snap != 1 || n_fresh != 1 || tslots[0].cepoch != 9 || tslots[1].cepoch != 9)
         return 13;
+    // 7. ...and the textures it is about to make have their alpha scanned together before (not one that has an image),
+    // their deswizzles put off until after the last
+    submit_epoch = 10;
+    tslots[0] = (TexSlot){.used = 1, .t = {.mem = (void *)0x5000}};
+    tslots[1] = (TexSlot){.used = 1, .t = {.mem = (void *)0x2000}};
+    e_main.uploaded = 0, schk[0] = schk[1] = 0;
+    n_fresh = n_ahead_run = n_ahead_end = n_settle = n_put_off = 0;
+    vk_texture_precheck_batch(tids, 2);
+    if (n_ahead != 1 || n_ahead_run != 1 || n_ahead_end != 1 || !n_fresh || n_put_off != n_fresh || n_settle != 1 ||
+        tex_up_later)
+        return 14;
     return 0;
 }
 """

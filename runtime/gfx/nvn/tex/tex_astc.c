@@ -541,3 +541,47 @@ void astc_decode_ldr(const uint8_t *blocks, uint32_t width, uint32_t height, uin
         }
     }
 }
+
+// ---- the compute decoder's tables (runtime/shaders/texture/astc_decode.comp) ----
+// 12 + 16 byte offsets of the unquantization rows, the rows, then what its 8x8 program looks up instead of working it
+// out in every block: the trits of 8 bits and the quints of 7, the quantization of 2 n colour values in so many bits,
+// and the block modes.
+enum { TAB_WUNQ = 32 * 4, TAB_CUNQ = TAB_WUNQ + 144, TAB_TRITS = TAB_CUNQ + sizeof cunq_data,
+       TAB_QUINTS = TAB_TRITS + 256 * 4, TAB_CQ = TAB_QUINTS + 128 * 4, TAB_MODES = TAB_CQ + 10 * 128 * 4 };
+_Static_assert(TAB_TRITS == 302 * 4 && TAB_MODES + 2048 * 8 == ASTC_TAB_SIZE, "astc_decode.comp TRITS, tex.h");
+
+// How a sequence of quantization q is read: bits 0-3 the bits a value, 4-5 1 trits or 2 quints beside them, 8-23 the
+// byte offset of its unquantization row (none for QUANT_256). Never 0.
+static uint32_t seq_word(int q, uint32_t row) {
+    return q_bits[q] | (q_trits[q] ? 1u : q_quints[q] ? 2u : 0u) << 4 | row << 8;
+}
+
+void astc_shader_tables(uint8_t *p) {
+    uint32_t *u = (uint32_t *)(void *)p;
+    memset(p, 0, ASTC_TAB_SIZE);
+    for (int i = 0; i < 12; i++) u[i] = TAB_WUNQ + wunq_off[i];
+    for (int i = 0; i < 16; i++) u[12 + i] = TAB_CUNQ + cunq_off[i];
+    memcpy(p + TAB_WUNQ, wunq_data, sizeof wunq_data);
+    memcpy(p + TAB_CUNQ, cunq_data, sizeof cunq_data);
+    for (uint32_t i = 0; i < 256; i++) {   // 2 bits a trit
+        int t[5];
+        trits_of(i, t);
+        for (int k = 0; k < 5; k++) u[TAB_TRITS / 4 + i] |= (uint32_t)t[k] << (2 * k);
+    }
+    for (uint32_t i = 0; i < 128; i++) {   // 3 bits a quint
+        int t[3];
+        quints_of(i, t);
+        for (int k = 0; k < 3; k++) u[TAB_QUINTS / 4 + i] |= (uint32_t)t[k] << (3 * k);
+    }
+    for (int n = 1; n < 10; n++)   // the finest quantization 2 n values fit in; 0 when that is under QUANT_6
+        for (int bits = 0; bits < 128; bits++)
+            for (int q = QUANT_6; q <= QUANT_256; q++)
+                if (ise_bitcount(2 * n, q) <= bits)
+                    u[TAB_CQ / 4 + n * 128 + bits] = seq_word(q, q < QUANT_256 ? TAB_CUNQ + cunq_off[q - QUANT_6] : 0);
+    for (uint32_t m = 0; m < 2048; m++) {   // two words a mode, 0 for one no 8x8 block has: the grid, the weights
+        BlockMode bm;
+        if ((m & 0x1FF) == 0x1FC || !block_mode_2d(m, 8, 8, &bm)) continue;
+        u[TAB_MODES / 4 + 2 * m] = (uint32_t)(bm.wx | bm.wy << 4 | bm.dual << 8 | bm.wbits << 9);
+        u[TAB_MODES / 4 + 2 * m + 1] = seq_word(bm.quant, TAB_WUNQ + wunq_off[bm.quant]);
+    }
+}

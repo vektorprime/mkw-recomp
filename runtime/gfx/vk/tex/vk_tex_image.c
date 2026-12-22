@@ -321,92 +321,6 @@ void init_image(Tex *e, VkCommandBuffer cb) {
     }
 }
 
-// 1 when no ASTC block of the storage can produce alpha below 1: every block is a void-extent block with alpha
-// 0xffff or uses one partition (or several of one class, CEM selector 0) with a colour endpoint mode without alpha
-// (CEM 0-3, 6-9, 11). Anything else (alpha modes 4, 5, 10, 12-15, mixed classes, reserved blocks) counts as alpha;
-// blocks of zeros are layout padding, and storage of only zeros (not loaded yet) is not taken as opaque. Khronos Data Format Specification 1.3, ASTC section (block mode, CEM).
-#define ASTC_ALPHA_CEM (1u << 4 | 1u << 5 | 1u << 10 | 1u << 12 | 1u << 13 | 1u << 14 | 1u << 15)
-static int astc_opaque(const uint8_t *p, uint64_t size) {
-    int any = 0;
-    static const uint16_t alpha_cem = ASTC_ALPHA_CEM;
-    for (uint64_t at = 0; at + 16 <= size; at += 16) {
-        uint64_t lo, hi;
-        memcpy(&lo, p + at, 8), memcpy(&hi, p + at + 8, 8);
-        if ((lo & 0x1ff) == 0x1fc) {   // void extent: RGBA as four u16 in the top 64 bits
-            if ((hi >> 48) != 0xffff) return 0;
-            continue;
-        }
-        if (!lo && !hi) continue;   // layout padding between rows and levels
-        if (!(lo & 0x7ff)) return 0;   // reserved block mode: the error colour
-        unsigned parts = (unsigned)((lo >> 11) & 3) + 1, cem;
-        if (parts == 1) cem = (unsigned)((lo >> 13) & 15);
-        else if (((lo >> 23) & 3) == 0) cem = (unsigned)((lo >> 25) & 15);
-        else return 0;
-        if (alpha_cem >> cem & 1) return 0;
-        any = 1;
-    }
-    return any;
-}
-
-// 1 when every block of the storage decodes to alpha 255 (tex_astc.c, from each block's endpoints): the blocks
-// astc_opaque takes as alpha because of their colour endpoint mode may still hold alpha 1 everywhere (728 of 768 ASTC
-// images of the race stayed BC7 for their modes, bc1r; 552 of them decode to alpha 1, bca1). Decoding every texel took
-// 5.4 s of the load on the replay thread (bca2). Storage is block-linear, but every 16 bytes is still one block.
-// That test for blocks [at, end) of the storage: -1 when one has alpha below 255 (or *stop is set: another range found one), else 1
-// when any block was not padding, 0 otherwise.
-static int alpha_one_range(const uint8_t *p, uint64_t at, uint64_t end, int bw, int bh, volatile int32_t *stop) {
-    int any = 0;
-    for (uint32_t i = 0; at + 16 <= end; at += 16, i++) {
-        if (!(i & 255) && __atomic_load_n(stop, __ATOMIC_RELAXED)) return -1;
-        uint64_t lo, hi;
-        memcpy(&lo, p + at, 8), memcpy(&hi, p + at + 8, 8);
-        if (!lo && !hi) continue;   // layout padding; only zeros: not loaded yet, not opaque
-        any = 1;
-        // a single partition (or one class) without an alpha mode needs no decode (astc_opaque's test)
-        if ((lo & 0x1ff) != 0x1fc && (lo & 0x7ff)) {
-            unsigned parts = (unsigned)((lo >> 11) & 3) + 1, cem = 16;
-            if (parts == 1) cem = (unsigned)((lo >> 13) & 15);
-            else if (((lo >> 23) & 3) == 0) cem = (unsigned)((lo >> 25) & 15);
-            if (cem < 16 && !(ASTC_ALPHA_CEM >> cem & 1)) continue;
-        }
-        if (!astc_block_alpha_one(p + at, (uint32_t)bw, (uint32_t)bh)) return -1;
-    }
-    return any;
-}
-
-// The storage in ALPHA_CHUNK pieces over the texture workers (tex_par.c): the scan was ~66 ms of the course load's 1.5
-// s peak on the replay thread (tl-fp1, 16/11/2026). The answer is the serial one: alpha 1 when no piece finds a block
-// below it, any block not padding counted over all of them. Replays of four captures (MKW_TEX_PAR=0 against 1,
-// 17/11/2026, the same BC1 count and images): 21 -> 8-9 ms (gp397), 19 -> 9 (tt8), 16 -> 8 (title), 11 -> 6 (photo).
-// Pieces of 64 KiB and at least 4 of them left most images on the caller (gp397 21 -> 9-11 ms): at 8x8 blocks a
-// 1024x1024 image is 256 KiB.
-#define ALPHA_CHUNK (16u << 10)
-typedef struct {
-    const uint8_t *p;
-    uint64_t size;
-    int bw, bh;
-    volatile int32_t stop, any;
-} AlphaJob;
-
-static void alpha_one_item(void *ctx, uint32_t i) {
-    AlphaJob *J = ctx;
-    uint64_t at = (uint64_t)i * ALPHA_CHUNK, end = at + ALPHA_CHUNK < J->size ? at + ALPHA_CHUNK : J->size;
-    int r = alpha_one_range(J->p, at, end, J->bw, J->bh, &J->stop);
-    if (r < 0) __atomic_store_n(&J->stop, 1, __ATOMIC_RELAXED);
-    else if (r) __atomic_store_n(&J->any, 1, __ATOMIC_RELAXED);
-}
-
-static int astc_alpha_one(const uint8_t *p, uint64_t size, int bw, int bh) {
-    AlphaJob J = {p, size & ~15ull, bw, bh, 0, 0};
-    uint64_t n = (J.size + ALPHA_CHUNK - 1) / ALPHA_CHUNK;
-    if (n < 2 || n > UINT32_MAX) {
-        int r = alpha_one_range(p, 0, J.size, bw, bh, &J.stop);
-        return r > 0;
-    }
-    tex_par_for((uint32_t)n, alpha_one_item, &J);
-    return !J.stop && J.any;
-}
-
 // Texture memory made before play (MKW_VK_TEX_POOL_MIN=<blocks>, default half the VRAM up to 8, 0 off; by default on
 // discrete GPUs only, a value set makes it on any): a pool of fixed 256 MiB blocks, that many of them allocated at
 // start on a thread of their own, takes the textures of its memory type.
@@ -812,6 +726,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init);
 Tex *create_tex(const tex_t *t, const TexKey *k, int defer_init) {
     uint64_t t0 = tt_begin();
     Tex *e = create_tex_(t, k, defer_init);
+    if (e && t0) tex_tt_made(k, t->L.size, t0);
     tt_end(TT_CREATE, t0);
     return e;
 }
@@ -843,43 +758,13 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     // Small ASTC textures stay RGBA8: they are mostly data (noise, distortion, lookup tables) that a lossy BC7 mode 6
     // turns into visible noise (run116: two 32x32 repeat-wrapped inputs of the world map background), and they hold
     // little memory. Over 256x256 at level 0 they are re-encoded (vk_astc_bc7).
-    if (f.astc_bc7 && (uint64_t)d->width * d->height < 256u * 256u) {
+    if (f.astc_bc7 && (uint64_t)d->width * d->height < BC7_MIN_TEXELS) {
         f.astc_bc7 = 0;
         f.vk = f.astc_srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
     }
-    // ASTC without alpha in any block becomes BC1 (half of BC7): run-race11 held 1 136 MiB of BC7 in a 3 GB heap and
-    // the race's targets did not fit. Only storage the CPU can read (the scan), under 4096 texels a side (the 8192x8192
-    // ASTC textures are copy sources of the sparse arrays, which must stay BC7 to match them: vk_exec_xfer.c).
-    // MKW_ASTC_BC1 (default 1; 0 keeps BC7). On by default since 08/11/2026: the GPU the same on the 660M with 230-285
-    // MiB less of textures (lb0a-lb1b), the 1920x1080 scene 17.6-18.3 -> 15.7 ms on a GTX 1050 Ti (wbc*, wms*), the
-    // image 0.0039 -> 0.0063 from the game's (bca5), no GPU fault at the default 768 MiB of tiles. run-race41 hung
-    // the GPU with it and MKW_SPARSE_MIB=1024 (31/10/2026).
-    static int bc1_on = -1;
-    if (bc1_on < 0) bc1_on = !cfg_get("MKW_ASTC_BC1") || !*cfg_get("MKW_ASTC_BC1") || atoi(cfg_get("MKW_ASTC_BC1"));
-    if (f.astc_bc7 && bc1_on) {
-        // why an image stays BC7, counted (bc1-t, 08/11/2026: texture memory as without BC1)
-        static volatile int32_t why[6], alpha_one;   // BC1, 4096 or more, no CPU storage, GPU-only, sparse, alpha
-        static volatile int64_t alpha_ns;            // the decodes' time (the replay thread's, at image creation)
-        uint64_t ta = tt_begin();
-        int w = d->width >= 4096 || d->height >= 4096 ? 1 : !t->mem ? 2 : nvn_gpu_only(k->addr) ? 3
-              : d->flags & NVN_TEXTURE_FLAGS_SPARSE ? 4 : !astc_opaque(t->mem, t->L.size) ? 5 : 0;
-        int bw = 0, bh = 0;
-        uint64_t t0 = plat_now_ns();
-        if (w == 5 && nvn_fmt_bpb(d->format, &bw, &bh) && astc_alpha_one(t->mem, t->L.size, bw, bh))
-            plat_inc32(&alpha_one), w = 0;   // alpha modes, alpha 1 decoded: BC1 too (bca1: 553 of the 728)
-        tt_end(TT_ALPHA, ta);
-        __atomic_add_fetch(&alpha_ns, (int64_t)(plat_now_ns() - t0), __ATOMIC_RELAXED);
-        if (!w) {
-            f.astc_bc7 = 2;
-            f.vk = f.astc_srgb ? VK_FORMAT_BC1_RGB_SRGB_BLOCK : VK_FORMAT_BC1_RGB_UNORM_BLOCK;
-        }
-        plat_inc32(&why[w]);
-        int32_t all = 0;
-        for (int i = 0; i < 6; i++) all += why[i];
-        if (all % 4096 == 0)
-            rt_log("vk: ASTC BC1 (MKW_ASTC_BC1): %d of %d images; BC7 for 4096+ %d, no CPU storage %d, GPU-only %d, "
-                   "sparse %d, alpha %d (BC1 for alpha 1 decoded in every texel %d, %.0f ms decoding)", why[0], all,
-                   why[1], why[2], why[3], why[4], why[5], alpha_one, alpha_ns / 1e6);
+    if (f.astc_bc7 && tex_bc1_ok(t, k->addr, &f)) {   // no alpha in it: BC1 (vk_tex_alpha.c)
+        f.astc_bc7 = 2;
+        f.vk = f.astc_srgb ? VK_FORMAT_BC1_RGB_SRGB_BLOCK : VK_FORMAT_BC1_RGB_UNORM_BLOCK;
     }
     if (!tex_vk_format_supported(&f)) {
         log_limited(&n_unsupported, "texture format %#x: VkFormat %d lacks features %#x", d->format, (int)f.vk, (unsigned)f.need);

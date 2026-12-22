@@ -328,6 +328,13 @@ void vk_upload_flush_over(VkDeviceSize limit) {
     if (over) vk_upload_flush(0);
 }
 
+void vk_upload_settle(void) {
+    plat_once(&cmd_once, cmd_init, NULL);
+    plat_rmutex_lock(&cmd_lock);
+    vk_texture_deswizzle_later();
+    plat_rmutex_unlock(&cmd_lock);
+}
+
 uint64_t vk_upload_flush(int wait) {
     plat_once(&cmd_once, cmd_init, NULL);
     // The sparse binds still pending first, as a frame part does (vk_sync.c): a copy in this batch into a tile mapped
@@ -341,6 +348,7 @@ uint64_t vk_upload_flush(int wait) {
     uint64_t seq = next_seq;
     if (c && open_active) {
         vk_texpre_reads_wait();   // texture cache reads into this batch's staging (vk_texpre.c)
+        vk_texture_deswizzle_later();   // and the texels put off (vk_tex_upload.c)
         for (int i = 0; i < open_b.nstg; i++) vmaFlushAllocation(c->vma, open_b.stg[i].alloc, 0, VK_WHOLE_SIZE);
         vk_uptime_end(open_b.cb, open_b.ut);
         vk_crumb_end(open_b.cb, VK_CRUMB_UPLOAD, open_b.crumb);

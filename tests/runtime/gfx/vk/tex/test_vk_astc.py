@@ -6,6 +6,9 @@
 - vk_astc_release drops the scratch allocator and its once, so a second device (the probes, a restart) gets one of its
   own, not the first device's (6801eb1b, from MKW-THWOMP c4abd89c).
 
+- the direct store writes the levels of a BC image whose size in blocks is level 0's halved; only the others are copied
+  (a texture with one such level had all of them copied, 3-5 ms of a frame's new textures).
+
 Which images take the direct store is checked at start on the player's driver: test_vk_astc_check.py.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_astc.py
@@ -43,7 +46,9 @@ typedef struct VmaAlloc *VmaAllocation;
 typedef uintptr_t VkPhysicalDevice, VkInstance;
 typedef void (*PFN_vkCmdPushDescriptorSetKHR)(void);
 typedef struct Vma { VkDevice dev; } *VmaAllocator;
-typedef struct { VkPhysicalDevice physicalDevice; VkDevice device; VkInstance instance; uint32_t vulkanApiVersion; } VmaAllocatorCreateInfo;
+typedef struct { int unused; } VmaVulkanFunctions;
+static const VmaVulkanFunctions *vk_vma_functions(void) { return NULL; }
+typedef struct { VkPhysicalDevice physicalDevice; VkDevice device; VkInstance instance; uint32_t vulkanApiVersion; const VmaVulkanFunctions *pVulkanFunctions; } VmaAllocatorCreateInfo;
 typedef struct { VkPhysicalDevice phys; VkDevice device; VkInstance instance; VmaAllocator vma; } VkCtx;
 #define VK_API_VERSION_1_3 0
 #define VK_SUCCESS 0
@@ -74,8 +79,7 @@ static void plat_once(PlatOnce *o, void (*fn)(void *), void *arg) {
 #include "state.inc"
 
 static void extent(const VkAstcRegion *r, VkBufferImageCopy *out) {
-    VkBufferImageCopy copies[1] = {{.imageOffset = r->offset, .imageExtent = {r->w, r->h, r->slices}}};
-    int i = 0, i0 = 0;
+    VkBufferImageCopy copies[1] = {{.imageOffset = r->offset, .imageExtent = {r->w, r->h, r->slices}}}, *k = copies;
     uint32_t ex = (r->w + 3) / 4, ey = (r->h + 3) / 4;
 #include "extent.inc"
     *out = copies[0];
@@ -88,6 +92,10 @@ int main(int argc, char **argv) {
         VkBufferImageCopy c;
         extent(&r, &c);
         printf("%ux%u\n", c.imageExtent.width, c.imageExtent.height);
+    } else if (argv[1][0] == 'f') {   // f W H LEVELS: 1 a level the store writes, 0 one that is copied
+        store_w0 = (uint32_t)atoi(argv[2]), store_h0 = (uint32_t)atoi(argv[3]);
+        for (int l = 0; l < atoi(argv[4]); l++) printf("%d", store_fits(&(VkAstcRegion){.level = (uint32_t)l}));
+        printf("\n");
     } else {   // the scratch allocator's device, on a first device and on a second one after the release
         ctx.device = 1;
         VmaAllocator a = svma();
@@ -112,6 +120,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.between(SOURCE, "static VkBuffer fx_buf;", "static int fx_tried;")
         + "static int fx_tried;\n"
         + srccut.function(SOURCE, "void vk_astc_release(void)")
+        + srccut.between(SOURCE, "static _Thread_local uint32_t store_w0", "void vk_astc_store_next(")
+        + srccut.function(SOURCE, "static int store_fits(")
     )
     # the region's lines between the dispatch's buffer layout and the next region
     cut = srccut.between(
@@ -132,6 +142,24 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_bc7_copy_covers_whole_blocks(exe: Path, region: tuple[int, ...], says: str) -> None:
     r = srccut.run(exe, "e", *(str(v) for v in region))
     assert r.returncode == 0 and r.stdout.strip() == says, r.stderr
+
+
+@pytest.mark.parametrize(
+    ("w", "h", "levels", "says"),
+    [
+        (1024, 512, 11, "1" * 11),
+        (3072, 1024, 12, "111111111011"),  # 768 blocks: level 9 is 6 texels, 2 blocks, and its view would have 1
+        (614, 614, 10, "1101000111"),  # 154 blocks: levels 2, 4, 5 and 6 end in a block the halving loses
+        (118, 70, 7, "1100011"),
+    ],
+)
+def test_only_levels_the_view_cannot_cover_are_copied(exe: Path, w: int, h: int, levels: int, says: str) -> None:
+    def blocks(v: int, level: int) -> tuple[int, int]:
+        return (max(v >> level, 1) + 3) // 4, max((v + 3) // 4 >> level, 1)
+
+    want = "".join(str(int(all(a == b for a, b in (blocks(w, x), blocks(h, x))))) for x in range(levels))
+    r = srccut.run(exe, "f", str(w), str(h), str(levels))
+    assert r.returncode == 0 and r.stdout.strip() == want == says, r.stderr
 
 
 def test_a_second_device_gets_its_own_scratch_allocator(exe: Path) -> None:

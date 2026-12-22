@@ -21,7 +21,7 @@ layout(set = 0, binding = 1, r32ui) writeonly uniform uimage2DArray px_img;
 layout(std430, set = 0, binding = 1) writeonly buffer Texels { uint px[]; };
 #endif
 // uint 0..11: byte offsets of the weight unquantization rows (QUANT_2..QUANT_32), 12..27: of the colour rows
-// (QUANT_6..QUANT_256 minus one); the bytes follow (vk_astc.c astc_tables).
+// (QUANT_6..QUANT_256 minus one); the bytes follow, then FOOT8's tables (tex_astc.c astc_shader_tables).
 layout(std430, set = 0, binding = 2) readonly buffer Tables { uint tab[]; };
 
 layout(push_constant) uniform Params {
@@ -341,6 +341,171 @@ Hdr header(uvec4 b, int bw, int bh) {
     return H;
 }
 
+#ifdef FOOT8
+// The 8x8 footprint alone (all but a handful of MKW's textures): a workgroup is one block, a lane one texel. The block
+// and its header are the same for the whole group, so the compiler keeps them in scalar registers and every lane has the
+// header without shared memory or a barrier; the general main below has one lane decode it while 63 wait. What takes
+// many steps to work out comes from tables made once (tex_astc.c astc_shader_tables): the block mode's grid and
+// quantization, the colour values' quantization, and the trits or quints of a group from one read of its bits. On the
+// BC-250 (gfx1013, 1500 MHz) three of the game's textures take 63-71 us per M texel, with the general main 180-195.
+const uint TRITS = 302u, QUINTS = TRITS + 256u, CQ = QUINTS + 128u, MODES = CQ + 1280u;   // in uints
+shared uint s_w[84];                 // unquantized weights; the infill's last row and column read past 64, times 0
+shared int s_cv[64];                 // unquantized colour values, 18 at most
+shared uvec2 s_e0[4], s_e1[4];       // 16-bit endpoints, two channels per uint
+
+uvec2 pack16(ivec4 e) { return uvec2(uint(e.x) | uint(e.y) << 16, uint(e.z) | uint(e.w) << 16); }
+int ch16(uvec2 p, int c) { return int(((c < 2 ? p.x : p.y) >> (16 * (c & 1))) & 0xFFFFu); }
+uint low(int n) { return (1u << uint(n)) - 1u; }
+
+// 32 bits at pos (0..159); bits past 127 read as zero.
+uint window(uvec4 b, int pos) {
+    int wi = pos >> 5, sh = pos & 31;
+    uint w0 = wi == 0 ? b.x : wi == 1 ? b.y : wi == 2 ? b.z : wi == 3 ? b.w : 0u;
+    uint w1 = wi == 0 ? b.y : wi == 1 ? b.z : wi == 2 ? b.w : 0u;
+    return w0 >> uint(sh) | (w1 << 1) << uint(31 - sh);
+}
+
+// The unquantized value idx of a sequence of count at bit start. s, the sequence's quantization as the tables have it
+// (tex_astc.c seq_word): bits a value 0-3, 1 trits or 2 quints beside them 4-5, its unquantization row 8-23, or none.
+// idx is the lane's, the rest the workgroup's.
+uint value8(uvec4 b, int start, int count, uint s, int idx) {
+    int nb = int(s & 15u);
+    uint kind = (s >> 4) & 3u, raw;
+    if (kind == 1u) {
+        int g = (idx * 205) >> 10, k = idx - 5 * g, left = count - 5 * g;   // idx / 5
+        int at = start + g * (5 * nb + 8), p = k * nb + ((k * 7 + 2) >> 2);
+        uint lo = window(b, at), T, m;
+        if (nb < 5) {
+            T = (lo >> uint(nb)) & 3u | ((lo >> uint(2 * nb + 2)) & 3u) << 2 | ((lo >> uint(3 * nb + 4)) & 1u) << 4 |
+                ((lo >> uint(4 * nb + 5)) & 3u) << 5 | ((lo >> uint(5 * nb + 7)) & 1u) << 7;
+            m = lo >> uint(p);
+        } else {   // 33 or 38 bits, colour values only
+            uint hi = window(b, at + 2 * nb + 2);   // from the second trit pair on
+            T = (lo >> uint(nb)) & 3u | (hi & 3u) << 2 | ((hi >> uint(nb + 2)) & 1u) << 4 |
+                ((hi >> uint(2 * nb + 3)) & 3u) << 5 | ((hi >> uint(3 * nb + 5)) & 1u) << 7;
+            m = k < 2 ? lo >> uint(p) : hi >> uint(p - 2 * nb - 2);
+        }
+        if (left < 5) T &= low((left * 7 + 2) >> 2);   // the bits of values past count are not read
+        raw = ((tab[TRITS + T] >> uint(2 * k)) & 3u) << uint(nb) | m & low(nb);
+    } else if (kind == 2u) {   // 3 nb + 7 bits, 22 at most
+        int g = (idx * 171) >> 9, k = idx - 3 * g, left = count - 3 * g;   // idx / 3
+        uint G = window(b, start + g * (3 * nb + 7));
+        uint Q = (G >> uint(nb)) & 7u | ((G >> uint(2 * nb + 3)) & 3u) << 3 | ((G >> uint(3 * nb + 5)) & 3u) << 5;
+        if (left < 3) Q &= low(2 * left + 1);
+        raw = ((tab[QUINTS + Q] >> uint(3 * k)) & 7u) << uint(nb) | (G >> uint(k * nb + (k == 0 ? 0 : 2 * k + 1))) & low(nb);
+    } else {
+        raw = window(b, start + idx * nb) & low(nb);
+        if (nb == 8) return raw;   // QUANT_256
+    }
+    return tab_byte((s >> 8) + raw);
+}
+
+// The colour of a void-extent block (header's).
+uint void_colour(uvec4 b) {
+    if ((b.x & 0x200u) != 0u || ((b.x >> 10) & 3u) != 3u) return MAGENTA;
+    uint s0 = rbits(b, 12, 13), s1 = rbits(b, 25, 13), t0 = rbits(b, 38, 13), t1 = rbits(b, 51, 13);
+    bool all_ones = s0 == 0x1FFFu && s1 == 0x1FFFu && t0 == 0x1FFFu && t1 == 0x1FFFu;
+    if ((s0 >= s1 || t0 >= t1) && !all_ones) return MAGENTA;
+    return (b.z >> 8 & 0xFFu) | (b.z >> 24) << 8 | (b.w >> 8 & 0xFFu) << 16 | (b.w >> 24) << 24;
+}
+
+void main() {
+    int lane = int(gl_LocalInvocationIndex);
+    uint bxi = gl_WorkGroupID.x, byi = gl_WorkGroupID.y;
+    if (bxi >= pc.bx) return;
+    uvec4 b = blk[pc.in_base + gl_WorkGroupID.z * pc.bslice + byi * pc.bx + bxi];
+    // header() with its block mode from the table (tex_astc.c astc_shader_tables): 0-3 columns, 4-7 rows, 8 dual plane, 9-15 bits
+    // of the weights; 0 for a mode no 8x8 block has. The weights' seq_word follows it.
+    uint mode = b.x & 0x7FFu;
+    uint M = tab[MODES + 2u * mode], W = tab[MODES + 2u * mode + 1u];
+    int wx = int(M & 15u), wy = int((M >> 4) & 15u), dual = int((M >> 8) & 1u), wbits = int(M >> 9);
+    int wtotal = (wx * wy) << dual, pcount = int((b.x >> 11) & 3u) + 1;
+    uint o = MAGENTA, cems = (b.x >> 13) & 0xFu, C = 0u;   // cems: each partition's endpoint mode, 4 bits
+    int below = 128 - wbits, ccount = 0;
+    if (M != 0u && !(dual != 0 && pcount == 4)) {
+        int high = 0;
+        if (pcount == 1) {
+            ccount = int((cems >> 2) + 1u) * 2;
+        } else {
+            high = 3 * pcount - 4;
+            below -= high;
+            uint enc = ((b.x >> 23) & 0x3Fu) | (window(b, below) & low(high)) << 6, base = enc & 3u;
+            if (base == 0u) {
+                cems = ((enc >> 2) & 0xFu) * 0x1111u;
+                below += high;
+                high = 0;
+            } else {
+                base--;
+                cems = 0u;
+                for (int p = 0; p < 4; p++)
+                    cems |= ((((enc >> uint(2 + p)) & 1u) + base) << 2 | ((enc >> uint(2 + pcount + 2 * p)) & 3u)) << uint(4 * p);
+            }
+            for (int p = 0; p < pcount; p++) ccount += int(((cems >> uint(4 * p + 2)) & 3u) + 1u) * 2;
+        }
+        int cbits = max((pcount == 1 ? 111 : 99) - wbits - high - (dual != 0 ? 2 : 0), 0);
+        if (ccount <= 18) C = tab[CQ + uint(ccount >> 1) * 128u + uint(cbits)];   // 0: under QUANT_6
+    } else if ((mode & 0x1FFu) == 0x1FCu) {
+        o = void_colour(b);
+    }
+    int ccs = dual != 0 ? int(window(b, below - 2) & 3u) : -1;
+    if (C != 0u) {
+        if (lane < wtotal) {
+            uvec4 rev = uvec4(bitfieldReverse(b.w), bitfieldReverse(b.z), bitfieldReverse(b.y), bitfieldReverse(b.x));
+            s_w[lane] = value8(rev, 0, wtotal, W, lane);
+        }
+        if (lane < ccount) s_cv[lane] = int(value8(b, pcount == 1 ? 17 : 29, ccount, C, lane));
+        barrier();
+        if (lane < pcount) {
+            int k = 0, v[8];
+            for (int p = 0; p < 3; p++) k += p < lane ? int(((cems >> uint(4 * p + 2)) & 3u) + 1u) * 2 : 0;
+            int cem = int((cems >> uint(4 * lane)) & 15u), n = ((cem >> 2) + 1) * 2;
+            for (int j = 0; j < 8; j++) {
+                int c = s_cv[k + j];   // always read: no branch for each of the eight
+                v[j] = j < n ? c : 0;
+            }
+            ivec4 e0, e1;
+            if (!unpack_endpoints(cem, v, e0, e1)) { e0 = ivec4(0xFF, 0, 0xFF, 0xFF); e1 = e0; }
+            if (pc.srgb != 0u) { e0 = e0 << 8 | 0x80; e1 = e1 << 8 | 0x80; }
+            else { e0 *= 257; e1 *= 257; }
+            s_e0[lane] = pack16(e0);
+            s_e1[lane] = pack16(e1);
+        }
+        barrier();
+    }
+    int x = lane & 7, y = lane >> 3;
+    uint gx = bxi * 8u + uint(x), gy = byi * 8u + uint(y);
+    if (gx >= pc.width || gy >= pc.height) return;
+    if (C != 0u) {
+        int p = pcount > 1 ? part_of(int((b.x >> 13) & 0x3FFu), pcount, x, y) : 0;
+        int vx = (146 * x * (wx - 1) + 32) >> 6, vy = (146 * y * (wy - 1) + 32) >> 6;   // 146 = (1024 + 4) / 7
+        int fs = vx & 0xF, ft = vy & 0xF;
+        int i0 = (vy >> 4) * wx + (vx >> 4);
+        int w11 = (fs * ft + 8) >> 4, w10 = fs - w11, w01 = ft - w11, w00 = 16 - fs - ft + w11;
+        // a corner past the grid has weight 0 here (146 * 7 * (n - 1) + 32 >> 6 is 16 (n - 1) for every n), so no test
+        int w0, w1;
+        if (dual == 0) {
+            w0 = (int(s_w[i0]) * w00 + int(s_w[i0 + 1]) * w10 + int(s_w[i0 + wx]) * w01 + int(s_w[i0 + wx + 1]) * w11 + 8) >> 4;
+            w1 = w0;
+        } else {
+            i0 *= 2;
+            int dn = 2 * wx;
+            w0 = (int(s_w[i0]) * w00 + int(s_w[i0 + 2]) * w10 + int(s_w[i0 + dn]) * w01 + int(s_w[i0 + dn + 2]) * w11 + 8) >> 4;
+            w1 = (int(s_w[i0 + 1]) * w00 + int(s_w[i0 + 3]) * w10 + int(s_w[i0 + dn + 1]) * w01 + int(s_w[i0 + dn + 3]) * w11 + 8) >> 4;
+        }
+        uvec2 q0 = s_e0[p], q1 = s_e1[p];
+        o = 0u;
+        for (int c = 0; c < 4; c++) {
+            int wc = c == ccs ? w1 : w0;
+            o |= uint((ch16(q0, c) * (64 - wc) + ch16(q1, c) * wc + 32) >> 14) << uint(8 * c);
+        }
+    }
+#ifdef IMAGE_OUT
+    imageStore(px_img, ivec3(int(gx + pc.ox), int(gy + pc.oy), int(pc.out_base + gl_WorkGroupID.z)), uvec4(o));
+#else
+    px[pc.out_base + (gl_WorkGroupID.z * pc.height + gy) * pc.width + gx] = o;
+#endif
+}
+#else
 // A workgroup decodes BPW blocks of one block row when a block has 64 texels or fewer (64 / texels of them), else one
 // block: S lanes per block (its texels, at most 64). The lanes of a block decode its weights and colour values into
 // shared memory, the first pcount lanes then unpack the endpoints, and each lane writes its texels.
@@ -441,3 +606,4 @@ void main() {
 #endif
     }
 }
+#endif

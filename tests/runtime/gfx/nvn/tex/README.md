@@ -6,5 +6,6 @@ Tests of [`runtime/gfx/nvn/tex/`](../../../../../runtime/gfx/nvn/tex/), mirrored
 
 | File | What it checks |
 |---|---|
+| `test_tex_astc.py` | What the compute decoder's 8x8 program looks up (runtime/gfx/nvn/tex/tex_astc.c astc_shader_tables), read with the shader's own functions (runtime/shaders/texture/astc_decode.comp value8, window: cut and built as C) and compared with the CPU decoder's: |
 | `test_tex_deswizzle.py` | The block-linear copies of runtime/gfx/nvn/tex/tex_deswizzle.c (nvn_bl_offset, tex_bl_copy), cut from the real source and checked byte by byte against a reference written here from the layout's description: |
 | `test_tex_par.py` | The texture worker pool of runtime/gfx/nvn/tex/tex_par.c (tex_par_for, tex_par_threads, MKW_TEX_PAR), cut from the real source and run on real threads (pthreads, or Win32's on Windows): |
