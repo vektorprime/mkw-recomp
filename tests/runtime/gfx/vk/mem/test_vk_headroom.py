@@ -39,6 +39,7 @@ typedef struct {
     struct { Type memoryTypes[8]; Heap memoryHeaps[4]; uint32_t memoryHeapCount; } mem_props;
     struct { int deviceType; } props;
     VmaAllocator vma;
+    VkDeviceSize vma_block_size;
 } VkCtx;
 typedef struct { VkDeviceSize usage, budget; } VmaBudget;
 typedef struct { VkDeviceSize size, alignment; uint32_t memoryTypeBits; } VkMemoryRequirements;
@@ -117,7 +118,8 @@ int main(void) {
 @pytest.fixture(scope="module")
 def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     cut = srccut.between(SOURCE, "#define HR_SMALL_HEAP", "static struct {")
-    cut += srccut.between(SOURCE, "static VkDeviceSize block_size(", "static void headroom_main(")
+    cut += srccut.between(SOURCE, "static VkDeviceSize large_block_size(", "static void headroom_main(")
+    cut = cut.replace(srccut.between(SOURCE, "static void drop_uma_anchor(", "static void top_up(const"), "")  # the pool's
     exe = srccut.build(tmp_path_factory.mktemp("hr"), HARNESS, {"headroom.inc": cut})
     r = srccut.run(exe)
     assert r.returncode == 0, r.stdout + r.stderr

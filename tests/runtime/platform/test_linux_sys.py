@@ -89,6 +89,7 @@ def sysfs(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("card0", "0x1002", "0x1681", 512 << 20, "3", 100),  # the 660M: its 512 MiB carve-out
         ("card1", "0x10de", "0x2782", 12 << 30, "40", 900),  # another vendor
         ("card2", "0x1002", "0x73bf", 16 << 30, None, 0),  # same vendor, another device, no gpu_busy_percent
+        ("card3", "0x1002", "0x13fe", 512 << 20, "99", 5000),  # a BC-250: reading its load is an SMU message
     ]:
         dev = drm / card / "device"
         write(dev / "vendor", vendor + "\n")
@@ -111,6 +112,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory, sysfs: Path) -> Path:
         srccut.function(SOURCE, "int plat_stderr_path(")
         + srccut.function(SOURCE, "int read_u64_file(")
         + srccut.function(SOURCE, "static void find_cpu_temp(")
+        + srccut.function(SOURCE, "int plat_gpu_no_smu(")
+        + srccut.function(SOURCE, "int plat_drm_dev_no_smu(")
         + srccut.function(SOURCE, "static void find_gpu(")
         + srccut.function(SOURCE, "uint64_t plat_gpu_vram_mib(")
         + srccut.between(SOURCE, "typedef struct { size_t arena", "size_t plat_private_census(")
@@ -149,7 +152,7 @@ def test_vram_of_the_device_with_its_vendor_and_id(exe: Path) -> None:
 
 
 def test_load_gpu_is_the_busiest_card_with_gpu_busy_percent(exe: Path) -> None:
-    assert run(exe, "gpu") == "card1/device"
+    assert run(exe, "gpu") == "card1/device"  # not the BC-250 beside it, though more of its VRAM is in use
 
 
 def test_cpu_temperature_from_the_cpus_sensor(exe: Path) -> None:

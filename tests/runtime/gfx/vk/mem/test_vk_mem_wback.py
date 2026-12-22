@@ -42,8 +42,8 @@ static void vk_mem_grow(void **p, int *cap, size_t sz) { *cap = *cap ? *cap * 2 
 
 typedef struct LazyBase LazyBase;
 typedef struct PoolRec { uint64_t import_lo, import_hi; uint8_t *smap; uint32_t flags; } PoolRec;
-typedef struct { uint64_t lo, hi, fence, part; PoolRec *pool; uint8_t *mbase, *base; LazyBase *lazy; } SRange;
-typedef struct { const void *buf; } pidx_ent;
+typedef struct { uint64_t lo, hi, fence, part; PoolRec *pool; uint8_t *mbase, *base; LazyBase *lazy; uint8_t taken; } SRange;
+typedef struct { PoolRec *buf; } pidx_ent;
 typedef struct { uint64_t lo, hi, wb; } SDone;
 
 static int shadow_on, shadow_live, lost_on, read_traps, wb_defer, watch_hi;
@@ -76,7 +76,7 @@ static void shadow_inval(PoolRec *r, uint64_t lo, uint64_t hi) {
 }
 static void sdone_drain(void) {}
 static void spend_take(void) {}
-static int spend_oldest(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; return -1; }
+static int spend_oldest(uint64_t lo, uint64_t hi, int taken) { (void)lo, (void)hi, (void)taken; return -1; }
 static void spend_remove(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; }
 static void lost_writeback(uint64_t a, uint64_t n, const uint8_t *s, uint8_t *b) { (void)a, (void)n, (void)s, (void)b; }
 static void mem_early_wb_check(uint64_t a, uint64_t n, uint64_t f) { (void)a, (void)n, (void)f; }
