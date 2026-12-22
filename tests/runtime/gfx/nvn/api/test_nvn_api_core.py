@@ -6,6 +6,8 @@ the pool index and the platform's memory stubbed to count:
 - a live pool initialized again is finalized first: the back end's record of the old one does not stay (73968b7f).
 - MKW_TRACE=gfx logs each nvnDeviceGetInteger property once, not each call (f62df69d, #961: 488,627 lines filled a
   player's 64 MiB log).
+- the game's memset runs on the host: the bytes asked for and no others, the low byte of the value alone, the address
+  given back, and its range marked as written once (34 ms of a race's start in the lifted loop).
 
 Usage: uv run pytest tests/runtime/gfx/nvn/api/test_nvn_api_core.py
 """
@@ -84,6 +86,11 @@ static void gva_free(uintptr_t a) { (void)a; }
 #include "pool.inc"
 #include "getint.inc"
 
+static uint64_t mark_at, mark_n;
+static int marks;
+static void mem_mark(uint64_t a, uint64_t n) { mark_at = a, mark_n = n, marks++; }
+#include "memset.inc"
+
 static int init(pool_t *o, void *mem, uint64_t size, uint32_t flags) {
     pool_builder_t b = {0, mem, size, flags};
     Cpu c = {{(uintptr_t)o, (uintptr_t)&b}};
@@ -127,6 +134,17 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 1000; i++) nvnDeviceGetInteger(&c);
         printf("%d %d\n", v, logs);
     }
+    if (!strcmp(s, "memset")) {   // 100 bytes at 3 of a 128-byte buffer, the value's upper bits set
+        static uint8_t m[128];
+        Cpu c = {{(uintptr_t)m + 3, 0xffffff5a, 100}};
+        ov_memset(&c);
+        int in = 0, off = 0;
+        for (int i = 0; i < 128; i++) {
+            if (i >= 3 && i < 103) in += m[i] == 0x5a;
+            else off += m[i] != 0;
+        }
+        printf("%d %d %d %d %d %d\n", in, off, c.x[0] == (uintptr_t)m + 3, marks, mark_at == (uintptr_t)m + 3, (int)mark_n);
+    }
     return 0;
 }
 """
@@ -140,6 +158,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ),
         "pool.inc": srccut.between(SOURCE, "static void pool_finalize(pool_t *o);", "static uint64_t flush_stat"),
         "getint.inc": srccut.function(SOURCE, "NVN_API(nvnDeviceGetInteger)"),
+        "memset.inc": srccut.function(SOURCE, "static void ov_memset("),
     }
     return srccut.build(tmp_path_factory.mktemp("nvn_core"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -168,3 +187,7 @@ def test_a_live_pool_initialized_again_is_finalized_first(exe: Path) -> None:
 
 def test_each_device_property_is_logged_once(exe: Path) -> None:
     assert out(exe, "getint") == [8, 1]  # 1.8.0's table; one line for 1000 calls (#961)
+
+
+def test_memset_on_the_host_writes_and_marks_the_range(exe: Path) -> None:
+    assert out(exe, "memset") == [100, 0, 1, 1, 1, 100]

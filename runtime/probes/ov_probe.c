@@ -1170,7 +1170,7 @@ int probe_services(void) {
             other_version++;
             continue;
         }
-        int theirs = !strncmp(n, "_ZN2nn2fs", 9) || !strcmp(n, "memcpy") ||
+        int theirs = !strncmp(n, "_ZN2nn2fs", 9) || !strcmp(n, "memcpy") || !strcmp(n, "memset") ||
                      !strcmp(n, "_ZN2nn5audio26CreateAudioRendererManagerEb") ||
                      !strcmp(n, KERN_SYM_INITIALIZE_FIBER) ||
                      !strcmp(n, KERN_SYM_FINALIZE_FIBER) || !strcmp(n, KERN_SYM_SWITCH_TO_FIBER) ||

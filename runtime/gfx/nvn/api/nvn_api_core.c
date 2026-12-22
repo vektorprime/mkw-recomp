@@ -72,6 +72,17 @@ static void ov_memcpy(Cpu *c) {
 }
 HOST_OVERRIDE("memcpy", ov_memcpy);
 
+// The SDK's memset lifted: a loop of 8-byte stores, each marking its page twice (RT_MARK_N). MKW clears its arenas with
+// it when a race starts: 34 ms on one guest thread that the frame waited for, in a 54 ms frame (BC-250, 2-player
+// Knockout Tour, 22/12/2026). One mark a page here.
+static void ov_memset(Cpu *c) {
+    uint64_t dst = arg_x(c, 0), n = arg_x(c, 2);
+    memset((void *)(uintptr_t)dst, (int)(arg_x(c, 1) & 0xff), n);
+    mem_mark(dst, n);
+    ret_x(c, dst);
+}
+HOST_OVERRIDE("memset", ov_memset);
+
 __attribute__((weak)) void nvn_submit_prepare(const uint64_t *handles, int n) { (void)handles, (void)n; }
 __attribute__((weak)) void nvn_event_cpu_signal(volatile uint32_t *val) { (void)val; }
 __attribute__((weak)) void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
