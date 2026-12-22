@@ -423,6 +423,7 @@ void rt_boot(void) {
     uint64_t held = plat_now_ms();
     wait_prewarm(warm);
     held = plat_now_ms() - held;
+    code_lock_start();   // code_lock.c: after the prewarm, which loaded the GPU driver
     rt_log("boot: guest starts %llu ms after process start (%llu ms of it waiting for the prewarm)",
            (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)held);
     // The autosave from here, not from the first present (vk_backend.c): what the prewarm built is saved while the game

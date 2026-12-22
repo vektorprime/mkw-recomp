@@ -417,6 +417,7 @@ void frame_logic_hz_reread(void);                          // probes: the next f
 // compares the windows that are wholly A or wholly B).
 int rt_ab(void);
 void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MKW_POWER_PROFILE)
+void code_lock_start(void);    // code_lock.c, from rt_boot: the game's code read and kept in RAM (MKW_CODE_LOCK)
 int rt_knob(const char *name, const char *def);
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
 extern volatile uint64_t nvn_timestamp_last; // nvn_ext.c: the counter timestamp the game read last (ticks)

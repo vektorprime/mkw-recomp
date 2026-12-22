@@ -87,7 +87,7 @@ static int SDL_ShowSimpleMessageBox(int flags, const char *title, const char *ms
 #define STEP(name) static void name(void) { printf(#name "\n"); }
 STEP(check_npdm) STEP(presence_start) STEP(power_hold_start) STEP(vk_pipeline_async_enable) STEP(plugins_load)
 STEP(rt_patches_init) STEP(seqwatch_init) STEP(impcensus_init) STEP(fncensus_init) STEP(plugins_game_loaded) STEP(hostfn_seal)
-STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
+STEP(plugins_started) STEP(code_lock_start) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
 static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
 static void cb_loader_ready(Cpu *c) { (void)c; }
@@ -245,6 +245,7 @@ def test_boot_order(exe: Path) -> None:
     at = steps.index
     assert at("seqwatch_init") < at("race_scene_init 0x1000")  # ff023bf7: it reads seqwatch's slots
     assert at("join prewarm") < at("vk_pipeline_autosave") < at("guest starts")  # #1071
+    assert at("join prewarm") < at("code_lock_start") < at("guest starts")  # the GPU driver is loaded, no game code ran
     assert at("gfx_window_early") < at("guest starts")  # #36, #20: black before the game's first image
     assert "vk_pipeline_async_enable" in steps
     assert steps[-1] == "guest starts"

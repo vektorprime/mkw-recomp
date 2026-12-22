@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
 #include <malloc.h>
 #include <linux/fs.h>
 #include <linux/futex.h>
@@ -457,6 +458,68 @@ int plat_open_url(const char *url) {
 
 void *plat_lib_open(const char *name) { return dlopen(name, RTLD_NOW | RTLD_LOCAL); }
 void *plat_lib_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
+
+typedef struct { uint64_t bytes, refused; int err; } CodeLock;
+
+// The i-th segment of a loaded object as pages [*a, *b) when it is code or constants, 0 otherwise.
+static int code_segment(const struct dl_phdr_info *o, int i, uintptr_t *a, uintptr_t *b) {
+    const ElfW(Phdr) *h = &o->dlpi_phdr[i];
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE) - 1;
+    *a = (o->dlpi_addr + h->p_vaddr) & ~page, *b = (o->dlpi_addr + h->p_vaddr + h->p_memsz + page) & ~page;
+    return h->p_type == PT_LOAD && h->p_flags & PF_R && !(h->p_flags & PF_W) && h->p_memsz;
+}
+
+static int code_lock_object(struct dl_phdr_info *o, size_t size, void *ctx) {
+    (void)size;
+    CodeLock *k = ctx;
+    uintptr_t a, b;
+    for (int i = 0; i < o->dlpi_phnum; i++) {
+        if (!code_segment(o, i, &a, &b)) continue;
+        // MLOCK_ONFAULT: the pages in RAM now and each other one from its first use; nothing is read ahead for it
+        if (!mlock2((void *)a, b - a, MLOCK_ONFAULT)) k->bytes += b - a;
+        else k->refused += b - a, k->err = errno;
+    }
+    return 0;
+}
+
+uint64_t plat_code_lock(char *why, size_t n) {
+    struct rlimit r;
+    if (!getrlimit(RLIMIT_MEMLOCK, &r) && r.rlim_cur < r.rlim_max) r.rlim_cur = r.rlim_max, setrlimit(RLIMIT_MEMLOCK, &r);
+    CodeLock k = {0};
+    dl_iterate_phdr(code_lock_object, &k);
+    *why = 0;
+    if (k.refused)   // the limit counts address space, not the pages used
+        snprintf(why, n, "%.0f MiB refused: %s (the locked memory limit, ulimit -l, is %.0f MiB)", (double)k.refused / 1048576,
+                 strerror(k.err), (double)r.rlim_cur / 1048576);
+    return k.bytes;
+}
+
+typedef struct { uintptr_t in; int n; uintptr_t seg[16][2]; } CodeOf;
+
+static int code_of_object(struct dl_phdr_info *o, size_t size, void *ctx) {
+    (void)size;
+    CodeOf *f = ctx;
+    int here = 0;
+    f->n = 0;
+    for (int i = 0; i < o->dlpi_phnum; i++) {
+        const ElfW(Phdr) *h = &o->dlpi_phdr[i];
+        here |= h->p_type == PT_LOAD && f->in - (o->dlpi_addr + h->p_vaddr) < h->p_memsz;
+        if (f->n < 16 && code_segment(o, i, &f->seg[f->n][0], &f->seg[f->n][1])) f->n++;
+    }
+    return here;   // ends the walk, before the reads: it holds the loader's lock
+}
+
+uint64_t plat_code_load(const void *in) {
+    CodeOf f = {.in = (uintptr_t)in};
+    if (!dl_iterate_phdr(code_of_object, &f)) return 0;
+    uint64_t bytes = 0;
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    for (int i = 0; i < f.n; i++) {
+        for (uintptr_t p = f.seg[i][0]; p < f.seg[i][1]; p += page) (void)*(const volatile uint8_t *)p;
+        bytes += f.seg[i][1] - f.seg[i][0];
+    }
+    return bytes;
+}
 
 // ---- machine load: /proc/stat and /proc/self/stat for the CPU, hwmon for the temperature, the amdgpu sysfs files of
 // the render device for the GPU.

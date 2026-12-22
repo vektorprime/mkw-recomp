@@ -217,6 +217,7 @@ static const CfgRow rows[] = {
     S("REPLAY_ASYNC", "performance", "1", "0|1", RESTART),
     S("FREE_CORES", "performance", "0", "0|1", RESTART),
     S("TIMER_1MS", "performance", "1", "0|1", RESTART),
+    S("CODE_LOCK", "performance", "1", "0|1", RESTART),   // Linux (core/boot/code_lock.c)
     // shaders and pipelines
     S("PIPE_WAIT", "performance", "default", "default|draw", RESTART),
     S("PIPE_SKIP", "performance", "fullscreen", "strict|any|fullscreen", RESTART),

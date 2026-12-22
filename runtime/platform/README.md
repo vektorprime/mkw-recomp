@@ -9,7 +9,7 @@
 | `linux_share.c` | Linux: guest pages the GPU shares (`PlatShared`): a memfd with a udmabuf the driver imports, mapped over a guest range with the write watch kept; refused with host pages larger than 4 KiB |
 | `linux_mem.c` | Linux: virtual memory, write watching with userfaultfd (Linux 6.7+; from 6.10 a resetting scan tests the protection bit alone, `MKW_WW_FAST=0` turns it off), fault handler; `plat_mem_poke` writes through the protection via `/proc/self/mem`. Host pages larger than the guest's 4 KiB (Apple silicon: 16 KiB; `plat_page_size`, `MKW_HOST_PAGE_KIB` to try it on a 4 KiB kernel): each gets the most permissive protection of its guest pages, a decommit zeroes the guest pages of a host page it cannot drop, and the write watch reports a host page as its guest pages, resetting only the ones a range covers whole |
 | `linux_power.c` | Linux: a power profile held for the process through power-profiles-daemon's `HoldProfile` (D-Bus, `libdbus-1` loaded at run time); the daemon drops it when the process ends |
-| `linux_sys.c` | Linux: process, local IPC (Unix sockets), desktop, libraries, machine load (CPU, temperature, GPU) and desktop shortcut |
+| `linux_sys.c` | Linux: process, local IPC (Unix sockets), desktop, libraries (`plat_code_lock` keeps their used code in RAM, `plat_code_load` reads all of it), machine load (CPU, temperature, GPU) and desktop shortcut |
 | `win32.c`, `win32_int.h` | Windows: threads, preemption (SuspendThread), fibers, clock, locks; the header is what the `win32_*.c` parts share |
 | `win32_fs.c` | Windows: files and file system (UTF-16 paths) |
 | `win32_mem.c` | Windows: virtual memory and write watching (`MEM_WRITE_WATCH`) |
